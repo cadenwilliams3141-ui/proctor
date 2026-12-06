@@ -1,0 +1,12 @@
+/* The screens and Lap tabs, in a plain module: the server page reads these to
+   validate ?screen= and ?tab=, and a constant exported from a "use client"
+   module reaches a server component as a client reference, not as the array.
+   Four screens since the 2026-12 redesign (docs/redesign/round-1-answers.md):
+   the session list, one lap, the rig, and the exploded car. */
+
+export type Screen = "sessions" | "lap" | "rig" | "anatomy";
+export const SCREENS: Screen[] = ["sessions", "lap", "rig", "anatomy"];
+
+/** The Lap screen's five tabs: the five pillars the report card is built on. */
+export type LapTab = "braking" | "steering" | "throttle" | "line" | "grip";
+export const LAP_TABS: LapTab[] = ["braking", "steering", "throttle", "line", "grip"];

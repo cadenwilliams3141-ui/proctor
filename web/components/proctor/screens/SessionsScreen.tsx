@@ -1,15 +1,23 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { FileUp } from "lucide-react";
+/* Sessions: the open session at a glance, every session, and a way to add one.
+ *
+ * Since the 2026-12 redesign this is where the old Report and Upload screens
+ * went: the lap chart, best lap, spread and fuel sit at the top for the session
+ * that is open, and adding a file by hand is a section at the foot rather than
+ * a screen of its own. */
 
-import Caveat from "@/components/proctor/ui/Caveat";
-import Panel from "@/components/proctor/ui/Panel";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowRight } from "lucide-react";
+
+import Fine from "@/components/proctor/lap/Fine";
+import AddSession from "@/components/proctor/sessions/AddSession";
+import LapChart from "@/components/proctor/sessions/LapChart";
 import { CH, INK, dim } from "@/lib/proctor/channels";
 import { data } from "@/lib/proctor/data-source";
 import { fmtAgo, fmtDay, fmtLap } from "@/lib/proctor/format";
 import { useProctor } from "@/lib/proctor/store";
-import type { IngestRow, SessionRow } from "@/lib/proctor/types";
+import { isUsable, type IngestRow, type SessionRow } from "@/lib/proctor/types";
 
 export default function SessionsScreen() {
   const { dispatch, bundle } = useProctor();
@@ -21,7 +29,7 @@ export default function SessionsScreen() {
     data.listIngest().then(setIngest).catch(() => setIngest([]));
   }, []);
 
-  // Which row the analysis surface is currently reading. The shell opens on
+  // Which row the Lap screen is currently reading. The shell opens on
   // "latest", so this is only known once that session has actually loaded.
   const openId = bundle ? String(bundle.session.id) : null;
 
@@ -56,148 +64,17 @@ export default function SessionsScreen() {
 
   return (
     <div className="scrollpane" style={{ flex: 1, minHeight: 0, padding: "var(--space-6)" }}>
-      <div style={{ display: "flex", gap: "var(--space-4)", alignItems: "stretch" }}>
-        {/* This whole box used to be a mockup. The button had no onClick, and
-            the words "Drop a .ibt file here" sat on an element with no drop
-            handler — so both affordances it advertised were fiction.
-
-            It is one control now, and it goes to the Upload screen rather than
-            growing a second copy of the picker. A second copy is exactly how
-            this happened: the Upload screen's identical dead button was fixed,
-            and this one was not, because nothing tied them together. */}
-        <button
-          type="button"
-          onClick={() => dispatch({ t: "screen", screen: "upload" })}
-          style={{
-            all: "unset",
-            boxSizing: "border-box",
-            flex: 1,
-            cursor: "pointer",
-            border: "1px dashed var(--color-neutral-700)",
-            borderRadius: "var(--radius-md)",
-            padding: "var(--space-6)",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: "var(--space-2)",
-            textAlign: "center",
-          }}
-        >
-          <FileUp size={26} strokeWidth={1.4} color={CH.a} />
-          <div style={{ font: "500 14px var(--font-heading)" }}>Add a session by hand</div>
-          <div style={{ fontSize: 12, color: dim(50), maxWidth: 420 }}>
-            You should not usually need to. The rig watcher sends each file the
-            moment you leave the track.
-          </div>
-          <span className="btn btn-primary" style={{ marginTop: 4 }}>
-            Choose a file
-          </span>
-        </button>
-
-        <Panel style={{ width: 280, flex: "none" }} padding="var(--space-4)">
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            {/* Amber, not green, and never a claim of "connected": a file
-                arriving is evidence the watcher ran, not evidence it is
-                running now. */}
-            <span
-              style={{
-                width: 7,
-                height: 7,
-                borderRadius: "50%",
-                background: watcher?.lastAgo ? CH.gain : dim(28),
-                boxShadow: watcher?.lastAgo
-                  ? "0 0 0 3px color-mix(in srgb, #6fbf8f 22%, transparent)"
-                  : "none",
-                flex: "none",
-              }}
-            />
-            <span style={{ font: "500 12.5px var(--font-heading)" }}>The rig watcher</span>
-          </div>
-          <div style={{ fontSize: 11.5, color: dim(52), marginTop: "var(--space-3)", lineHeight: 1.55 }}>
-            Watches the iRacing telemetry folder and sends each file once the
-            write has finished — size stable for five seconds — so a half-written
-            file is never sent.
-          </div>
-          <div style={{ fontSize: 11, color: dim(45), marginTop: "var(--space-3)", lineHeight: 1.6 }}>
-            {watcher == null ? (
-              "Reading the ingest history\u2026"
-            ) : watcher.lastAgo == null ? (
-              "No file has ever arrived, so there is nothing here that could say whether the watcher is running."
-            ) : (
-              <>
-                Last file arrived{" "}
-                <span className="num" style={{ color: dim(66) }}>
-                  {watcher.lastAgo}
-                </span>
-                .{" "}
-                <span className="num" style={{ color: dim(66) }}>
-                  {watcher.thisMonth}
-                </span>{" "}
-                {watcher.thisMonth === 1 ? "file" : "files"} this month.
-              </>
-            )}
-          </div>
-          <Caveat>
-            This describes files arriving, not the watcher itself. Nothing here
-            can see whether that process is running on the rig — only what it
-            has sent.
-          </Caveat>
-        </Panel>
-      </div>
-
-      {/* Ingest queue. A failure ALWAYS shows its reason. */}
-      {ingest && ingest.length > 0 && (
-        <section style={{ marginTop: "var(--space-8)" }}>
-          <h2 style={{ fontSize: 13, marginBottom: "var(--space-2)" }}>Ingest queue</h2>
-          <table className="table">
-            <thead>
-              <tr>
-                <th>file</th>
-                <th style={{ width: 100 }}>status</th>
-                <th>detail</th>
-                <th style={{ width: 90 }}>uploaded</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ingest.map((f) => (
-                <tr key={f.id}>
-                  <td style={{ fontFamily: "ui-monospace, monospace", fontSize: 11 }}>{f.filename}</td>
-                  <td>
-                    <span
-                      className="tag"
-                      style={{
-                        fontSize: 10,
-                        padding: "2px 8px",
-                        border: `1px solid ${
-                          f.status === "failed"
-                            ? "color-mix(in srgb, #e0685e 55%, transparent)"
-                            : f.status === "parsing"
-                              ? "color-mix(in srgb, #e0b76a 55%, transparent)"
-                              : dim(20)
-                        }`,
-                        color:
-                          f.status === "failed" ? CH.loss : f.status === "parsing" ? CH.warn : dim(55),
-                      }}
-                    >
-                      {f.status}
-                    </span>
-                  </td>
-                  <td style={{ fontSize: 11, color: f.error_detail ? CH.loss : dim(35) }}>
-                    {f.error_detail ?? "—"}
-                  </td>
-                  <td className="num" style={{ fontSize: 11, color: dim(45) }}>
-                    {fmtDay(f.uploaded_at)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      )}
+      <div style={{ maxWidth: 1240, margin: "0 auto" }}>
+        <ThisSession />
 
       <section style={{ marginTop: "var(--space-8)" }}>
-        <h2 style={{ fontSize: 13, marginBottom: "var(--space-2)" }}>Sessions</h2>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: "var(--space-2)" }}>
+          <h2 style={{ fontSize: 13, margin: 0 }}>All sessions</h2>
+          <Fine align="left">
+            Each pace line is on its own scale: two tracks are not comparable,
+            and a shared axis would say they were. The dot is the best lap.
+          </Fine>
+        </div>
         <table className="table">
           <thead>
             <tr>
@@ -225,11 +102,6 @@ export default function SessionsScreen() {
                       open
                     </span>
                   )}
-                  {s.wear_masked && (
-                    <span className="tag-warn" style={{ marginLeft: 7 }}>
-                      wear masked
-                    </span>
-                  )}
                 </td>
                 <td style={{ color: dim(62) }}>{s.car_name}</td>
                 <td style={{ color: dim(62) }}>{s.session_type}</td>
@@ -249,14 +121,137 @@ export default function SessionsScreen() {
             ))}
           </tbody>
         </table>
+        {sessions != null && sessions.length === 0 && (
+          <div style={{ fontSize: 12, color: dim(50), padding: "10px 0" }}>No sessions yet. Add one below.</div>
+        )}
+        </section>
 
-        <Caveat maxWidth={760}>
-          &ldquo;Wear masked&rdquo; means iRacing froze tire wear for that session, so
-          nothing about wear is claimed from it. Each pace sparkline is on its own
-          scale — two different tracks are not comparable, and drawing them on a
-          shared axis would imply they were.
-        </Caveat>
-      </section>
+        <section style={{ marginTop: "var(--space-8)" }}>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginBottom: "var(--space-3)" }}>
+            <h2 style={{ fontSize: 13, margin: 0 }}>Add a session</h2>
+            <span style={{ fontSize: 11.5, color: dim(50) }}>
+              {watcher == null
+                ? "Reading the upload history\u2026"
+                : watcher.lastAgo == null
+                  ? "No file has arrived from the rig yet."
+                  : `The rig last sent a file ${watcher.lastAgo}; ${watcher.thisMonth} this month.`}
+            </span>
+            <Fine align="left">
+              The rig watcher sends each file once it has finished writing (size
+              steady for five seconds), so you rarely need to add one by hand.
+              This line counts files arriving; nothing here can see whether the
+              watcher is running right now.
+            </Fine>
+          </div>
+          <AddSession />
+        </section>
+      </div>
+    </div>
+  );
+}
+
+/** The open session: what it was, its best lap, how consistent, the fuel, and
+ *  every lap as a bar against the best. */
+function ThisSession() {
+  const { bundle, dispatch } = useProctor();
+
+  const stats = useMemo(() => {
+    if (!bundle) return null;
+    const clean = bundle.laps.filter(isUsable);
+    const times = clean.map((l) => l.lap_time_s as number);
+    if (times.length === 0) return { clean, best: null as number | null, sd: 0 };
+    const mean = times.reduce((s, v) => s + v, 0) / times.length;
+    const sd = Math.sqrt(times.reduce((s, v) => s + (v - mean) ** 2, 0) / times.length);
+    return { clean, best: Math.min(...times), sd };
+  }, [bundle]);
+
+  if (!bundle || !stats) {
+    return <div style={{ color: dim(45), fontSize: 12.5 }}>Reading the open session…</div>;
+  }
+
+  const { session } = bundle;
+  const fuel = bundle.stint?.fuel;
+
+  return (
+    <section
+      style={{
+        background: "var(--color-surface)",
+        borderRadius: "var(--radius-lg)",
+        boxShadow: "var(--shadow-sm)",
+        padding: "18px 20px",
+      }}
+    >
+      <header style={{ display: "flex", alignItems: "flex-end", gap: 24, flexWrap: "wrap", rowGap: 12 }}>
+        <div style={{ minWidth: 240 }}>
+          <div style={{ fontSize: 11, letterSpacing: ".08em", textTransform: "uppercase", color: dim(45) }}>
+            Open session
+          </div>
+          <h1 style={{ fontSize: 24, margin: "4px 0 3px" }}>{session.track_name ?? "Unknown track"}</h1>
+          <div style={{ fontSize: 12, color: dim(50) }}>
+            {[session.car_name, session.session_type, fmtDay(session.recorded_at)].filter(Boolean).join(" · ")}
+            {session.wear_masked && <span style={{ color: CH.warn }}> · tire wear frozen</span>}
+          </div>
+        </div>
+        <span style={{ flex: 1 }} />
+        <Figure label="best lap" value={fmtLap(stats.best)} color={CH.a} />
+        <Figure label="clean laps" value={`${stats.clean.length} of ${bundle.laps.length}`} />
+        <Figure
+          label="lap-to-lap spread"
+          value={stats.clean.length > 1 ? `${stats.sd.toFixed(2)} s` : "—"}
+          fine="How much your clean laps varied: the standard deviation of their times. Smaller is more consistent."
+        />
+        <Figure
+          label="fuel used"
+          value={fuel?.measured && fuel.total_used_l != null ? `${fuel.total_used_l.toFixed(1)} L` : "—"}
+          fine={
+            fuel?.measured
+              ? `${fuel.mean_per_lap_l != null ? `${fuel.mean_per_lap_l.toFixed(2)} L a lap on average. ` : ""}${fuel.refuel_note ?? ""}`
+              : fuel?.reason ?? "This session has no fuel reading."
+          }
+        />
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => dispatch({ t: "screen", screen: "lap" })}
+          style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+        >
+          Report card <ArrowRight size={14} />
+        </button>
+      </header>
+
+      <div style={{ marginTop: 18 }}>
+        <div style={{ fontSize: 11.5, color: dim(50), marginBottom: 6 }}>
+          Every lap against your best: a short bar is a quick lap.
+        </div>
+        <LapChart best={stats.best} sd={stats.sd} />
+      </div>
+
+      {/* Missing is not zero: what the file cannot carry is said once, here,
+          rather than left for the reader to notice is absent. */}
+      {bundle.absences.some((a) => a.permanent) && (
+        <div style={{ marginTop: 12, fontSize: 11, color: dim(42), lineHeight: 1.5 }}>
+          Not in this file, so not shown anywhere:{" "}
+          {bundle.absences
+            .filter((a) => a.permanent)
+            .map((a) => a.title.toLowerCase())
+            .join(" · ")}
+          .
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Figure({ label, value, color, fine }: { label: string; value: string; color?: string; fine?: string }) {
+  return (
+    <div style={{ textAlign: "right" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 5, fontSize: 11, color: dim(48) }}>
+        {label}
+        {fine && <Fine>{fine}</Fine>}
+      </div>
+      <div className="num" style={{ font: "500 22px var(--font-heading)", color, marginTop: 2 }}>
+        {value}
+      </div>
     </div>
   );
 }

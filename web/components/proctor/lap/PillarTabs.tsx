@@ -1,0 +1,674 @@
+"use client";
+
+/* The five tabs under the card: Braking, Steering, Throttle, Line, Grip.
+ *
+ * Each tab is the same shape, per round 1 of the redesign: two to four numbers
+ * for the selected corner, ONE picture of the two laps through it, and a More
+ * fold-out with the session-wide readings that pillar owns. Nothing is folded
+ * deeper than that (round 2: "more depth = one level"). */
+
+import { useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+
+import CornerTrace, { LapKey, type TraceMarker } from "@/components/proctor/lap/CornerTrace";
+import Fine, { More } from "@/components/proctor/lap/Fine";
+import { GradeChip, PILLAR_LABEL } from "@/components/proctor/lap/ReportCard";
+import GripLoadCurve from "@/components/proctor/views/GripLoadCurve";
+import RacingLine from "@/components/proctor/views/RacingLine";
+import TractionCircle, { SLIP_COLOR } from "@/components/proctor/views/TractionCircle";
+import { CH, dim, INK, MATCHED_BAND_S } from "@/lib/proctor/channels";
+import { nearestCorner, pedal, slipsOn, type Card, type CornerRead, type Pillar } from "@/lib/proctor/card";
+import { cornerSpan } from "@/lib/proctor/lapView";
+import { LAP_TABS, useProctor } from "@/lib/proctor/store";
+import type { Corner, SessionBundle, Trace } from "@/lib/proctor/types";
+
+type Ctx = {
+  bundle: SessionBundle;
+  card: Card;
+  a: Trace;
+  b: Trace;
+  read: CornerRead | null;
+  span: { from: number; to: number } | null;
+  apex: number | null;
+};
+
+export default function PillarTabs({ card, a, b }: { card: Card; a: Trace; b: Trace }) {
+  const { bundle, state, dispatch, selectedCornerId } = useProctor();
+  const corners = bundle?.corners ?? [];
+  const n = a.speed.length;
+
+  const read = card.corners.find((r) => r.corner.id === selectedCornerId) ?? null;
+  const span = selectedCornerId != null ? cornerSpan(corners, selectedCornerId, n) : null;
+  const apex = useMemo(() => {
+    if (!read || !span) return null;
+    const i = Math.round(read.corner.apex_pct * (n - 1));
+    // Unwrap the apex into the span, which may start before the line.
+    for (const k of [i, i - n, i + n]) if (k >= span.from && k <= span.to) return k;
+    return null;
+  }, [read, span, n]);
+
+  if (!bundle) return null;
+  const ctx: Ctx = { bundle, card, a, b, read, span, apex };
+  const grade = (p: Pillar) => card.lines.find((l) => l.pillar === p)?.grade ?? null;
+
+  return (
+    <section
+      aria-label="Pillars"
+      style={{
+        background: "var(--color-surface)",
+        borderRadius: "var(--radius-lg)",
+        boxShadow: "var(--shadow-sm)",
+        display: "flex",
+        flexDirection: "column",
+        minWidth: 0,
+      }}
+    >
+      <div role="tablist" style={{ display: "flex", gap: 2, padding: "8px 10px 0", boxShadow: `inset 0 -1px 0 ${dim(8)}` }}>
+        {LAP_TABS.map((t) => {
+          const on = state.tab === t;
+          return (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              className="pk"
+              onClick={() => dispatch({ t: "tab", tab: t })}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                padding: "8px 14px 10px",
+                border: 0,
+                background: "transparent",
+                font: "500 13px var(--font-heading)",
+                color: on ? "var(--color-text)" : dim(50),
+                boxShadow: on ? `inset 0 -2px 0 ${CH.a}` : "none",
+              }}
+            >
+              {t !== "line" && <GradeChip grade={grade(t)} size={18} />}
+              {PILLAR_LABEL[t]}
+            </button>
+          );
+        })}
+      </div>
+
+      <div style={{ padding: "14px 18px 16px" }}>
+        {state.tab !== "line" && state.tab !== "grip" && (
+          <CornerPicker
+            corners={corners}
+            selected={selectedCornerId}
+            onPick={(id) => dispatch({ t: "corner", id })}
+          />
+        )}
+        <div key={state.tab} style={{ animation: "fadeIn .2s both" }}>
+          {state.tab === "braking" && <Braking {...ctx} />}
+          {state.tab === "steering" && <Steering {...ctx} />}
+          {state.tab === "throttle" && <Throttle {...ctx} />}
+          {state.tab === "line" && (
+            /* The line view lays itself out to fill a height; when the
+               session has no road to draw it is one paragraph and needs none. */
+            <div
+              style={{
+                height: bundle.trackBoundary || bundle.trackWidth ? 720 : undefined,
+                display: "flex",
+                margin: "0 -18px -16px",
+              }}
+            >
+              <RacingLine />
+            </div>
+          )}
+          {state.tab === "grip" && <Grip {...ctx} />}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// ─── Shared pieces ──────────────────────────────────────────────────────────
+
+function CornerPicker({
+  corners,
+  selected,
+  onPick,
+}: {
+  corners: Corner[];
+  selected: number | null;
+  onPick: (id: number) => void;
+}) {
+  const i = corners.findIndex((c) => c.id === selected);
+  const c = corners[i] ?? null;
+  const step = (d: number) => {
+    if (corners.length === 0) return;
+    const k = ((i < 0 ? 0 : i + d) + corners.length) % corners.length;
+    onPick(corners[k].id);
+  };
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+      <button type="button" className="pk" aria-label="Previous corner" onClick={() => step(-1)} style={arrow}>
+        <ChevronLeft size={15} />
+      </button>
+      <span style={{ font: "500 15px var(--font-heading)", minWidth: 44, textAlign: "center" }}>
+        {c ? `T${c.id}` : "No corner"}
+      </span>
+      <button type="button" className="pk" aria-label="Next corner" onClick={() => step(1)} style={arrow}>
+        <ChevronRight size={15} />
+      </button>
+      {c && (
+        <span style={{ fontSize: 11.5, color: dim(45) }}>
+          {c.radius_m != null && c.dir != null ? `${c.dir} turn, ${c.radius_m} m radius` : "radius not fitted"}
+        </span>
+      )}
+    </div>
+  );
+}
+
+const arrow: React.CSSProperties = {
+  width: 26,
+  height: 26,
+  borderRadius: 7,
+  border: 0,
+  display: "grid",
+  placeItems: "center",
+  color: dim(70),
+  background: dim(6),
+};
+
+function Stat({
+  label,
+  value,
+  sub,
+  tone,
+}: {
+  label: string;
+  value: string;
+  sub?: string;
+  tone?: "loss" | "gain" | null;
+}) {
+  return (
+    <div style={{ minWidth: 0 }}>
+      <div style={{ fontSize: 11, color: dim(48), marginBottom: 3 }}>{label}</div>
+      <div
+        className="num"
+        style={{
+          font: "500 19px var(--font-heading)",
+          color: tone === "loss" ? CH.loss : tone === "gain" ? CH.gain : "var(--color-text)",
+        }}
+      >
+        {value}
+      </div>
+      {sub && <div style={{ fontSize: 11, color: dim(45), marginTop: 2 }}>{sub}</div>}
+    </div>
+  );
+}
+
+function Stats({ children }: { children: React.ReactNode }) {
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 16, marginBottom: 14 }}>
+      {children}
+    </div>
+  );
+}
+
+/** A More row: a name, a reading, one short sentence, or the reason there is
+ *  no reading. Missing is never drawn as zero. */
+function Reading({
+  name,
+  value,
+  say,
+  missing,
+}: {
+  name: string;
+  value?: string | null;
+  say?: string | null;
+  missing?: string | null;
+}) {
+  const absent = value == null;
+  return (
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: "190px 110px 1fr",
+        gap: 12,
+        padding: "8px 0",
+        boxShadow: `inset 0 -1px 0 ${dim(6)}`,
+        alignItems: "baseline",
+        fontSize: 12.5,
+      }}
+    >
+      <span style={{ color: dim(70) }}>{name}</span>
+      <span className="num" style={{ color: absent ? dim(40) : "var(--color-text)" }}>
+        {absent ? "—" : value}
+      </span>
+      <span style={{ color: dim(absent ? 45 : 62), lineHeight: 1.5 }}>
+        {absent ? missing ?? "Not measured this session." : say}
+      </span>
+    </div>
+  );
+}
+
+const signedS = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(2)} s`;
+const toneOf = (v: number) => (v > MATCHED_BAND_S ? "loss" : v < -MATCHED_BAND_S ? "gain" : null);
+const kmhOf = (ms: number) => `${Math.round(ms * 3.6)} km/h`;
+
+/** "12 m later" / "12 m earlier" / "same place" — lap B against lap A, where a
+ *  bigger distance along the lap is later. */
+function moved(atA: number | null, atB: number | null, later = "later", earlier = "earlier"): string | null {
+  if (atA == null || atB == null) return null;
+  const d = atB - atA;
+  if (Math.abs(d) < 2) return "same place";
+  return `${Math.round(Math.abs(d))} m ${d > 0 ? later : earlier}`;
+}
+
+function rec(v: unknown): Record<string, unknown> | null {
+  return v && typeof v === "object" ? (v as Record<string, unknown>) : null;
+}
+function num(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+function str(v: unknown): string | null {
+  return typeof v === "string" ? v : null;
+}
+
+function NoCorner() {
+  return <div style={{ fontSize: 12.5, color: dim(50), padding: "10px 0" }}>No corners were found in this session.</div>;
+}
+
+// ─── Braking ────────────────────────────────────────────────────────────────
+
+function Braking({ bundle, card, a, b, read, span, apex }: Ctx) {
+  const mps = card.metresPerSample;
+  const ir = bundle.inputResponse?.brake;
+  const style = rec(rec(bundle.metrics.report_card)?.driving_style);
+  const hill = bundle.contactPatch?.grade.braking;
+  const peak = bundle.grip?.session.peak_braking_g ?? null;
+
+  const markers: TraceMarker[] = [];
+  if (read && mps) {
+    if (read.brakeAtA != null) markers.push({ at: read.brakeAtA / mps, lap: "A", label: "brake" });
+    if (read.brakeAtB != null) markers.push({ at: read.brakeAtB / mps, lap: "B", label: "brake" });
+  }
+
+  const lfbMs = num(style?.median_release_to_brake_ms);
+  const lfbPct = num(style?.brake_before_lift_pct);
+
+  return (
+    <>
+      {!read || !span ? (
+        <NoCorner />
+      ) : (
+        <>
+          <Stats>
+            <Stat
+              label="Brake point"
+              value={moved(read.brakeAtA, read.brakeAtB) ?? "—"}
+              sub={read.brakeAtB == null ? "no braking found here on this lap" : `this lap, against lap ${card.lapA}`}
+            />
+            <Stat label="Slowest point" value={kmhOf(read.minSpeedB)} sub={`lap ${card.lapA}: ${kmhOf(read.minSpeedA)}`} />
+            <Stat label="Braking zone" value={signedS(read.braking)} sub="time lost or gained" tone={toneOf(read.braking)} />
+          </Stats>
+          <CornerTrace
+            a={pedal(a).map((v) => v * 100)}
+            b={pedal(b).map((v) => v * 100)}
+            from={span.from}
+            to={span.to}
+            apex={apex}
+            metresPerSample={mps}
+            domain={[0, 100]}
+            fmt={(v) => `${Math.round(v)}`}
+            unit="brake %"
+            markers={markers}
+            ariaLabel={`Brake pedal through T${read.corner.id}, lap ${card.lapA} against lap ${card.lapB}`}
+          />
+          <LapKey lapA={card.lapA} lapB={card.lapB} />
+        </>
+      )}
+
+      <More hint="hardest stop, ABS, left-foot braking, hills">
+        <Reading
+          name="Hardest stop"
+          value={peak != null ? `${peak.toFixed(2)} g` : null}
+          say="The most braking force the car showed this session."
+          missing={bundle.grip?.session.braking_reason}
+        />
+        <Reading
+          name="ABS on"
+          value={ir?.measured && ir.abs ? `${ir.abs.engaged_pct_of_braking.toFixed(0)}%` : null}
+          say={ir?.measured && ir.abs ? `of braking time, in ${ir.abs.activation_events} separate stops.` : null}
+          missing={ir && !ir.measured ? ir.reason : "This car's file does not say when ABS is working."}
+        />
+        <Reading
+          name="Left-foot braking"
+          value={lfbMs != null ? `${lfbMs > 0 ? "+" : ""}${Math.round(lfbMs)} ms` : null}
+          say={
+            lfbMs != null
+              ? `Typical gap from lifting off to braking. A minus means the brake went on first${lfbPct != null ? `, which happened ${Math.round(lfbPct)}% of the time` : ""}.`
+              : null
+          }
+          missing={str(style?.reason)}
+        />
+        <Reading
+          name="Braking, hills taken out"
+          value={
+            hill?.measured && hill.peak_decel_g_grade_corrected != null
+              ? `${hill.peak_decel_g_grade_corrected.toFixed(2)} g`
+              : null
+          }
+          say={
+            hill?.measured && hill.peak_decel_g_uncorrected != null
+              ? `Hardest stop with the slope removed; ${hill.peak_decel_g_uncorrected.toFixed(2)} g as measured. Downhill makes stopping look weaker.`
+              : null
+          }
+          missing={hill?.reason ?? bundle.contactPatch?.grade.reason}
+        />
+      </More>
+    </>
+  );
+}
+
+// ─── Steering ───────────────────────────────────────────────────────────────
+
+function Steering({ bundle, card, a, b, read, span, apex }: Ctx) {
+  const deg = (t: Trace) => t.steer.map((r) => (r * 180) / Math.PI);
+  const st = bundle.inputResponse?.steering;
+  const cp = bundle.contactPatch;
+  const fat = rec(rec(bundle.metrics.report_card)?.fatigue_curve);
+  const first = num(fat?.first_third_reversals_per_min);
+  const last = num(fat?.last_third_reversals_per_min);
+
+  return (
+    <>
+      {!read || !span ? (
+        <NoCorner />
+      ) : (
+        <>
+          <Stats>
+            <Stat label="Most lock" value={`${Math.round(read.lockB)}°`} sub={`lap ${card.lapA}: ${Math.round(read.lockA)}°`} />
+            <Stat label="Apex speed" value={kmhOf(read.minSpeedB)} sub={`lap ${card.lapA}: ${kmhOf(read.minSpeedA)}`} />
+            <Stat label="Mid-corner" value={signedS(read.mid)} sub="time lost or gained" tone={toneOf(read.mid)} />
+          </Stats>
+          <CornerTrace
+            a={deg(a)}
+            b={deg(b)}
+            from={span.from}
+            to={span.to}
+            apex={apex}
+            metresPerSample={card.metresPerSample}
+            fmt={(v) => `${Math.round(v)}°`}
+            unit="steering"
+            ariaLabel={`Steering angle through T${read.corner.id}, lap ${card.lapA} against lap ${card.lapB}`}
+          />
+          <LapKey lapA={card.lapA} lapB={card.lapB} />
+        </>
+      )}
+
+      <More hint="most lock, lock falloff, slip angle, late-run activity">
+        <Reading
+          name="Most lock"
+          value={st?.measured ? `${Math.round(st.peak_steer_deg)}°` : null}
+          say="The most the wheel was turned at speed this session."
+          missing={st && !st.measured ? st.reason : null}
+        />
+        <Reading
+          name="Lock falloff"
+          value={st?.measured && st.falloff_past_peak_g != null ? `${st.falloff_past_peak_g.toFixed(2)} g` : null}
+          say={
+            st?.measured && st.most_lateral_g_band
+              ? `Less cornering force with more lock than ${st.most_lateral_g_band}: past that, turning further turned the car less.`
+              : null
+          }
+          missing={st?.measured ? st.falloff_note ?? "No drop in cornering force was found with more lock." : st?.reason}
+        />
+        <Reading
+          name="Torque against lock"
+          value={cp?.steerTorque.measured && cp.steerTorque.falloff_past_peak_nm != null ? `${cp.steerTorque.falloff_past_peak_nm.toFixed(1)} Nm` : null}
+          say={cp?.steerTorque.measured ? "How much the wheel went light past its heaviest point: the front tyres letting go." : null}
+          missing={
+            cp?.steerTorque.reason ??
+            (cp?.steerTorque.measured ? cp.steerTorque.falloff_note ?? "The wheel did not go light with more lock." : null)
+          }
+        />
+        <Reading
+          name="Understeer / oversteer"
+          value={cp?.rotation.measured && cp.rotation.rotated_more_than_path_pct != null ? `${cp.rotation.rotated_more_than_path_pct.toFixed(0)}%` : null}
+          say="Share of cornering where the car turned more than its path (oversteer side). The rest it turned less (understeer side)."
+          missing={cp?.rotation.reason}
+        />
+        <Reading
+          name="Slip angle"
+          value={cp?.slip.measured && cp.slip.peak_deg != null ? `${cp.slip.peak_deg.toFixed(1)}°` : null}
+          say={cp?.slip.measured && cp.slip.median_deg != null ? `Most the car slid sideways; ${cp.slip.median_deg.toFixed(1)}° typical in corners.` : null}
+          missing={cp?.slip.reason}
+        />
+        <Reading
+          name="Late-run steering activity"
+          value={first != null && last != null ? `${first.toFixed(0)} → ${last.toFixed(0)}` : null}
+          say="Steering corrections per minute, first third of the session against the last."
+          missing={str(fat?.reason)}
+        />
+      </More>
+    </>
+  );
+}
+
+// ─── Throttle (with RPM and gears) ──────────────────────────────────────────
+
+type ThrottleView = "throttle" | "rpm" | "gears";
+
+function Throttle({ bundle, card, a, b, read, span, apex }: Ctx) {
+  const [view, setView] = useState<ThrottleView>("throttle");
+  const mps = card.metresPerSample;
+  const shift = rec(bundle.metrics.shift_analysis);
+  const byGear = rec(shift?.by_gear);
+  const slip = bundle.inputResponse?.throttle;
+
+  const markers: TraceMarker[] = [];
+  if (read && mps && view === "throttle") {
+    if (read.fullAtA != null) markers.push({ at: read.fullAtA / mps, lap: "A", label: "flat" });
+    if (read.fullAtB != null) markers.push({ at: read.fullAtB / mps, lap: "B", label: "flat" });
+  }
+
+  const channel = (t: Trace) =>
+    view === "throttle" ? t.throttle.map((v) => v * 100) : view === "rpm" ? t.rpm : t.gear;
+
+  return (
+    <>
+      {!read || !span ? (
+        <NoCorner />
+      ) : (
+        <>
+          <Stats>
+            <Stat
+              label="Back on the throttle"
+              value={moved(read.pickupAtA, read.pickupAtB) ?? "—"}
+              sub={`this lap, against lap ${card.lapA}`}
+            />
+            <Stat label="Flat out" value={moved(read.fullAtA, read.fullAtB) ?? "—"} sub={read.fullAtB == null ? "not flat out before the next corner" : `this lap, against lap ${card.lapA}`} />
+            <Stat label="Exit speed" value={kmhOf(read.exitSpeedB)} sub={`lap ${card.lapA}: ${kmhOf(read.exitSpeedA)}`} />
+            <Stat label="Exit" value={signedS(read.exit)} sub="time lost or gained" tone={toneOf(read.exit)} />
+          </Stats>
+          <div className="seg" style={{ display: "inline-flex", marginBottom: 8 }}>
+            {(["throttle", "rpm", "gears"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                className="seg-opt"
+                data-active={view === v}
+                onClick={() => setView(v)}
+                style={{ fontSize: 11.5, padding: "4px 11px" }}
+              >
+                {v === "throttle" ? "Throttle" : v === "rpm" ? "RPM" : "Gears"}
+              </button>
+            ))}
+          </div>
+          <CornerTrace
+            a={channel(a)}
+            b={channel(b)}
+            from={span.from}
+            to={span.to}
+            apex={apex}
+            metresPerSample={mps}
+            domain={view === "throttle" ? [0, 100] : undefined}
+            fmt={(v) => (view === "rpm" ? `${Math.round(v / 100) / 10}k` : `${Math.round(v)}`)}
+            unit={view === "throttle" ? "throttle %" : view === "rpm" ? "rpm" : "gear"}
+            markers={markers}
+            step={view === "gears"}
+            ariaLabel={`${view} through T${read.corner.id}, lap ${card.lapA} against lap ${card.lapB}`}
+          />
+          <LapKey lapA={card.lapA} lapB={card.lapB} />
+        </>
+      )}
+
+      <More hint="shift points, wheelspin on power">
+        {byGear ? (
+          Object.entries(byGear).map(([g, v]) => {
+            const e = rec(v);
+            const rpm = num(e?.median_rpm);
+            const pct = num(e?.pct_of_redline);
+            return (
+              <Reading
+                key={g}
+                name={`Shift ${g} → ${Number(g) + 1}`}
+                value={rpm != null ? `${rpm.toLocaleString()} rpm` : null}
+                say={`typical, over ${num(e?.count) ?? 0} shifts${pct != null ? `; ${pct}% of the rev limit` : ""}.`}
+              />
+            );
+          })
+        ) : (
+          <Reading name="Shift points" value={null} missing={str(shift?.reason)} />
+        )}
+        <Reading
+          name="Wheelspin on power"
+          value={slip?.measured && slip.slip ? `${slip.slip.share_of_on_power_pct.toFixed(0)}%` : null}
+          say="of time on the throttle with the driven wheels turning faster than the car."
+          missing={slip && !slip.measured ? slip.reason : "No wheelspin on power was found."}
+        />
+      </More>
+    </>
+  );
+}
+
+// ─── Grip ───────────────────────────────────────────────────────────────────
+
+function Grip({ bundle, card }: Ctx) {
+  const evB = useMemo(() => bundle.events.filter((e) => e.lap_number === card.lapB), [bundle.events, card.lapB]);
+  const sA = slipsOn(bundle.events, card.lapA);
+  const sB = slipsOn(bundle.events, card.lapB);
+  const usedA = bundle.traction.laps[card.lapA];
+  const usedB = bundle.traction.laps[card.lapB];
+  const grip = bundle.grip;
+  const drift = grip?.stint;
+  const driftPct =
+    drift?.measured && drift.first_third_peak_mu && drift.last_third_peak_mu != null
+      ? ((drift.last_third_peak_mu - drift.first_third_peak_mu) / drift.first_third_peak_mu) * 100
+      : null;
+
+  return (
+    <>
+      <Stats>
+        <Stat label="Slips this lap" value={`${sB.total}`} sub={`${sB.lock} lockup${sB.lock === 1 ? "" : "s"}, ${sB.spin} wheelspin`} />
+        <Stat label={`Slips on lap ${card.lapA}`} value={`${sA.total}`} sub={`${sA.lock} lockup${sA.lock === 1 ? "" : "s"}, ${sA.spin} wheelspin`} />
+        <Stat
+          label="How much of your grip you used"
+          value={usedB != null ? `${usedB.toFixed(0)}%` : "—"}
+          sub={usedA != null ? `lap ${card.lapA}: ${usedA.toFixed(0)}%` : "not scored"}
+        />
+      </Stats>
+
+      {bundle.traction.envelope.length === 0 ? (
+        <div style={{ fontSize: 12.5, color: dim(50) }}>
+          {bundle.absences.find((x) => x.key === "traction_circle")?.reason ?? "No G-circle was computed for this session."}
+        </div>
+      ) : (
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 460px) 1fr", gap: 22, alignItems: "start" }}>
+          <div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+              <span style={{ font: "500 12.5px var(--font-heading)" }}>G-circle</span>
+              <span style={{ fontSize: 11, color: dim(45) }}>slips on lap {card.lapB} marked on the rim</span>
+              <span style={{ flex: 1 }} />
+              <Fine>
+                Each dot is a moment of a clean lap this session: across is
+                cornering force, up is accelerating, down is braking. The outline
+                is the edge of what you used — your grip, not the car&apos;s
+                limit. A tick outside it is a lockup or wheelspin, placed in the
+                direction the car was being pushed when the wheel let go.
+              </Fine>
+            </div>
+            <TractionCircle traction={bundle.traction} events={evB} height={400} />
+          </div>
+          <SlipList events={evB} corners={bundle.corners} />
+        </div>
+      )}
+
+      <More hint="grip vs speed, grip drift, force vs load">
+        {grip?.bands.map((g) => (
+          <Reading
+            key={g.band}
+            name={`Grip at ${g.band}`}
+            value={g.measured && g.peak_combined_g != null ? `${g.peak_combined_g.toFixed(2)} g` : null}
+            say="Most combined force at this speed."
+            missing={g.reason}
+          />
+        ))}
+        <Reading
+          name="Grip drift"
+          value={driftPct != null ? `${driftPct > 0 ? "+" : ""}${driftPct.toFixed(0)}%` : null}
+          say={driftPct != null ? `Peak grip in the last third of the session against the first.${drift?.wear_masked ? " Tire wear is frozen in this file, so this is not wear." : ""}` : null}
+          missing={drift?.reason}
+        />
+        {grip && (
+          <div style={{ marginTop: 14 }}>
+            <div style={{ font: "500 12.5px var(--font-heading)", marginBottom: 6 }}>Force vs load</div>
+            <GripLoadCurve grip={grip} />
+          </div>
+        )}
+      </More>
+    </>
+  );
+}
+
+function SlipList({ events, corners }: { events: SessionBundle["events"]; corners: Corner[] }) {
+  if (events.length === 0) {
+    return <div style={{ fontSize: 12.5, color: dim(55), paddingTop: 30 }}>No lockups or wheelspin on this lap.</div>;
+  }
+  return (
+    <div style={{ minWidth: 0 }}>
+      <div style={{ font: "500 12.5px var(--font-heading)", marginBottom: 6 }}>What you were doing when it slipped</div>
+      <div className="scrollpane" style={{ maxHeight: 330 }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+          <thead>
+            <tr style={{ color: dim(45), fontSize: 10.5, textAlign: "left" }}>
+              {["", "where", "speed", "gear", "throttle", "brake", "steering"].map((h) => (
+                <th key={h} style={{ fontWeight: 400, padding: "4px 8px 4px 0" }}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {events.map((e, i) => {
+              const c = nearestCorner(corners, e.pct);
+              const x = e.inputs;
+              const v = (n: number | null | undefined, u = "") => (n == null ? "—" : `${Math.round(n)}${u}`);
+              return (
+                <tr key={i} className="num" style={{ boxShadow: `inset 0 -1px 0 ${dim(6)}` }}>
+                  <td style={{ padding: "6px 8px 6px 0", color: SLIP_COLOR[e.kind], fontFamily: "var(--font-body)" }}>
+                    {e.kind === "lockup" ? "lockup" : "wheelspin"}
+                  </td>
+                  <td>{c ? `T${c.id}` : "—"}</td>
+                  <td>{v(x?.speed_kmh, " km/h")}</td>
+                  <td>{x?.gear ?? "—"}</td>
+                  <td>{v(x?.throttle_pct, "%")}</td>
+                  <td>{v(x?.brake_pedal_pct, "%")}</td>
+                  <td>{v(x?.steer_deg, "°")}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div style={{ fontSize: 10.5, color: dim(40), marginTop: 6, display: "flex", gap: 6, alignItems: "center" }}>
+        <span style={{ width: 8, height: 8, borderRadius: 2, background: INK.neutral700 }} />
+        readings at the moment the wheel let go; nothing here says why.
+      </div>
+    </div>
+  );
+}

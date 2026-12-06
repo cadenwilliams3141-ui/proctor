@@ -1,17 +1,15 @@
 import type { MetadataRoute } from "next";
 
-/* Installed-app metadata. `start_url` is the PHONE app, not the desktop shell —
-   the only reason to add Proctor to a home screen is the after-session read, and
-   landing on the desktop shell on a phone would be the wrong thing to open. */
+/* Installed-app metadata. The phone app went in the 2026-12 redesign (Proctor is
+   desktop only now), so an installed app opens the one shell there is. */
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Proctor — observations, not verdicts",
     short_name: "Proctor",
     description: "The after-session read. Every comparison is you against you.",
-    start_url: "/m",
+    start_url: "/",
     scope: "/",
     display: "standalone",
-    orientation: "portrait",
     // The Nocturne ground, so the launch screen and status bar match the app
     // rather than flashing white before it paints.
     background_color: "#161826",

@@ -3,7 +3,7 @@
 A to-scale 3D model of a sim rig, and a copy of the rig-builder mockup that uses it in place of the flat
 schematic. Nothing here reads telemetry.
 
-The model is also live in the app: the **Rig** item in the left rail (`?screen=hardware`) opens it in
+The model is also live in the app: the **Rig** item in the left rail (`?screen=rig`) opens it in
 `web/components/proctor/screens/HardwareScreen.tsx`. That screen is a rig builder working from a **demo
 catalogue**: the driver picks a layout, a screen count and a product for each of the seven slots, and it is
 kept in their browser only (see "The builder in the app" below). The install dates, the per-component

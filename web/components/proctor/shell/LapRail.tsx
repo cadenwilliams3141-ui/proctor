@@ -75,7 +75,7 @@ export default function LapRail() {
               className="tag-warn"
               title="iRacing froze tire wear for this session, so nothing about wear is claimed from it."
             >
-              wear masked
+              tire wear frozen
             </span>
           )}
         </div>

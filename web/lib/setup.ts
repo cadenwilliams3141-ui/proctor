@@ -1,11 +1,13 @@
-/* The guided setup: pick a level of detail, then build your rig. Pure logic, no
-   telemetry, in the same shape as lib/tier.ts.
+/* The guided setup: build your rig. Pure logic, no telemetry.
 
-   Whether it has been through lives in a cookie for the same reason the tier
-   does: the page is rendered on the server, and a flag only the browser can
-   read would paint the app first and cover it a moment later. */
+   Whether it has been through lives in a cookie: the page is rendered on the
+   server, and a flag only the browser can read would paint the app first and
+   cover it a moment later. */
 
-export const SETUP_STEPS = ["detail", "rig"] as const;
+/* One step since the 2026-12 redesign: the detail tiers went (every screen now
+   shows one level, with a More fold-out under it), so there is nothing to ask
+   before the rig. */
+export const SETUP_STEPS = ["rig"] as const;
 export type SetupStep = (typeof SETUP_STEPS)[number];
 
 export const SETUP_COOKIE = "proctor-setup";

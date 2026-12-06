@@ -62,19 +62,31 @@ const PAD = 14;
  *  padded window is clamped at the midpoint of the gap to its neighbour: every
  *  sample of the lap belongs to at most one corner, and the arithmetic closes.
  */
-function windows(corners: Corner[], n: number): { from: number; to: number }[] {
+/** Where each corner's share of the lap ends: boundary[i] closes corner i.
+ *
+ *  One boundary per gap between consecutive corners, placed at the midpoint.
+ *  The midpoint is the right answer whether the corners are separated (it sits
+ *  on the straight between them) or slightly overlapping (it sits inside the
+ *  overlap and splits it) — a complex layout has corners that run into each
+ *  other, and the ledger still has to divide every sample exactly once.
+ *
+ *  Corner i owns [boundary[i-1], boundary[i]] (the first corner's start is
+ *  boundary[last] - n), so the boundaries partition the whole lap. The report
+ *  card leans on that for the ideal lap. */
+export function cornerBoundaries(corners: Corner[], n: number): number[] {
   const at = (pct: number) => Math.round(pct * (n - 1));
   const seg = corners.map((c) => ({ s: at(c.start_pct), e: at(c.end_pct) }));
   const last = seg.length - 1;
-
-  /* One boundary per gap between consecutive corners, placed at the midpoint.
-     The midpoint is the right answer whether the corners are separated (it sits
-     on the straight between them) or slightly overlapping (it sits inside the
-     overlap and splits it) — a complex layout has corners that run into each
-     other, and the ledger still has to divide every sample exactly once. */
-  const boundary = seg.map((cur, i) =>
+  return seg.map((cur, i) =>
     Math.round((cur.e + (i === last ? seg[0].s + n : seg[i + 1].s)) / 2),
   );
+}
+
+export function cornerWindows(corners: Corner[], n: number): { from: number; to: number }[] {
+  const at = (pct: number) => Math.round(pct * (n - 1));
+  const seg = corners.map((c) => ({ s: at(c.start_pct), e: at(c.end_pct) }));
+  const last = seg.length - 1;
+  const boundary = cornerBoundaries(corners, n);
 
   // Indices are left unwrapped on purpose; readAt() below unwraps the
   // cumulative delta curve across the start/finish line.
@@ -92,7 +104,7 @@ export function buildLedger(
   const n = Math.min(a.speed.length, b.speed.length);
   const delta = deltaCurve(a, b);
   const wrap = (i: number) => ((i % n) + n) % n;
-  const win = windows(corners, n);
+  const win = cornerWindows(corners, n);
 
   // Reading the cumulative curve across a window that crosses the start/finish
   // line would subtract the whole lap's delta. Unwrap by adding the lap total

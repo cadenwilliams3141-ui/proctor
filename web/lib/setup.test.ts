@@ -39,7 +39,7 @@ describe("stepOf", () => {
     expect(SETUP_STEPS.map(stepOf)).toEqual(SETUP_STEPS.map((_, i) => `${i + 1} of ${SETUP_STEPS.length}`));
   });
 
-  it("asks for the detail level before the rig", () => {
-    expect(SETUP_STEPS).toEqual(["detail", "rig"]);
+  it("is the rig alone: the detail level went with the tiers", () => {
+    expect(SETUP_STEPS).toEqual(["rig"]);
   });
 });

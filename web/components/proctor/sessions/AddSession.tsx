@@ -25,9 +25,7 @@ import {
   FileUp,
   FolderOpen,
   Loader2,
-  Monitor,
   RefreshCw,
-  ShieldCheck,
   Upload as UploadIcon,
 } from "lucide-react";
 
@@ -46,7 +44,6 @@ import {
   type FoundFile,
   type FsDirectoryHandle,
 } from "@/lib/proctor/telemetryFolder";
-import { useProctor } from "@/lib/proctor/store";
 import type { IngestRow } from "@/lib/proctor/types";
 
 type Job = {
@@ -120,8 +117,9 @@ function postFile(
   });
 }
 
-export default function UploadScreen() {
-  const { dispatch } = useProctor();
+/* Lives inside the Sessions screen since the 2026-12 redesign: Upload stopped
+   being a screen of its own and became "Add a session" there. */
+export default function AddSession() {
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -320,7 +318,7 @@ export default function UploadScreen() {
   }, [folder, upload]);
 
   return (
-    <div className="scrollpane" style={{ flex: 1, minHeight: 0, padding: "var(--space-6)" }}>
+    <div>
       <div style={{ maxWidth: 860 }}>
         {/* ── The drop target ──────────────────────────────────────────── */}
         <div
@@ -616,50 +614,6 @@ export default function UploadScreen() {
           )}
         </Panel>
 
-        <div
-          style={{
-            marginTop: "var(--space-3)",
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
-            gap: "var(--space-3)",
-          }}
-        >
-          <Panel padding="var(--space-4)">
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-              <Monitor size={15} strokeWidth={1.7} color={CH.a} />
-              <span style={{ font: "500 12.5px var(--font-heading)" }}>The rig watcher</span>
-            </div>
-            <p style={{ fontSize: 12, color: dim(62), lineHeight: 1.6, margin: 0 }}>
-              A small folder-watcher on the rig sends each file as it appears, so
-              you rarely need this screen. It waits for the write to finish — file
-              size stable for five seconds — before uploading, so a half-written
-              file is never sent.
-            </p>
-          </Panel>
-
-          <Panel padding="var(--space-4)">
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-              <ShieldCheck size={15} strokeWidth={1.7} color={CH.a} />
-              <span style={{ font: "500 12.5px var(--font-heading)" }}>What happens to it</span>
-            </div>
-            <p style={{ fontSize: 12, color: dim(62), lineHeight: 1.6, margin: 0 }}>
-              The file is parsed into laps and channels, and the analysis modules
-              run over the result. Your telemetry stays yours: it is never pooled
-              into anyone else&apos;s comparison, because every comparison in this
-              app is you against you.
-            </p>
-          </Panel>
-        </div>
-
-        <div style={{ marginTop: "var(--space-4)" }}>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => dispatch({ t: "screen", screen: "sessions" })}
-          >
-            Go to sessions
-          </button>
-        </div>
       </div>
     </div>
   );

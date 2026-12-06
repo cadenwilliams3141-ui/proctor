@@ -1,6 +1,6 @@
 "use client";
 
-/* The shell. One ground, three columns, eight screens.
+/* The shell. One ground, three columns, four screens.
  *
  * What this replaces: web/app/layout.tsx plus the four routes under
  * web/app/session/[id]/. Those were separate pages you navigated between and
@@ -8,32 +8,26 @@
  * move. Here the lap rail and workspace are siblings under one state, so
  * switching screen or view keeps your place.
  *
- * Designed for >= 1440x900. The phone gets its own app at /m, not this one
- * squeezed: a shared-axis lane stack needs a pointer and a wide viewport. */
+ * Designed for >= 1440x900, and desktop only since the 2026-12 redesign: the
+ * phone app went (docs/redesign/round-2-answers.md). */
 
 import { CH, dim } from "@/lib/proctor/channels";
 import { useProctor } from "@/lib/proctor/store";
 
 import LapRail from "@/components/proctor/shell/LapRail";
 import IconRail from "@/components/proctor/shell/IconRail";
-import LaunchScreen from "@/components/proctor/shell/LaunchScreen";
-import SetupScreen from "@/components/proctor/shell/SetupScreen";
 import TopBar from "@/components/proctor/shell/TopBar";
 
-import AnalyzeScreen from "@/components/proctor/screens/AnalyzeScreen";
 import AnatomyScreen from "@/components/proctor/screens/AnatomyScreen";
-import LiveScreen from "@/components/proctor/screens/LiveScreen";
-import ReportScreen from "@/components/proctor/screens/ReportScreen";
-import ForcesScreen from "@/components/proctor/screens/ForcesScreen";
 import HardwareScreen from "@/components/proctor/screens/HardwareScreen";
+import LapScreen from "@/components/proctor/screens/LapScreen";
 import SessionsScreen from "@/components/proctor/screens/SessionsScreen";
-import UploadScreen from "@/components/proctor/screens/UploadScreen";
 
 /* Screens that do not read a session bundle.
  *
- * Everything else is a view OF a session, so a failed load has to replace it.
- * These are not: Sessions lists what exists, and Upload is how a session comes
- * to exist in the first place. Blanking them on a load failure locked the
+ * The Lap screen is a view OF a session, so a failed load has to replace it.
+ * Sessions is not: it lists what exists, and holds the upload that makes a
+ * session exist in the first place. Blanking it on a load failure locked the
  * driver out of the only screen that could fix the failure — and with an empty
  * database it locked them out permanently, because "latest" has nothing to
  * resolve to until something has been uploaded.
@@ -41,13 +35,13 @@ import UploadScreen from "@/components/proctor/screens/UploadScreen";
  * Rig and Anatomy are here for a plainer reason: one draws the rig, the other
  * an exploded car, and neither reads a session at all, so there is nothing for
  * a failed load to make untrue. */
-const SCREENS_WITHOUT_A_SESSION = new Set(["upload", "sessions", "hardware", "anatomy"]);
+const SCREENS_WITHOUT_A_SESSION = new Set(["sessions", "rig", "anatomy"]);
 
 export default function AppShell() {
   const { state, error } = useProctor();
 
   // The lap rail is only meaningful where a lap is being chosen.
-  const showLapRail = state.screen === "analyze" || state.screen === "live";
+  const showLapRail = state.screen === "lap";
   const needsSession = !SCREENS_WITHOUT_A_SESSION.has(state.screen);
 
   return (
@@ -64,8 +58,6 @@ export default function AppShell() {
         background: "var(--color-bg)",
       }}
     >
-      <LaunchScreen />
-      <SetupScreen />
       <IconRail />
       {showLapRail && <LapRail />}
 
@@ -114,7 +106,7 @@ export default function AppShell() {
           >
             {/* The load still failed even though this screen can render without
                 it. Said quietly at the top rather than dropped — a driver on the
-                Upload screen after a failed load should know the app is not
+                Sessions screen after a failed load should know the app is not
                 reading their sessions, and this is the screen they came to in
                 order to do something about it. */}
             {error && (
@@ -141,14 +133,10 @@ export default function AppShell() {
               </div>
             )}
 
-            {state.screen === "analyze" && <AnalyzeScreen />}
-            {state.screen === "live" && <LiveScreen />}
+            {state.screen === "lap" && <LapScreen />}
             {state.screen === "sessions" && <SessionsScreen />}
-            {state.screen === "report" && <ReportScreen />}
-            {state.screen === "rig" && <ForcesScreen />}
-            {state.screen === "hardware" && <HardwareScreen />}
+            {state.screen === "rig" && <HardwareScreen />}
             {state.screen === "anatomy" && <AnatomyScreen />}
-            {state.screen === "upload" && <UploadScreen />}
           </div>
         )}
       </main>

@@ -26,6 +26,13 @@ export interface TrackMapProps {
   pad?: number;
   /** Speed channel to colour by. Omit for a plain outline. */
   speed?: number[];
+  /** A colour per sample, used instead of the speed ramp. The Lap screen
+   *  colours the circuit by where time went, which is not a speed. */
+  colors?: string[];
+  /** Makes each apex label a button. */
+  onApex?: (cornerId: number) => void;
+  /** The apex label drawn as selected. */
+  selectedApex?: number | null;
   /** Retract an eraser stroke over the coloured line. Needs `eraser` to be the
    *  colour actually behind the map, or the trick shows. */
   drawIn?: boolean;
@@ -53,6 +60,9 @@ export default function TrackMap({
   h,
   pad = 22,
   speed,
+  colors,
+  onApex,
+  selectedApex = null,
   drawIn = false,
   eraser = "var(--color-surface)",
   highlight = null,
@@ -78,9 +88,9 @@ export default function TrackMap({
   }, [x, y, w, h, pad, n]);
 
   const segments = useMemo(() => {
-    if (!speed) return [];
-    const lo = Math.min(...speed);
-    const hi = Math.max(...speed);
+    if (!speed && !colors) return [];
+    const lo = speed ? Math.min(...speed) : 0;
+    const hi = speed ? Math.max(...speed) : 1;
     const out: { x1: number; y1: number; x2: number; y2: number; c: string }[] = [];
     // Every 4th sample: ~225 segments, enough that the ramp reads as continuous
     // without emitting 900 DOM nodes per map.
@@ -93,11 +103,11 @@ export default function TrackMap({
         x2: +geo.p.X(x[b]).toFixed(1),
         y2: +geo.p.Y(y[b]).toFixed(1),
         // Normalised against THIS lap's own min/max, never an absolute scale.
-        c: speedRamp(norm(speed[b], lo, hi)),
+        c: colors ? colors[b] : speedRamp(norm((speed as number[])[b], lo, hi)),
       });
     }
     return out;
-  }, [speed, geo, x, y, n]);
+  }, [speed, colors, geo, x, y, n]);
 
   const highlightPath = useMemo(() => {
     if (!highlight) return null;
@@ -132,7 +142,7 @@ export default function TrackMap({
       preserveAspectRatio="xMidYMid meet"
       className={className}
       style={{ width: "100%", height: "100%", display: "block", overflow: "visible", ...style }}
-      aria-hidden
+      aria-hidden={onApex ? undefined : true}
     >
       <defs>
         <filter id={`glow-${uid}`} x="-30%" y="-30%" width="160%" height="160%">
@@ -154,7 +164,7 @@ export default function TrackMap({
         strokeLinecap="round"
       />
 
-      {speed ? (
+      {speed || colors ? (
         <g filter={`url(#glow-${uid})`}>
           {segments.map((s, i) => (
             <line
@@ -180,7 +190,7 @@ export default function TrackMap({
       )}
 
       {/* The eraser. Retracts to reveal the coloured line. */}
-      {speed && drawIn && (
+      {(speed || colors) && drawIn && (
         <path
           d={geo.outline}
           fill="none"
@@ -234,16 +244,24 @@ export default function TrackMap({
         return (
           <g
             key={c.id}
+            onClick={onApex ? () => onApex(c.id) : undefined}
             style={{
               animation: "fadeUp .35s both",
               animationDelay: `${(0.8 + i * 0.05).toFixed(2)}s`,
+              cursor: onApex ? "pointer" : undefined,
             }}
           >
-            <circle cx={cx} cy={cy} r={9} fill={INK.bg} opacity={0.72} />
+            <circle
+              cx={cx}
+              cy={cy}
+              r={selectedApex === c.id ? 11 : 9}
+              fill={selectedApex === c.id ? INK.text : INK.bg}
+              opacity={selectedApex === c.id ? 0.95 : 0.72}
+            />
             <text
               x={cx}
               y={cy + 3.4}
-              fill={inkA(0.72)}
+              fill={selectedApex === c.id ? INK.bg : inkA(0.72)}
               fontSize={9.5}
               fontWeight={500}
               textAnchor="middle"

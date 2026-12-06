@@ -10,15 +10,14 @@
  *     state, so a playing sweep re-renders one screen instead of the app.
  *   - The KPI count-up writes to refs, not through here. See MapDelta.
  *
- * `cursor` IS here, because the shared cursor has to survive a view change —
- * switching between Ribbon and Map & delta must not lose your place. Everything
+ * `cursor` IS here, because the shared cursor has to survive a tab change —
+ * switching between Line and Braking must not lose your place. Everything
  * derived from it is cheap; the expensive path strings are memoised on
  * (lapA, lapB) so a pointer move never rebuilds a 900-point polyline.
  */
 
 import {
   createContext,
-  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -34,18 +33,10 @@ import { deriveReadiness, type Readiness } from "@/lib/proctor/readiness";
 import type { CornerLedger, SessionBundle, Trace } from "@/lib/proctor/types";
 import { isUsable } from "@/lib/proctor/types";
 import { SETUP_COOKIE, SETUP_DONE, SETUP_PARAM, type SetupStep } from "@/lib/setup";
-import { DEFAULT_TIER, parseTier, TIER_COOKIE, type Tier } from "@/lib/tier";
 
-export type Screen =
-  | "sessions"
-  | "report"
-  | "analyze"
-  | "live"
-  | "rig"
-  | "hardware"
-  | "anatomy"
-  | "upload";
-export type AnalysisView = "loss" | "ribbon" | "map" | "line";
+import type { LapTab, Screen } from "@/lib/proctor/screens";
+
+export { LAP_TABS, SCREENS, type LapTab, type Screen } from "@/lib/proctor/screens";
 
 export interface ProctorState {
   /** Which session the whole surface is reading. "latest" is resolved
@@ -54,19 +45,14 @@ export interface ProctorState {
    *  just drove is the one they came to look at. */
   sessionId: string;
   screen: Screen;
-  view: AnalysisView;
+  tab: LapTab;
   lapA: number | null;
   lapB: number | null;
   /** 0..1 along the lap. */
   cursor: number;
   /** null falls back to the biggest loss rather than showing nothing. */
   selCorner: number | null;
-  tier: Tier;
-  speedMul: 1 | 2 | 4 | 8;
-  splash: boolean;
-  /** The guided setup's current step, or null when it is not running.
-   *
-   *  "detail" is a screen of its own, laid over the shell. "rig" is not: it
+  /** The guided setup's current step, or null when it is not running. It
    *  happens ON the Rig screen, with a strip across the top that walks the
    *  driver through it, so there is one rig builder and not a second copy of
    *  it that only exists during setup. */
@@ -78,24 +64,20 @@ export interface ProctorState {
    *  lap 7 against lap 12 was unreachable when neither was the fastest. Both
    *  slots are selectable now, and this is which one is being set. */
   pick: "A" | "B";
-  /** phone only */
-  sheet: number | null;
 }
 
 type Action =
   | { t: "session"; id: string }
   | { t: "screen"; screen: Screen }
-  | { t: "view"; view: AnalysisView }
+  /* A tab, and optionally the corner to look at in it: a report-card row
+     opens its tab on the corner its sentence is about. */
+  | { t: "tab"; tab: LapTab; corner?: number | null }
   | { t: "lapA"; lap: number }
   | { t: "lapB"; lap: number }
   | { t: "cursor"; cursor: number }
   | { t: "corner"; id: number | null }
-  | { t: "tier"; tier: Tier }
-  | { t: "speedMul"; mul: 1 | 2 | 4 | 8 }
-  | { t: "splash"; on: boolean }
   | { t: "setup"; step: SetupStep | null }
   | { t: "pick"; which: "A" | "B" }
-  | { t: "sheet"; id: number | null }
   | { t: "initLaps"; a: number; b: number | null };
 
 function reducer(s: ProctorState, a: Action): ProctorState {
@@ -104,16 +86,15 @@ function reducer(s: ProctorState, a: Action): ProctorState {
       // A different session shares nothing with the one before it: lap 4 of
       // yesterday's race is not lap 4 of this one, and carrying the selection
       // across would put a stale lap number against a new set of traces.
-      if (a.id === s.sessionId) return { ...s, screen: "analyze", setup: null };
+      if (a.id === s.sessionId) return { ...s, screen: "lap", setup: null };
       return {
         ...s,
         sessionId: a.id,
-        screen: "analyze",
+        screen: "lap",
         setup: null,
         lapA: null,
         lapB: null,
         selCorner: null,
-        sheet: null,
       };
     case "screen":
       /* Walking off to another screen in the middle of the rig step is an
@@ -122,43 +103,34 @@ function reducer(s: ProctorState, a: Action): ProctorState {
       return {
         ...s,
         screen: a.screen,
-        sheet: null,
-        setup: s.setup === "rig" && a.screen !== "hardware" ? null : s.setup,
+        setup: s.setup === "rig" && a.screen !== "rig" ? null : s.setup,
       };
-    case "view":
-      // Lap A, lap B, cursor and the selected corner all persist across a view
-      // change. Switching how you look at the lap must not lose your place.
-      return { ...s, view: a.view };
+    case "tab":
+      // The laps, cursor and corner persist across a tab change unless the
+      // click named a corner. Switching how you look at the lap must not lose
+      // your place.
+      return { ...s, tab: a.tab, selCorner: a.corner !== undefined ? a.corner : s.selCorner };
     /* Picking a lap that is already in the other slot SWAPS them rather than
        putting the same lap on both sides. A lap compared against itself is a
        flat delta trace and an empty ledger, which reads as a bug. */
     case "lapA":
-      if (a.lap === s.lapB) return { ...s, lapA: a.lap, lapB: s.lapA, selCorner: null, sheet: null };
-      return { ...s, lapA: a.lap, selCorner: null, sheet: null };
+      if (a.lap === s.lapB) return { ...s, lapA: a.lap, lapB: s.lapA, selCorner: null };
+      return { ...s, lapA: a.lap, selCorner: null };
     case "lapB":
       // A new comparison lap invalidates the corner selection: the corner that
       // cost the most against the old lap is not the one that costs most now.
-      if (a.lap === s.lapA) return { ...s, lapB: a.lap, lapA: s.lapB, selCorner: null, sheet: null };
-      return { ...s, lapB: a.lap, selCorner: null, sheet: null };
+      if (a.lap === s.lapA) return { ...s, lapB: a.lap, lapA: s.lapB, selCorner: null };
+      return { ...s, lapB: a.lap, selCorner: null };
     case "pick":
       return { ...s, pick: a.which };
     case "cursor":
       return { ...s, cursor: a.cursor };
     case "corner":
       return { ...s, selCorner: a.id };
-    case "tier":
-      return { ...s, tier: a.tier };
-    case "speedMul":
-      return { ...s, speedMul: a.mul };
-    case "splash":
-      return { ...s, splash: a.on };
     case "setup":
-      // The rig step is the Rig screen, so entering it goes there. The launch
-      // screen never plays over a setup: one full-screen thing at a time.
-      if (a.step === "rig") return { ...s, setup: "rig", screen: "hardware", splash: false };
-      return { ...s, setup: a.step, splash: a.step ? false : s.splash };
-    case "sheet":
-      return { ...s, sheet: a.id };
+      // The rig step is the Rig screen, so entering it goes there.
+      if (a.step === "rig") return { ...s, setup: "rig", screen: "rig" };
+      return { ...s, setup: a.step };
     case "initLaps":
       return { ...s, lapA: a.a, lapB: a.b };
     default:
@@ -168,18 +140,14 @@ function reducer(s: ProctorState, a: Action): ProctorState {
 
 const INITIAL: ProctorState = {
   sessionId: "latest",
-  screen: "analyze",
-  view: "loss",
+  screen: "lap",
+  tab: "braking",
   lapA: null,
   lapB: null,
   cursor: 0.34,
   selCorner: null,
-  tier: DEFAULT_TIER,
-  speedMul: 4,
-  splash: true,
   setup: null,
   pick: "B",
-  sheet: null,
 };
 
 interface Ctx {
@@ -198,38 +166,31 @@ interface Ctx {
   readiness: Readiness;
   /** The selected corner, falling back to the biggest single loss. */
   selectedCornerId: number | null;
-  setTier: (t: Tier) => void;
 }
 
 const ProctorCtx = createContext<Ctx | null>(null);
 
 export function ProctorProvider({
   sessionId = "latest",
-  initialTier = DEFAULT_TIER,
-  initialScreen = "analyze",
-  initialView = "loss",
-  skipSplash = false,
+  initialScreen = "lap",
+  initialTab = "braking",
   initialSetup = null,
   children,
 }: {
   sessionId?: string;
-  initialTier?: Tier;
-  /** From ?screen= — an analysis view is worth being able to link to. */
+  /** From ?screen= and ?tab= — a tab is worth being able to link to. */
   initialScreen?: Screen;
-  initialView?: AnalysisView;
-  skipSplash?: boolean;
+  initialTab?: LapTab;
   /** The setup step this visit opens on, decided on the server from a cookie
-   *  (lib/setup.ts). The phone app never passes one. */
+   *  (lib/setup.ts). */
   initialSetup?: SetupStep | null;
   children: ReactNode;
 }) {
   const [state, dispatch] = useReducer(reducer, {
     ...INITIAL,
     sessionId,
-    tier: initialTier,
-    screen: initialScreen,
-    view: initialView,
-    splash: !skipSplash && initialSetup == null,
+    screen: initialSetup === "rig" ? "rig" : initialScreen,
+    tab: initialTab,
     setup: initialSetup,
   });
   const [bundle, setBundle] = useState<SessionBundle | null>(null);
@@ -326,11 +287,6 @@ export function ProctorProvider({
     return ledger.corners.reduce((w, c) => (c.delta > w.delta ? c : w)).corner.id;
   }, [state.selCorner, ledger]);
 
-  const setTier = useCallback((t: Tier) => {
-    dispatch({ t: "tier", tier: t });
-    document.cookie = `${TIER_COOKIE}=${t}; path=/; max-age=31536000; samesite=lax`;
-  }, []);
-
   /* Once a setup that was running stops, remember that it has been through,
      however it ended: finished, skipped, or walked away from. A visit that
      never opened one (a shared link, say) writes nothing, so the setup is still
@@ -353,17 +309,6 @@ export function ProctorProvider({
     }
   }, [state.setup]);
 
-  // Pick up a tier written by a previous visit.
-  useEffect(() => {
-    const hit = document.cookie
-      .split("; ")
-      .find((c) => c.startsWith(`${TIER_COOKIE}=`));
-    const t = parseTier(hit?.split("=")[1]);
-    if (t !== state.tier) dispatch({ t: "tier", tier: t });
-    // Intentionally once, on mount.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const value = useMemo<Ctx>(
     () => ({
       state,
@@ -377,7 +322,6 @@ export function ProctorProvider({
       ledger,
       readiness,
       selectedCornerId,
-      setTier,
     }),
     [
       state,
@@ -390,7 +334,6 @@ export function ProctorProvider({
       ledger,
       readiness,
       selectedCornerId,
-      setTier,
     ],
   );
 

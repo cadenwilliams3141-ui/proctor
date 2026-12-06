@@ -1,49 +1,22 @@
 "use client";
 
-/* 56px icon rail, full height. The whole app lives behind eight items, which is
- * the point of the redesign: the five Next routes became one shell, so moving
- * between them no longer loses lap selection, cursor or scroll position. */
+/* 56px icon rail, full height. Four screens since the 2026-12 redesign:
+ * Sessions, Lap, Rig, Anatomy. Report, Physics, Live and Upload folded into
+ * these or went (docs/redesign/round-1-answers.md). */
 
-import {
-  Armchair,
-  ChartLine,
-  CirclePlay,
-  Gauge,
-  Layers,
-  LayoutGrid,
-  NotebookText,
-  Upload,
-} from "lucide-react";
+import { Armchair, ChartLine, Layers, LayoutGrid } from "lucide-react";
 
 import { dim } from "@/lib/proctor/channels";
 import { useProctor, type Screen } from "@/lib/proctor/store";
 
-import ViewSwitch from "@/components/proctor/ui/ViewSwitch";
-
-/* Phosphor is what the design specifies; lucide is what is vendored in this
-   app, so each glyph is mapped to its nearest lucide equivalent. The one that
-   is not a like-for-like is `steering-wheel` -> Gauge: lucide has no steering
-   wheel, and Gauge reads as instrumentation, which is what Physics is.
-
-   The `rig` id is deliberately unchanged though the label is not: it appears in
-   ?screen= links people may have kept.
-
-   That leaves the screen that IS about the rig without the obvious id, so it is
-   `hardware`, labelled "Rig". Its glyph is a seat because the rig is the thing
-   you sit in, and because a second dial next to Physics would read as the same
-   screen twice.
-
-   Anatomy is the exploded car. Its glyph is a stack of layers lifting apart,
+/* lucide is what is vendored in this app. The Rig's glyph is a seat because the
+   rig is the thing you sit in. Anatomy is a stack of layers lifting apart,
    which is what the screen does; a car glyph would promise the driver's own. */
 const NAV: { id: Screen; label: string; Icon: typeof LayoutGrid }[] = [
   { id: "sessions", label: "Sessions", Icon: LayoutGrid },
-  { id: "report", label: "Session report", Icon: NotebookText },
-  { id: "analyze", label: "Analyze", Icon: ChartLine },
-  { id: "live", label: "Live trace", Icon: CirclePlay },
-  { id: "rig", label: "Physics", Icon: Gauge },
-  { id: "hardware", label: "Rig", Icon: Armchair },
+  { id: "lap", label: "Lap", Icon: ChartLine },
+  { id: "rig", label: "Rig", Icon: Armchair },
   { id: "anatomy", label: "Anatomy", Icon: Layers },
-  { id: "upload", label: "Upload", Icon: Upload },
 ];
 
 export default function IconRail() {
@@ -65,17 +38,13 @@ export default function IconRail() {
         boxShadow: `inset -1px 0 0 ${dim(8)}`,
       }}
     >
-      <button
-        type="button"
-        className="pk"
-        title="Replay the launch screen"
-        onClick={() => dispatch({ t: "splash", on: true })}
+      <div
+        aria-hidden
         style={{
           width: 28,
           height: 28,
           borderRadius: "var(--radius-sm)",
           border: "1px solid var(--color-accent)",
-          background: "transparent",
           display: "grid",
           placeItems: "center",
           font: "500 13px var(--font-heading)",
@@ -84,7 +53,7 @@ export default function IconRail() {
         }}
       >
         P
-      </button>
+      </div>
 
       {NAV.map(({ id, label, Icon }) => {
         const active = state.screen === id;
@@ -116,17 +85,6 @@ export default function IconRail() {
         );
       })}
 
-      {/* A Settings button used to sit here with no handler and nowhere to go.
-          There is no settings screen; the one preference the app has — the
-          detail tier — is a control in the top bar. A button that does nothing
-          is the same lie as a number that describes nothing, so it is gone
-          rather than wired to a placeholder. */}
-
-      {/* Pushed to the foot: the way to the phone app, for anyone who pinned
-          the desktop view on a phone or wants to send themselves the link. */}
-      <div className="rail-foot" style={{ marginTop: "auto", paddingBottom: "var(--space-2)" }}>
-        <ViewSwitch to="phone" compact />
-      </div>
     </nav>
   );
 }

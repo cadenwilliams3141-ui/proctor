@@ -59,8 +59,8 @@ Product identity: observations, not verdicts. This constraint lives in the code 
   **left-foot braking detected** (median **−50 ms** signed release→brake, 77% brake-before-lift);
   **69** pedal noise spikes; pace improved 0.213s first-5→last-5 clean laps while ~31 L burned.
 - If you change the parser or a module, RE-RUN `cd parser && python -m pytest tests -q`
-  (**140 collected: 134 pass, 6 golden skip** without the .ibt fixtures on the machine) AND
-  `cd web && npx vitest run` (**186 tests**). If these numbers move, you broke something.
+  (**142 collected: 136 pass, 6 golden skip** without the .ibt fixtures on the machine) AND
+  `cd web && npx vitest run` (**208 tests**). If these numbers move, you broke something.
   The count above was stale at "51" for five sessions — correct it here when you add tests.
 
 ## Capabilities boundary (do NOT build or promise — the data isn't there)
@@ -81,3 +81,7 @@ state the prior decision and its rationale. Only revisit if the user explicitly 
 ## Honesty rules (code + copy)
 Observations not verdicts. Describe don't prescribe. Missing ≠ zero. Report negative results.
 Limits/ideals come from the driver's own data, labelled as such.
+One exception, chosen in the 2026-12 redesign (docs/redesign/round-2-answers.md): the report card
+carries letter grades. A grade is ONLY a rank among the driver's own clean laps of the same session
+(quickest fifth = A … slowest fifth = F), needs 5+ clean laps, and states its scale in the (i).
+Card sentences still describe ("your best lap braked 6 m later"), never advise ("brake later").

@@ -23,8 +23,8 @@
  * they are about shape rather than brand: the layout, one screen or three, and
  * a slot the driver says is empty, which is left out.
  *
- * THE GUIDED SETUP. On a first visit the driver is brought here as the second
- * step of setup (see shell/SetupScreen.tsx and lib/setup.ts). That is this same
+ * THE GUIDED SETUP. On a first visit the driver is brought here as the setup
+ * (see lib/setup.ts). That is this same
  * screen with a strip across the top and a Back / Next under the picker, not a
  * second builder: what is built during setup is exactly what is edited later.
  *
@@ -35,10 +35,10 @@
  *   - no field-of-view figure                         it would be the model's
  *   - no "add a product by hand"                      nowhere to keep one yet
  *
- * WHY THE ID IS `hardware` AND NOT `rig`. `rig` is taken: it is the Physics
- * screen's id, kept unchanged because it is in ?screen= links people have saved
- * (see shell/IconRail.tsx). This screen is labelled "Rig" and lives one item
- * below it.
+ * RIG HEALTH. Under the builder, how this session's file says the hardware
+ * behaved: brake ceiling, pedal noise, force-feedback clipping, brake bias and
+ * the watch list. It moved here from the Physics screen in the 2026-12
+ * redesign, because it is about the rig, not the driving.
  *
  * The 3D view pulls in three.js, which is most of a megabyte. It is loaded only
  * when this screen opens, so a driver who never comes here never downloads it. */
@@ -65,6 +65,7 @@ import {
 } from "@/lib/proctor/rig";
 import { productName, productsFor, rigChoice, type RigChoice } from "@/lib/proctor/rigCatalog";
 import { useProctor } from "@/lib/proctor/store";
+import RigHealth from "@/components/proctor/rig/RigHealth";
 import { stepOf } from "@/lib/setup";
 
 const SCREEN_CHOICES: readonly { key: RigScreens; label: string }[] = [
@@ -201,7 +202,7 @@ export default function HardwareScreen() {
 
   function finish() {
     dispatch({ t: "setup", step: null });
-    dispatch({ t: "screen", screen: "analyze" });
+    dispatch({ t: "screen", screen: "lap" });
   }
 
   const layout = prefs ? rigLayout(prefs.layout) : null;
@@ -355,7 +356,7 @@ export default function HardwareScreen() {
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  onClick={() => dispatch({ t: "setup", step: "detail" })}
+                  onClick={() => dispatch({ t: "setup", step: "rig" })}
                 >
                   Run the guided setup again
                 </button>
@@ -488,6 +489,12 @@ export default function HardwareScreen() {
           </Panel>
         </div>
       </div>
+
+      {!guided && (
+        <div style={{ marginTop: "var(--space-6)" }}>
+          <RigHealth />
+        </div>
+      )}
     </div>
   );
 }

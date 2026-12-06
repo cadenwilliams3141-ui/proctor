@@ -1,0 +1,606 @@
+/* The report card: one lap against the driver's own best, read the way a coach
+ * would hand it back — but every sentence still describes a lap the driver
+ * actually drove. "Your best lap braked 6 m later into T1" is a reading of two
+ * recorded laps. There is no "brake later" anywhere in this file, and there
+ * must never be one (docs/redesign/round-2-answers.md).
+ *
+ * The one judgement on the card is the letter grade, and it is narrow on
+ * purpose: a grade is this lap's RANK among the session's own clean laps for
+ * one phase of the corners. Nothing outside the session, no model, no other
+ * driver. Fewer than MIN_GRADED_LAPS clean laps and there are no grades at all.
+ *
+ * Everything here is pure, over the shared distance grid, and works from the
+ * traces already in the session bundle. */
+
+import { MATCHED_BAND_S } from "@/lib/proctor/channels";
+import { cornerBoundaries, cornerWindows, deltaCurve, elapsedCurve } from "@/lib/proctor/ledger";
+import type { Corner, Trace, TrackEvent } from "@/lib/proctor/types";
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Thresholds. Each is a reading threshold on a 0..1 pedal, not a judgement.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** The pedal counts as pressed from here. Below it is a foot resting. */
+const BRAKE_ON = 0.1;
+/** A braking run continues while the pedal stays above this. */
+const BRAKE_HOLD = 0.05;
+/** Back on the throttle. */
+const PICKUP = 0.2;
+/** Flat out, held for FULL_HOLD samples so a blip does not count. */
+const FULL = 0.97;
+const FULL_HOLD = 3;
+/** Differences below these are inside what the grid can resolve. */
+const MIN_METRES = 2;
+const MIN_LOCK_DEG = 5;
+const MIN_KMH = 1;
+const MIN_OFFSET_M = 0.3;
+
+/** The method's own cut-offs, for the (i) to quote rather than restate. */
+export const CARD_THRESHOLDS = { brakeOn: BRAKE_ON, pickup: PICKUP, full: FULL } as const;
+
+export const MIN_GRADED_LAPS = 5;
+export const GRADES = ["A", "B", "C", "D", "F"] as const;
+export type Grade = (typeof GRADES)[number];
+
+/** The lap's phases. "straights" is whatever is not inside a corner window;
+ *  it is shown, never folded into the corners (see ledger.ts on remainders). */
+export interface PhaseSplit {
+  braking: number;
+  mid: number;
+  exit: number;
+  straights: number;
+}
+
+/** One corner of one lap pair. Indices are on the shared grid and may be
+ *  unwrapped (negative, or past n) for the corner that crosses the line. */
+export interface CornerRead {
+  corner: Corner;
+  /** Seconds lap B lost (+) or gained (−) against lap A in each phase. */
+  braking: number;
+  mid: number;
+  exit: number;
+  /** Where each lap started braking, metres from the lap start. null: no braking. */
+  brakeAtA: number | null;
+  brakeAtB: number | null;
+  /** Throttle back on and fully open after the slowest point, metres. */
+  pickupAtA: number | null;
+  pickupAtB: number | null;
+  fullAtA: number | null;
+  fullAtB: number | null;
+  /** m/s */
+  minSpeedA: number;
+  minSpeedB: number;
+  exitSpeedA: number;
+  exitSpeedB: number;
+  /** Most steering lock used in the corner, degrees. */
+  lockA: number;
+  lockB: number;
+  /** Lap B's sideways distance from lap A at A's slowest point, metres.
+   *  Positive is toward the inside of the corner. null: no usable GPS, or a
+   *  corner without a direction. */
+  apexOffsetM: number | null;
+}
+
+export type Pillar = "braking" | "steering" | "throttle" | "line" | "grip";
+
+export interface PillarLine {
+  pillar: Pillar;
+  /** One short sentence. null when the lap pair cannot say anything here —
+   *  `missing` then says why, because missing is not zero. */
+  say: string | null;
+  missing?: string;
+  /** The corner the sentence is about, for the map to point at. */
+  cornerId: number | null;
+  /** The mark: seconds for the timed phases, a count or distance otherwise. */
+  mark: { value: string; sub?: string; tone: "loss" | "gain" | "plain" };
+  grade: Grade | null;
+}
+
+export interface Card {
+  lapA: number;
+  lapB: number;
+  lapDelta: number;
+  split: PhaseSplit;
+  corners: CornerRead[];
+  lines: PillarLine[];
+  /** Corners matched or beaten, worst-first order irrelevant: track order. */
+  wellIds: number[];
+  /** Why there are no grades, when there are none. */
+  gradesMissing: string | null;
+  ideal: IdealLap | null;
+  idealMissing: string | null;
+  metresPerSample: number | null;
+}
+
+export interface IdealLap {
+  /** Seconds. */
+  time: number;
+  /** How much quicker than the best clean lap. Never negative. */
+  underBest: number;
+  /** Which lap supplied each corner's stretch, in track order. */
+  sources: { cornerId: number; lap: number }[];
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Small readers
+// ─────────────────────────────────────────────────────────────────────────────
+
+const wrap = (i: number, n: number) => ((i % n) + n) % n;
+
+/** The lap's driven length from its own GPS. null when the GPS is not usable,
+ *  and then a distance is never printed — a metre figure made from a guess at
+ *  the lap length would describe nothing. */
+export function lapLengthM(t: Trace, fallbackKm: number | null = null): number | null {
+  const n = Math.min(t.lat_gps.length, t.lon_gps.length);
+  if (n > 10) {
+    const lat0 = t.lat_gps[0];
+    const sx = 111320 * Math.cos((lat0 * Math.PI) / 180);
+    let len = 0;
+    for (let i = 1; i < n; i++) {
+      const dx = (t.lon_gps[i] - t.lon_gps[i - 1]) * sx;
+      const dy = (t.lat_gps[i] - t.lat_gps[i - 1]) * 111320;
+      const d = Math.hypot(dx, dy);
+      if (Number.isFinite(d)) len += d;
+    }
+    if (len > 500 && len < 40000) return len;
+  }
+  return fallbackKm && fallbackKm > 0 ? fallbackKm * 1000 : null;
+}
+
+/** The pedal the driver pressed. brake_raw is the sensor under the foot; the
+ *  applied channel is what is left after the ABS. A car whose raw channel is
+ *  empty falls back to applied rather than reading as never braking. */
+export function pedal(t: Trace): number[] {
+  return t.brake_raw.some((v) => v > 0) ? t.brake_raw : t.brake;
+}
+
+function argMin(v: number[], from: number, to: number): number {
+  const n = v.length;
+  let best = from;
+  for (let i = from; i <= to; i++) if (v[wrap(i, n)] < v[wrap(best, n)]) best = i;
+  return best;
+}
+
+/** The braking run that ends nearest the slowest point: scan back from the
+ *  apex for the last pressed sample, then back to where that run began. A dab
+ *  of brake earlier on the straight is a different run and is not it. */
+function brakeRun(b: number[], lo: number, apex: number, hi: number): { on: number; off: number } | null {
+  const n = b.length;
+  let last = -Infinity;
+  for (let i = apex; i >= lo; i--) {
+    if (b[wrap(i, n)] >= BRAKE_ON) {
+      last = i;
+      break;
+    }
+  }
+  if (!Number.isFinite(last)) return null;
+  let on = last;
+  while (on - 1 >= lo && b[wrap(on - 1, n)] >= BRAKE_HOLD) on--;
+  let off = last;
+  while (off + 1 <= hi && b[wrap(off + 1, n)] >= BRAKE_HOLD) off++;
+  return { on, off };
+}
+
+function firstAtLeast(v: number[], from: number, to: number, level: number, hold = 1): number | null {
+  const n = v.length;
+  for (let i = from; i <= to; i++) {
+    let ok = true;
+    for (let k = 0; k < hold; k++) {
+      if (i + k > to || v[wrap(i + k, n)] < level) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) return i;
+  }
+  return null;
+}
+
+function maxAbsDeg(v: number[], from: number, to: number): number {
+  const n = v.length;
+  let m = 0;
+  for (let i = from; i <= to; i++) m = Math.max(m, Math.abs(v[wrap(i, n)]));
+  return (m * 180) / Math.PI;
+}
+
+/** Lap B's sideways offset from lap A at sample k, along A's left normal. */
+function sidewaysAt(a: Trace, b: Trace, k: number): number | null {
+  const n = a.lat_gps.length;
+  if (n < 10 || b.lat_gps.length !== n) return null;
+  const lat0 = a.lat_gps[0];
+  const sx = 111320 * Math.cos((lat0 * Math.PI) / 180);
+  const xy = (t: Trace, i: number) => {
+    const j = wrap(i, n);
+    return [t.lon_gps[j] * sx, t.lat_gps[j] * 111320] as const;
+  };
+  const [ax, ay] = xy(a, k);
+  const [px, py] = xy(a, k - 2);
+  const [qx, qy] = xy(a, k + 2);
+  const tx = qx - px;
+  const ty = qy - py;
+  const tl = Math.hypot(tx, ty);
+  if (!(tl > 0)) return null;
+  // Left of travel is the tangent turned a quarter anticlockwise.
+  const nx = -ty / tl;
+  const ny = tx / tl;
+  // The grids are aligned by distance, so B's same sample is close; take the
+  // nearest of a few either side so a small distance mismatch is not read as
+  // a sideways one.
+  let best = Infinity;
+  let off: number | null = null;
+  for (let d = -6; d <= 6; d++) {
+    const [bx, by] = xy(b, k + d);
+    const along = (bx - ax) * (tx / tl) + (by - ay) * (ty / tl);
+    if (Math.abs(along) < best) {
+      best = Math.abs(along);
+      off = (bx - ax) * nx + (by - ay) * ny;
+    }
+  }
+  return off != null && Number.isFinite(off) ? off : null;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Corners and phases
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Read every corner of lap B against lap A, and split B's gap by phase.
+ *
+ *  The phase cuts come from lap A, so both laps are measured over the same
+ *  stretch of road: braking zone = A's brake on → A's brake off; mid-corner =
+ *  brake off → A back on the throttle; exit = throttle on → end of the corner
+ *  window. A corner taken flat has no braking zone. */
+export function readCorners(
+  corners: Corner[],
+  a: Trace,
+  b: Trace,
+  metresPerSample: number | null,
+): { reads: CornerRead[]; split: PhaseSplit; lapDelta: number } {
+  const n = Math.min(a.speed.length, b.speed.length);
+  const delta = deltaCurve(a, b);
+  const lapDelta = delta[n - 1];
+  const readAt = (i: number) => {
+    const k = wrap(i, n);
+    return i < 0 ? delta[k] - lapDelta : i >= n ? delta[k] + lapDelta : delta[k];
+  };
+  if (corners.length === 0) {
+    return { reads: [], split: { braking: 0, mid: 0, exit: 0, straights: lapDelta }, lapDelta };
+  }
+  const win = cornerWindows(corners, n);
+  const bound = cornerBoundaries(corners, n);
+  const last = corners.length - 1;
+  const pa = pedal(a);
+  const pb = pedal(b);
+  // Unwrapped on purpose: only differences between two laps are ever printed,
+  // and a difference taken across the start/finish line must not jump a lap.
+  const m = (i: number | null) => (i == null || metresPerSample == null ? null : i * metresPerSample);
+
+  const reads = corners.map((corner, i): CornerRead => {
+    const { from, to } = win[i];
+    const lo = i === 0 ? bound[last] - n : bound[i - 1];
+    const hi = bound[i];
+    const apexA = argMin(a.speed, from, to);
+    const apexB = argMin(b.speed, from, to);
+    const runA = brakeRun(pa, lo, apexA, to);
+    const runB = brakeRun(pb, lo, apexB, to);
+    const pickA = firstAtLeast(a.throttle, apexA, hi, PICKUP);
+    const pickB = firstAtLeast(b.throttle, apexB, hi, PICKUP);
+    const fullA = firstAtLeast(a.throttle, apexA, hi, FULL, FULL_HOLD);
+    const fullB = firstAtLeast(b.throttle, apexB, hi, FULL, FULL_HOLD);
+
+    // Cuts, from lap A, kept in order and inside the corner's own share.
+    const c0 = Math.max(lo, Math.min(from, runA?.on ?? from));
+    const c1 = Math.min(to, Math.max(c0, runA?.off ?? c0));
+    const c2 = Math.min(to, Math.max(c1, pickA ?? apexA));
+    const dir = corner.dir;
+    const side = sidewaysAt(a, b, apexA);
+
+    return {
+      corner,
+      braking: readAt(c1) - readAt(c0),
+      mid: readAt(c2) - readAt(c1),
+      exit: readAt(to) - readAt(c2),
+      brakeAtA: m(runA?.on ?? null),
+      brakeAtB: m(runB?.on ?? null),
+      pickupAtA: m(pickA),
+      pickupAtB: m(pickB),
+      fullAtA: m(fullA),
+      fullAtB: m(fullB),
+      minSpeedA: a.speed[wrap(apexA, n)],
+      minSpeedB: b.speed[wrap(apexB, n)],
+      exitSpeedA: a.speed[wrap(to, n)],
+      exitSpeedB: b.speed[wrap(to, n)],
+      lockA: maxAbsDeg(a.steer, from, to),
+      lockB: maxAbsDeg(b.steer, from, to),
+      apexOffsetM: side == null || dir == null ? null : dir === "left" ? side : -side,
+    };
+  });
+
+  const braking = reads.reduce((s, r) => s + r.braking, 0);
+  const mid = reads.reduce((s, r) => s + r.mid, 0);
+  const exit = reads.reduce((s, r) => s + r.exit, 0);
+  return {
+    reads,
+    split: { braking, mid, exit, straights: lapDelta - braking - mid - exit },
+    lapDelta,
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Sentences. Every one is about what lap A (your best) did. Short on purpose.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const T = (c: Corner) => `T${c.id}`;
+const ms = (s: number) => `${Math.round(Math.abs(s) * 1000)} ms`;
+const metres = (v: number) => `${Math.round(Math.abs(v))} m`;
+const kmhDiff = (a: number, b: number) => Math.round(Math.abs(a - b) * 3.6);
+
+function worst(reads: CornerRead[], key: "braking" | "mid" | "exit"): CornerRead | null {
+  const r = reads.reduce<CornerRead | null>((w, c) => (w == null || c[key] > w[key] ? c : w), null);
+  return r && r[key] > MATCHED_BAND_S ? r : null;
+}
+
+export function brakingSentence(reads: CornerRead[]): { say: string; cornerId: number | null } {
+  const r = worst(reads, "braking");
+  if (!r) return { say: "Every braking zone was close to your best lap.", cornerId: null };
+  const t = T(r.corner);
+  if (r.brakeAtA != null && r.brakeAtB != null) {
+    const d = r.brakeAtA - r.brakeAtB; // + : the best lap braked further on
+    if (d >= MIN_METRES) return { say: `Your best lap braked ${metres(d)} later into ${t}.`, cornerId: r.corner.id };
+    if (-d >= MIN_METRES && kmhDiff(r.minSpeedA, r.minSpeedB) >= MIN_KMH && r.minSpeedA > r.minSpeedB) {
+      return {
+        say: `Your best lap braked ${metres(d)} earlier into ${t} and was ${kmhDiff(r.minSpeedA, r.minSpeedB)} km/h quicker at the apex.`,
+        cornerId: r.corner.id,
+      };
+    }
+  }
+  if (r.minSpeedA > r.minSpeedB && kmhDiff(r.minSpeedA, r.minSpeedB) >= MIN_KMH) {
+    return { say: `Your best lap was ${kmhDiff(r.minSpeedA, r.minSpeedB)} km/h quicker at the apex of ${t}.`, cornerId: r.corner.id };
+  }
+  return { say: `Your best lap was ${ms(r.braking)} quicker into ${t}.`, cornerId: r.corner.id };
+}
+
+export function steeringSentence(reads: CornerRead[]): { say: string; cornerId: number | null } {
+  const r = worst(reads, "mid");
+  if (!r) return { say: "Mid-corner, every corner was close to your best lap.", cornerId: null };
+  const t = T(r.corner);
+  const lock = Math.round(r.lockB - r.lockA);
+  if (lock >= MIN_LOCK_DEG) return { say: `Your best lap used ${lock}° less lock through ${t}.`, cornerId: r.corner.id };
+  if (r.minSpeedA > r.minSpeedB && kmhDiff(r.minSpeedA, r.minSpeedB) >= MIN_KMH) {
+    return { say: `Your best lap carried ${kmhDiff(r.minSpeedA, r.minSpeedB)} km/h more through ${t}.`, cornerId: r.corner.id };
+  }
+  return { say: `Your best lap was ${ms(r.mid)} quicker through the middle of ${t}.`, cornerId: r.corner.id };
+}
+
+export function throttleSentence(reads: CornerRead[]): { say: string; cornerId: number | null } {
+  const r = worst(reads, "exit");
+  if (!r) return { say: "Every exit was close to your best lap.", cornerId: null };
+  const t = T(r.corner);
+  if (r.fullAtA != null && r.fullAtB != null && r.fullAtB - r.fullAtA >= MIN_METRES) {
+    return { say: `Your best lap was flat out ${metres(r.fullAtB - r.fullAtA)} sooner leaving ${t}.`, cornerId: r.corner.id };
+  }
+  if (r.pickupAtA != null && r.pickupAtB != null && r.pickupAtB - r.pickupAtA >= MIN_METRES) {
+    return { say: `Your best lap was back on the throttle ${metres(r.pickupAtB - r.pickupAtA)} sooner out of ${t}.`, cornerId: r.corner.id };
+  }
+  if (r.exitSpeedA > r.exitSpeedB && kmhDiff(r.exitSpeedA, r.exitSpeedB) >= MIN_KMH) {
+    return { say: `Your best lap left ${t} ${kmhDiff(r.exitSpeedA, r.exitSpeedB)} km/h quicker.`, cornerId: r.corner.id };
+  }
+  return { say: `Your best lap was ${ms(r.exit)} quicker out of ${t}.`, cornerId: r.corner.id };
+}
+
+export function lineSentence(reads: CornerRead[]): { say: string | null; cornerId: number | null; missing?: string } {
+  const measured = reads.filter((r) => r.apexOffsetM != null);
+  if (measured.length === 0) {
+    return { say: null, cornerId: null, missing: "The GPS on these laps can’t place the car across the road." };
+  }
+  const r = measured.reduce((w, c) => (Math.abs(c.apexOffsetM!) > Math.abs(w.apexOffsetM!) ? c : w));
+  const off = r.apexOffsetM!;
+  if (Math.abs(off) < MIN_OFFSET_M) {
+    return { say: `Your line matched your best lap at every apex, within ${MIN_OFFSET_M} m.`, cornerId: null };
+  }
+  const d = Math.abs(off).toFixed(1);
+  // off > 0: THIS lap was further inside, so the best lap was wider.
+  return off > 0
+    ? { say: `Your best lap ran ${d} m wider at the ${T(r.corner)} apex.`, cornerId: r.corner.id }
+    : { say: `Your best lap ran ${d} m nearer the inside at ${T(r.corner)}.`, cornerId: r.corner.id };
+}
+
+export function slipsOn(events: TrackEvent[], lap: number) {
+  const on = events.filter((e) => e.lap_number === lap);
+  return {
+    total: on.length,
+    spin: on.filter((e) => e.kind === "wheelspin").length,
+    lock: on.filter((e) => e.kind === "lockup").length,
+  };
+}
+
+export function nearestCorner(corners: Corner[], pct: number): Corner | null {
+  let best: Corner | null = null;
+  let gap = Infinity;
+  for (const c of corners) {
+    const lo = c.start_pct;
+    const hi = c.end_pct;
+    const d = pct >= lo && pct <= hi ? 0 : Math.min(Math.abs(pct - lo), Math.abs(pct - hi));
+    if (d < gap) {
+      gap = d;
+      best = c;
+    }
+  }
+  return best;
+}
+
+export function gripSentence(
+  events: TrackEvent[],
+  corners: Corner[],
+  lapA: number,
+  lapB: number,
+): { say: string; cornerId: number | null } {
+  const a = slipsOn(events, lapA);
+  const b = slipsOn(events, lapB);
+  if (a.total === 0 && b.total === 0) return { say: "No lockups or wheelspin on this lap or your best.", cornerId: null };
+  // Where this lap's slips gathered, if they gathered anywhere.
+  const counts = new Map<number, number>();
+  for (const e of events.filter((x) => x.lap_number === lapB)) {
+    const c = nearestCorner(corners, e.pct);
+    if (c) counts.set(c.id, (counts.get(c.id) ?? 0) + 1);
+  }
+  let where: number | null = null;
+  for (const [id, k] of counts) if (where == null || k > (counts.get(where) ?? 0)) where = id;
+  const plural = (k: number) => (k === 0 ? "no slips" : k === 1 ? "1 slip" : `${k} slips`);
+  const at = where != null && (counts.get(where) ?? 0) >= 2 ? `, mostly at T${where}` : "";
+  return { say: `Your best lap had ${plural(a.total)}; this lap had ${b.total}${at}.`, cornerId: where };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Grades: rank among the session's own clean laps. Nothing else.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Where `value` ranks among `others` (lower is better), as a letter.
+ *  The fraction is laps strictly better than this one over everyone else, so a
+ *  tie with the best is an A and a lap alone at the bottom is an F. */
+export function gradeOf(value: number, others: number[]): Grade {
+  if (others.length === 0) return "A";
+  const better = others.filter((v) => v < value - 1e-9).length;
+  const r = better / others.length;
+  return GRADES[Math.min(GRADES.length - 1, Math.floor(r * GRADES.length))];
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The ideal lap: the quickest time through each corner's share of the lap,
+// across clean laps, added up. Every stretch of it was driven by you.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export function idealLap(
+  corners: Corner[],
+  clean: Trace[],
+  bestTime: number,
+): IdealLap | null {
+  if (clean.length < 2 || corners.length === 0) return null;
+  const n = Math.min(...clean.map((t) => t.speed.length));
+  const bound = cornerBoundaries(corners, n);
+  const last = corners.length - 1;
+  const curves = clean.map((t) => ({ lap: t.lap_number, e: elapsedCurve(t), total: t.lap_time_s }));
+  let time = 0;
+  const sources: { cornerId: number; lap: number }[] = [];
+  corners.forEach((c, i) => {
+    const lo = i === 0 ? bound[last] - n : bound[i - 1];
+    const hi = bound[i];
+    let bestT = Infinity;
+    let bestLap = curves[0].lap;
+    for (const { lap, e, total } of curves) {
+      const at = (k: number) => (k < 0 ? e[wrap(k, n)] - total : k >= n ? e[wrap(k, n)] + total : e[k]);
+      const seg = at(hi) - at(lo);
+      if (seg < bestT) {
+        bestT = seg;
+        bestLap = lap;
+      }
+    }
+    time += bestT;
+    sources.push({ cornerId: c.id, lap: bestLap });
+  });
+  return { time, underBest: Math.max(0, bestTime - time), sources };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The whole card
+// ─────────────────────────────────────────────────────────────────────────────
+
+export function buildCard(input: {
+  corners: Corner[];
+  /** Lap A: the driver's best clean lap. */
+  a: Trace;
+  /** Lap B: the lap being read. */
+  b: Trace;
+  /** Every clean lap's trace, A included. Grades and the ideal lap rank these. */
+  clean: Trace[];
+  events: TrackEvent[];
+  trackLengthKm?: number | null;
+  /** Who lap A is, as the sentences name it. Lap A is the best lap unless the
+   *  driver picked another, and then "Your best lap braked later" would be
+   *  untrue about the lap it describes: it reads "Lap 7 braked later". */
+  who?: string;
+}): Card {
+  const { corners, a, b, clean, events } = input;
+  const who = input.who ?? "Your best lap";
+  const whoMid = who === "Your best lap" ? "your best lap" : who.replace(/^Lap/, "lap");
+  const voice = <T extends { say: string | null }>(x: T): T =>
+    x.say == null ? x : { ...x, say: x.say.replace(/^Your best lap/, who).replace(/your best lap/g, whoMid) };
+  const mps = (() => {
+    const len = lapLengthM(a, input.trackLengthKm ?? null);
+    return len == null ? null : len / a.speed.length;
+  })();
+  const { reads, split, lapDelta } = readCorners(corners, a, b, mps);
+
+  // Ranks need every clean lap's phases against the same lap A.
+  const enough = clean.length >= MIN_GRADED_LAPS;
+  const pool = enough
+    ? clean
+        .filter((t) => t.lap_number !== b.lap_number)
+        .map((t) => (t.lap_number === a.lap_number ? { braking: 0, mid: 0, exit: 0, lap: t.lap_number } : { ...readCorners(corners, a, t, mps).split, lap: t.lap_number }))
+    : [];
+  const slipPool = enough
+    ? clean.filter((t) => t.lap_number !== b.lap_number).map((t) => slipsOn(events, t.lap_number).total)
+    : [];
+  const grade = (k: "braking" | "mid" | "exit") => (enough ? gradeOf(split[k], pool.map((p) => p[k])) : null);
+  const mark = (v: number): PillarLine["mark"] => ({
+    value: `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(2)} s`,
+    tone: v > MATCHED_BAND_S ? "loss" : v < -MATCHED_BAND_S ? "gain" : "plain",
+  });
+
+  const br = voice(brakingSentence(reads));
+  const st = voice(steeringSentence(reads));
+  const th = voice(throttleSentence(reads));
+  const ln = voice(lineSentence(reads));
+  const gp = voice(gripSentence(events, corners, a.lap_number, b.lap_number));
+  const slipsB = slipsOn(events, b.lap_number);
+  const lineMeasured = reads.filter((r) => r.apexOffsetM != null);
+  const biggestOffset = lineMeasured.length
+    ? Math.max(...lineMeasured.map((r) => Math.abs(r.apexOffsetM!)))
+    : null;
+
+  const lines: PillarLine[] = [
+    { pillar: "braking", say: br.say, cornerId: br.cornerId, mark: mark(split.braking), grade: grade("braking") },
+    { pillar: "steering", say: st.say, cornerId: st.cornerId, mark: mark(split.mid), grade: grade("mid") },
+    { pillar: "throttle", say: th.say, cornerId: th.cornerId, mark: mark(split.exit), grade: grade("exit") },
+    {
+      pillar: "line",
+      say: ln.say,
+      missing: ln.missing,
+      cornerId: ln.cornerId,
+      mark:
+        biggestOffset == null
+          ? { value: "—", tone: "plain" }
+          : { value: `${biggestOffset.toFixed(1)} m`, sub: "widest gap to your best line", tone: "plain" },
+      // Line has no time of its own: the middle of the corner is graded under
+      // Steering. A grade here would be one invented for the sake of a column.
+      grade: null,
+    },
+    {
+      pillar: "grip",
+      say: gp.say,
+      cornerId: gp.cornerId,
+      mark: {
+        value: slipsB.total === 1 ? "1 slip" : `${slipsB.total} slips`,
+        sub: `${slipsB.spin} wheelspin, ${slipsB.lock} lockup${slipsB.lock === 1 ? "" : "s"}`,
+        tone: "plain",
+      },
+      grade: enough ? gradeOf(slipsB.total, slipPool) : null,
+    },
+  ];
+
+  const ideal = idealLap(corners, clean, a.lap_time_s);
+  return {
+    lapA: a.lap_number,
+    lapB: b.lap_number,
+    lapDelta,
+    split,
+    corners: reads,
+    lines,
+    wellIds: reads.filter((r) => r.braking + r.mid + r.exit <= MATCHED_BAND_S).map((r) => r.corner.id),
+    gradesMissing: enough
+      ? null
+      : `Grades rank this lap among your clean laps, and need ${MIN_GRADED_LAPS}. This session has ${clean.length}.`,
+    ideal,
+    idealMissing: ideal ? null : "The ideal lap needs at least two clean laps.",
+    metresPerSample: mps,
+  };
+}

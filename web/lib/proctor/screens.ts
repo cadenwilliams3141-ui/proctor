@@ -10,3 +10,7 @@ export const SCREENS: Screen[] = ["sessions", "lap", "rig", "anatomy"];
 /** The Lap screen's five tabs: the five pillars the report card is built on. */
 export type LapTab = "braking" | "steering" | "throttle" | "line" | "grip";
 export const LAP_TABS: LapTab[] = ["braking", "steering", "throttle", "line", "grip"];
+
+/** The Throttle tab's three views: the pedal, the engine's revs, the gear. */
+export type ThrottleView = "throttle" | "rpm" | "gears";
+export const THROTTLE_VIEWS: ThrottleView[] = ["throttle", "rpm", "gears"];

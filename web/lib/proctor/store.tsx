@@ -34,9 +34,16 @@ import type { CornerLedger, SessionBundle, Trace } from "@/lib/proctor/types";
 import { isUsable } from "@/lib/proctor/types";
 import { SETUP_COOKIE, SETUP_DONE, SETUP_PARAM, type SetupStep } from "@/lib/setup";
 
-import type { LapTab, Screen } from "@/lib/proctor/screens";
+import type { LapTab, Screen, ThrottleView } from "@/lib/proctor/screens";
 
-export { LAP_TABS, SCREENS, type LapTab, type Screen } from "@/lib/proctor/screens";
+export {
+  LAP_TABS,
+  SCREENS,
+  THROTTLE_VIEWS,
+  type LapTab,
+  type Screen,
+  type ThrottleView,
+} from "@/lib/proctor/screens";
 
 export interface ProctorState {
   /** Which session the whole surface is reading. "latest" is resolved
@@ -46,6 +53,9 @@ export interface ProctorState {
   sessionId: string;
   screen: Screen;
   tab: LapTab;
+  /** Which of the Throttle tab's views is showing. Kept here, not in the tab,
+   *  because the car picker opens it: the engine is RPM, the gearbox Gears. */
+  throttleView: ThrottleView;
   lapA: number | null;
   lapB: number | null;
   /** 0..1 along the lap. */
@@ -71,7 +81,8 @@ type Action =
   | { t: "screen"; screen: Screen }
   /* A tab, and optionally the corner to look at in it: a report-card row
      opens its tab on the corner its sentence is about. */
-  | { t: "tab"; tab: LapTab; corner?: number | null }
+  | { t: "tab"; tab: LapTab; corner?: number | null; view?: ThrottleView }
+  | { t: "throttleView"; view: ThrottleView }
   | { t: "lapA"; lap: number }
   | { t: "lapB"; lap: number }
   | { t: "cursor"; cursor: number }
@@ -109,7 +120,14 @@ function reducer(s: ProctorState, a: Action): ProctorState {
       // The laps, cursor and corner persist across a tab change unless the
       // click named a corner. Switching how you look at the lap must not lose
       // your place.
-      return { ...s, tab: a.tab, selCorner: a.corner !== undefined ? a.corner : s.selCorner };
+      return {
+        ...s,
+        tab: a.tab,
+        throttleView: a.view ?? s.throttleView,
+        selCorner: a.corner !== undefined ? a.corner : s.selCorner,
+      };
+    case "throttleView":
+      return { ...s, throttleView: a.view };
     /* Picking a lap that is already in the other slot SWAPS them rather than
        putting the same lap on both sides. A lap compared against itself is a
        flat delta trace and an empty ledger, which reads as a bug. */
@@ -142,6 +160,7 @@ const INITIAL: ProctorState = {
   sessionId: "latest",
   screen: "lap",
   tab: "braking",
+  throttleView: "throttle",
   lapA: null,
   lapB: null,
   cursor: 0.34,

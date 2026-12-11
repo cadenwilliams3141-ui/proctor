@@ -8,6 +8,7 @@
  * deeper than that (round 2: "more depth = one level"). */
 
 import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import CornerTrace, { LapKey, type TraceMarker } from "@/components/proctor/lap/CornerTrace";
@@ -18,9 +19,18 @@ import RacingLine from "@/components/proctor/views/RacingLine";
 import TractionCircle, { SLIP_COLOR } from "@/components/proctor/views/TractionCircle";
 import { CH, dim, INK, MATCHED_BAND_S } from "@/lib/proctor/channels";
 import { nearestCorner, pedal, slipsOn, type Card, type CornerRead, type Pillar } from "@/lib/proctor/card";
+import { PICKER_HEIGHT, activeTarget, type PickTarget } from "@/lib/proctor/carPicker";
 import { cornerSpan } from "@/lib/proctor/lapView";
-import { LAP_TABS, useProctor } from "@/lib/proctor/store";
+import { LAP_TABS, useProctor, type ThrottleView } from "@/lib/proctor/store";
 import type { Corner, SessionBundle, Trace } from "@/lib/proctor/types";
+
+/* The car above the tabs. three.js comes with it, so it loads only on the
+   client and only into a bundle of its own. The strip keeps its height while
+   it loads, so the tabs under it do not jump. */
+const CarPicker = dynamic(() => import("@/components/proctor/lap/CarPicker"), {
+  ssr: false,
+  loading: () => <div style={{ height: PICKER_HEIGHT }} />,
+});
 
 type Ctx = {
   bundle: SessionBundle;
@@ -47,6 +57,10 @@ export default function PillarTabs({ card, a, b }: { card: Card; a: Trace; b: Tr
     return null;
   }, [read, span, n]);
 
+  // A tab button pointed at lights its part on the car. For Throttle that is
+  // the part for the view the tab would open on.
+  const [hint, setHint] = useState<PickTarget | null>(null);
+
   if (!bundle) return null;
   const ctx: Ctx = { bundle, card, a, b, read, span, apex };
   const grade = (p: Pillar) => card.lines.find((l) => l.pillar === p)?.grade ?? null;
@@ -63,6 +77,7 @@ export default function PillarTabs({ card, a, b }: { card: Card; a: Trace; b: Tr
         minWidth: 0,
       }}
     >
+      <CarPicker card={card} hint={hint} />
       <div role="tablist" style={{ display: "flex", gap: 2, padding: "8px 10px 0", boxShadow: `inset 0 -1px 0 ${dim(8)}` }}>
         {LAP_TABS.map((t) => {
           const on = state.tab === t;
@@ -74,6 +89,8 @@ export default function PillarTabs({ card, a, b }: { card: Card; a: Trace; b: Tr
               aria-selected={on}
               className="pk"
               onClick={() => dispatch({ t: "tab", tab: t })}
+              onMouseEnter={() => setHint(activeTarget(t, state.throttleView))}
+              onMouseLeave={() => setHint(null)}
               style={{
                 display: "flex",
                 alignItems: "center",
@@ -453,10 +470,10 @@ function Steering({ bundle, card, a, b, read, span, apex }: Ctx) {
 
 // ─── Throttle (with RPM and gears) ──────────────────────────────────────────
 
-type ThrottleView = "throttle" | "rpm" | "gears";
-
 function Throttle({ bundle, card, a, b, read, span, apex }: Ctx) {
-  const [view, setView] = useState<ThrottleView>("throttle");
+  const { state, dispatch } = useProctor();
+  const view = state.throttleView;
+  const setView = (v: ThrottleView) => dispatch({ t: "throttleView", view: v });
   const mps = card.metresPerSample;
   const shift = rec(bundle.metrics.shift_analysis);
   const byGear = rec(shift?.by_gear);

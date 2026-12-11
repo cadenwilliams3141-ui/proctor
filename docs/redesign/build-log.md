@@ -41,3 +41,46 @@ Decisions) when it is.
 - File check for suspension and setup channels.
 - Plain-language pass over the Line tab, which still uses the old RacingLine view and its "In plain English" explainer.
 - Remove CSS left behind by deleted screens (`setup-tier*`, `tb-*`, splash keyframes).
+
+## 2026-12-11 — The 3D car as the Lap tab picker
+
+**Built**
+- A strip across the top of the Lap screen's tabs: the Anatomy screen's prototype, with the bodywork see-through so the systems show (`web/components/proctor/lap/CarPicker.tsx`).
+  - Clicking a part opens its tab. The mapping lives in `web/lib/proctor/carPicker.ts`:
+    - brakes → Braking
+    - steering wheel and rack → Steering
+    - intake → Throttle
+    - engine → Throttle on its RPM view
+    - gearbox → Throttle on its Gears view
+    - tyres and suspension → Grip
+    - floor and splitter → Line
+  - The part for the tab on screen is lit in the accent. Pointing at a part, its label or a tab button lights it lighter.
+  - While the brakes are lit or pointed at, the wheels go see-through so the discs show.
+- Each label carries:
+  - The grade from the report card (Line, RPM and Gears have none).
+  - The rig hardware that stands in for that part, taken from the Anatomy screen's own list. Round 2 kept the rig tags over "the car just opens tabs". The floor has no stand-in, so Line has no rig tag.
+- The Throttle tab's view (Throttle / RPM / Gears) moved from local state into the store, so the engine and gearbox can open it.
+- How the strip behaves:
+  - Drag to turn the car; double-click to put it back.
+  - It draws only while something moves.
+  - It loads only when it nears the screen, and one copy of the model is shared across visits.
+- The (i) says it is a generic car, not the one in the session, and that nothing on it is measured.
+- The tab buttons are still there and still the keyboard and screen-reader route, so the car and its labels stay out of the tab order.
+- If WebGL or the model fails, the strip removes itself and the tabs are all there is.
+
+**Tests:** parser 142 collected (136 pass, 6 skip), web 215. The 7 new tests in `carPicker.test.ts` check, against the real model file:
+- every part maps to the right tab, and the bodywork maps to none;
+- every label hangs from a part that exists;
+- every tab and Throttle view can be reached;
+- the rig tags match the Anatomy screen.
+
+**Checked by eye:** Playwright with software WebGL, against the scratch synthetic session:
+- Clicking the engine, the rear tyre and the floor opened Throttle RPM, Grip and Line.
+- Clicking empty space changed nothing.
+- Clicking a label, pointing at a label, pointing at a tab button, and drag then double-click all did what they should.
+- With the model blocked and with WebGL off, the strip went away, the five tabs stayed, and there were no page errors.
+
+**Open**
+- The model is 7.2 MB of untextured geometry, and the Lap screen now fetches it on first view. Meshopt or Draco compression would cut most of that. It should be checked on the real connection before it matters.
+
+**Next** (unchanged): "since last session here" line, MoTeC items for More, suspension/setup file check, plain-language pass on the Line tab, dead CSS.

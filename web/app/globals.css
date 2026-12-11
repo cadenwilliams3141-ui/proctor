@@ -1693,3 +1693,94 @@ button[disabled] {
     padding: var(--space-4);
   }
 }
+
+/* ── The car picker on the Lap screen ─────────────────────────────────────
+   lap/CarPicker.tsx: a strip across the top of the tabs. It borrows the
+   Anatomy screen's tags (.ana-label and friends above), which the scene places
+   every frame; these rules only change what differs on a picker — every label
+   is shown at once, and only the lit one wears the accent. */
+.cp-root {
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--color-text) 8%, transparent);
+}
+
+.cp-root canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+  touch-action: pan-y;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+.cp-root[data-state="ready"] canvas {
+  opacity: 1;
+}
+
+.cp-root .ana-label {
+  opacity: 1;
+}
+
+.cp-root .ana-dot:not([data-on="true"]) {
+  background: var(--color-neutral-500);
+  box-shadow: none;
+}
+
+.cp-root .ana-lead:not([data-on="true"]) {
+  background: var(--color-neutral-700);
+}
+
+.cp-tag {
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+}
+
+.cp-tag:has(> [aria-label^="Grade"], > [aria-label="No grade"]) {
+  padding-left: 4px;
+}
+
+.cp-t {
+  font: 500 12px var(--font-heading);
+}
+
+.cp-rig {
+  font: 500 9.5px var(--font-heading);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--color-text) 42%, transparent);
+}
+
+.cp-tag[data-hover="true"]:not([data-hi="true"]) {
+  border-color: var(--color-neutral-700);
+  background: color-mix(in srgb, var(--color-text) 9%, var(--color-bg));
+}
+
+.cp-top {
+  position: absolute;
+  top: 10px;
+  left: 16px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.cp-top > * {
+  pointer-events: auto;
+}
+
+.cp-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 500 12px var(--font-body);
+  pointer-events: none;
+}

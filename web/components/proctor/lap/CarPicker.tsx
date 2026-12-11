@@ -2,7 +2,7 @@
 
 /* The car as the Lap screen's tab picker (round 2 of the 2026-12 redesign).
  *
- * A strip across the top of the tabs: the same generic prototype the Anatomy
+ * A strip across the top of the tabs: the same GT3 car the Anatomy
  * screen takes apart, with its bodywork drawn see-through so the systems show.
  * Each system opens a tab — the brakes Braking, the engine the Throttle tab's
  * RPM view, and so on (lib/proctor/carPicker.ts). The part for the tab on
@@ -568,7 +568,7 @@ export default function CarPicker({ card, hint }: { card: Card; hint: PickTarget
         </span>
         <span data-avoid>
           <Fine label="About this car">
-            A generic prototype racer, the same one the Anatomy screen takes apart. It is not the car in this session, and nothing on
+            A GT3 endurance racer, the same one the Anatomy screen takes apart. It is not the car in this session, and nothing on
             it is measured: it is a way to pick a tab. The lit part is the tab on screen. The grey word on each label is the rig
             hardware that stands in for that part at home. Drag to turn the car, double-click to put it back.
           </Fine>

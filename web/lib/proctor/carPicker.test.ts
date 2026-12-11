@@ -27,19 +27,19 @@ describe("the car picks the tabs round 2 chose", () => {
     expect(claimed("braking").sort()).toEqual(
       ["front", "rear"].flatMap((e) => ["left", "right"].flatMap((s) => [`${e}_${s}_brake_caliper`, `${e}_${s}_brake_disc`])).sort(),
     );
-    expect(claimed("steering").sort()).toEqual(["steering_display", "steering_rack", "steering_wheel"]);
-    expect(claimed("throttle").sort()).toEqual(["airbox", "intake_plenum", "roof_scoop", "roof_scoop_mesh"]);
-    expect(claimed("rpm")).toContain("engine_block");
-    expect(claimed("rpm")).toContain("turbo_left");
-    expect(claimed("gears").sort()).toEqual(["bellhousing", "driveshaft_left", "driveshaft_right", "gearbox"]);
+    expect(claimed("steering").sort()).toEqual(["steering_column", "steering_display", "steering_rack", "steering_wheel"]);
+    expect(claimed("throttle").sort()).toEqual(["airbox", "intake_plenum"]);
+    expect(claimed("rpm").sort()).toEqual(["cylinder_head_left", "cylinder_head_right", "engine_block", "exhaust_left", "exhaust_right"]);
+    expect(claimed("gears").sort()).toEqual(["bellhousing", "driveshaft_left", "driveshaft_right", "gearbox", "prop_shaft"]);
     expect(claimed("line").sort()).toEqual(["floor", "skid_plank", "splitter"]);
     // Four corners, each with its tyre, rim, nut, upright, two wishbones,
-    // pushrod, rocker, damper and steering or toe link.
-    expect(claimed("grip")).toHaveLength(4 * 10);
+    // coil-over damper and steering or toe link. No pushrods or rockers on a GT3.
+    expect(claimed("grip")).toHaveLength(4 * 8);
   });
 
   it("leaves the bodywork and aero as see-through context", () => {
-    for (const n of ["nose_cone", "monocoque", "engine_cover", "sidepod_left", "diffuser", "rear_wing", "windscreen", "seat"]) {
+    for (const n of ["front_bumper", "hood", "hood_stripe", "door_left", "roll_cage", "diffuser", "rear_wing", "windscreen", "seat"]) {
+      expect(names, n).toContain(n);
       expect(pickTargetOf(n), n).toBeNull();
     }
   });

@@ -1,6 +1,6 @@
 "use client";
 
-/* Anatomy. A prototype-class racer taken apart, with each system tagged by the
+/* Anatomy. A GT3 endurance racer taken apart, with each system tagged by the
  * sim hardware that stands in for it at home.
  *
  * It is an explainer, not a reading. It draws one fixed car and shows general

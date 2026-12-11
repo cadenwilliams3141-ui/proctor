@@ -1,4 +1,4 @@
-/* Anatomy: a prototype-class race car, exploded, with each of its systems
+/* Anatomy: a GT3 endurance race car, exploded, with each of its systems
  * mapped to the piece of sim hardware that stands in for it at home.
  *
  * WHAT THE TEXT IN HERE IS. General reference about classes of hardware — what
@@ -7,10 +7,13 @@
  * from telemetry, and the screen that shows it says so. It lives in this
  * module, not in a screen's source, for the reason a catalogue would.
  *
- * WHAT THE CAR IS. An original prototype-class design drawn for this view. It
- * is not any maker's car and carries nobody's marks or lights.
+ * WHAT THE CAR IS. A GT3 endurance racer drawn in the shape of the Mustang
+ * GT3, at the user's request (2026-12-11): front-mid V8, prop shaft to a rear
+ * transaxle, double wishbones all round, swan-neck wing. It is a drawing from
+ * public photos, not the maker's data, and it carries no badge, emblem or
+ * wordmark. tools/car-model builds it.
  *
- * The model is public/anatomy/gtp_prototype.glb: 120 top-level nodes, one per
+ * The model is public/anatomy/gt3_endurance.glb: 128 top-level nodes, one per
  * component, each named for what it is. EXPLODE_RULES turns those names into
  * "which part of the story is this, and where does it go when the car comes
  * apart". anatomy.test.ts opens the GLB and checks every node is claimed by a
@@ -53,9 +56,9 @@ export const ANATOMY_PARTS: readonly AnatomyPart[] = [
     id: "rig",
     short: "Rig",
     name: "Rig & cockpit",
-    car: "Carbon monocoque",
-    anchor: "monocoque",
-    anchorAt: [1, 0.55, 0.45],
+    car: "Steel shell & roll cage",
+    anchor: "roll_cage",
+    anchorAt: [0.85, 0.95, 0.36],
     desc: "The rigid frame everything bolts to. Any flex here blurs force feedback and pedal feel, which is why serious rigs are built from aluminium profile rather than tube steel or a desk clamp.",
     specs: [
       ["Build", "Aluminium profile, 40×80 to 40×160 mm"],
@@ -67,7 +70,7 @@ export const ANATOMY_PARTS: readonly AnatomyPart[] = [
     id: "base",
     short: "Wheel base",
     name: "Direct-drive wheel base",
-    car: "Steering rack",
+    car: "Steering column & rack",
     anchor: "steering_rack",
     desc: "A servo motor bolted straight to the wheel shaft. It reads your steering angle and pushes back with the forces the sim calculates through the rack — grip, weight transfer, kerbs and slides.",
     specs: [
@@ -82,7 +85,7 @@ export const ANATOMY_PARTS: readonly AnatomyPart[] = [
     name: "Wheel rim",
     car: "Steering wheel & display",
     anchor: "steering_wheel",
-    desc: "Swappable rims — formula, GT or round — clip onto the base through the quick release. Paddles, buttons and rotaries map to shifting, brake bias, traction control, hybrid deployment and the pit limiter.",
+    desc: "Swappable rims — formula, GT or round — clip onto the base through the quick release. Paddles, buttons and rotaries map to shifting, brake bias, traction control, ABS and the pit limiter.",
     specs: [
       ["Diameter", "≈270 mm formula to 350 mm round"],
       ["Inputs", "Shift and clutch paddles, buttons, encoders"],
@@ -93,7 +96,7 @@ export const ANATOMY_PARTS: readonly AnatomyPart[] = [
     id: "pedals",
     short: "Pedals",
     name: "Load-cell pedals",
-    car: "Brake discs & calipers",
+    car: "Pedal box, discs & calipers",
     anchor: "front_left_brake_disc",
     desc: "On the car, braking is line pressure squeezing the calipers. A load-cell brake measures force, not travel, so muscle memory learns pressure rather than position — trail braking becomes repeatable lap after lap.",
     specs: [
@@ -119,10 +122,10 @@ export const ANATOMY_PARTS: readonly AnatomyPart[] = [
     id: "shifter",
     short: "Shifter",
     name: "Shifter & handbrake",
-    car: "Gearbox & driveshafts",
+    car: "Transaxle, prop shaft & driveshafts",
     anchor: "gearbox",
-    anchorAt: [0.5, 1, 0.2],
-    desc: "Prototypes shift on paddles, but plenty of sim cars don’t. Side-mounted sequential or H-pattern shifters cover them, plus a handbrake for rally and drift — both bolt to the rig beside the seat.",
+    anchorAt: [0.5, 1, 0.3],
+    desc: "This car shifts on paddles, but plenty of sim cars don’t. Side-mounted sequential or H-pattern shifters cover them, plus a handbrake for rally and drift — both bolt to the rig beside the seat.",
     specs: [
       ["Modes", "Sequential or H-pattern"],
       ["Handbrake", "Load cell or Hall sensor"],
@@ -133,7 +136,7 @@ export const ANATOMY_PARTS: readonly AnatomyPart[] = [
     id: "display",
     short: "Displays",
     name: "Displays & VR",
-    car: "Windscreen, canopy & mirrors",
+    car: "Windscreen, windows & mirrors",
     anchor: "windscreen",
     desc: "Your windscreen and mirrors. Triple monitors fill peripheral vision, a single ultrawide saves space, and VR gives true depth for judging braking points and gaps in traffic.",
     specs: [
@@ -159,8 +162,8 @@ export const ANATOMY_PARTS: readonly AnatomyPart[] = [
     id: "pc",
     short: "PC",
     name: "Sim PC",
-    car: "Hybrid power unit",
-    anchor: "airbox",
+    car: "V8 engine, cooling & fuel",
+    anchor: "intake_plenum",
     desc: "The engine room. It runs the physics, the tyre model and force feedback many times a second, and renders the view across every screen.",
     specs: [
       ["CPU", "Fast single-thread performance for physics"],
@@ -175,7 +178,7 @@ export function partNumber(index: number): string {
   return String(index + 1).padStart(2, "0");
 }
 
-export const ANATOMY_MODEL_URL = "/anatomy/gtp_prototype.glb";
+export const ANATOMY_MODEL_URL = "/anatomy/gt3_endurance.glb";
 
 /* ── Coming apart ──────────────────────────────────────────────────────────
    One rule per family of components, first match wins. `part` is the part of
@@ -192,51 +195,58 @@ export interface ExplodeRule {
 }
 
 export const EXPLODE_RULES: readonly ExplodeRule[] = [
-  { test: /^(nose_cone|front_deck|headlight_)/, part: null, offset: [0.1, 2.7, 0.9], order: 0 },
-  { test: /^front_crash/, part: null, offset: [0, 0.1, 1.5], order: 1 },
+  // Bodywork lifts off first. Stripes, vents and lamps leave with their panel.
+  { test: /_window(_|$)|^(windscreen|wiper)/, part: "display", offset: [0, 3.5, 0.6], order: 1 },
+  { test: /^mirror/, part: "display", offset: [0.75, 3.45, 0.35], order: 1 },
+  { test: /^(front_bumper|front_grille|front_intake|headlight_)/, part: null, offset: [0.1, 2.6, 1.0], order: 0 },
+  { test: /^front_valance/, part: null, offset: [0, 0.15, 1.55], order: 1 },
+  { test: /^hood/, part: null, offset: [0, 2.9, 0.5], order: 0 },
   { test: /^front_fender/, part: null, offset: [0.5, 2.75, 0.35], order: 0 },
   { test: /^door/, part: null, offset: [0.55, 3.0, 0], order: 0 },
-  { test: /^sidepod/, part: null, offset: [0.6, 2.7, 0], order: 0 },
-  { test: /^(rear_fender|rear_outlet)/, part: null, offset: [0.5, 2.75, -0.4], order: 0 },
-  { test: /^(engine_cover|shark_fin|rear_deck)/, part: null, offset: [0, 3.0, -0.4], order: 0 },
-  { test: /^roof_scoop/, part: null, offset: [0, 3.15, -0.2], order: 0 },
-  { test: /^mirror/, part: "display", offset: [0.55, 3.35, 0.2], order: 1 },
-  { test: /^cockpit_canopy/, part: "display", offset: [0, 3.4, 0.1], order: 1 },
-  { test: /^windscreen/, part: "display", offset: [0, 3.55, 0.45], order: 1 },
-  { test: /^rear_wing_endplate|^tail_light/, part: null, offset: [0.2, 3.1, -1.0], order: 1 },
-  { test: /^rear_wing/, part: null, offset: [0, 3.1, -1.0], order: 1 },
-  { test: /^(rain_light|rear_crash|diffuser)/, part: null, offset: [0, 0.1, -1.6], order: 1 },
-  { test: /^splitter/, part: null, offset: [0, 0, 1.9], order: 1 },
+  { test: /^side_skirt/, part: null, offset: [0.75, 0.05, 0], order: 1 },
+  { test: /^rear_fender/, part: null, offset: [0.5, 2.75, -0.4], order: 0 },
+  { test: /^roof/, part: null, offset: [0, 3.05, -0.1], order: 0 },
+  { test: /^rear_deck/, part: null, offset: [0, 3.0, -0.55], order: 0 },
+  { test: /^(rear_bumper|rear_panel|tail_light)/, part: null, offset: [0.1, 2.55, -1.0], order: 0 },
+  { test: /^rear_valance/, part: null, offset: [0, 0.15, -1.45], order: 1 },
+  // Aero: the wing rises with the deck; splitter and diffuser slide out level.
+  { test: /^rear_wing_endplate/, part: null, offset: [0.25, 3.3, -1.0], order: 1 },
+  { test: /^rear_wing/, part: null, offset: [0, 3.3, -1.0], order: 1 },
+  { test: /^(rain_light|rear_crash|diffuser)/, part: null, offset: [0, 0.1, -1.5], order: 1 },
+  { test: /^(splitter|front_crash)/, part: null, offset: [0, 0, 1.9], order: 1 },
+  { test: /^canard/, part: null, offset: [0.35, 0, 1.9], order: 1 },
   { test: /^(floor|skid_plank)/, part: null, offset: [0, 0, 0], order: 0 },
-  { test: /^(monocoque|dashboard)/, part: "rig", offset: [0, 0.12, 0], order: 4 },
+  // The systems.
+  { test: /^(chassis|roll_cage|dashboard)/, part: "rig", offset: [0, 0.12, 0], order: 4 },
   { test: /^seat/, part: "seat", offset: [0, 0.95, -0.1], order: 3 },
   { test: /^steering_(wheel|display)/, part: "rim", offset: [0, 1.0, 0.55], order: 2 },
-  { test: /^steering_rack/, part: "base", offset: [0, 0.35, 1.0], order: 3 },
-  { test: /^(gearbox|bellhousing)/, part: "shifter", offset: [0, 0.3, -1.3], order: 3 },
-  { test: /^driveshaft/, part: "shifter", offset: [0.35, 0.3, -1.3], order: 3 },
-  { test: /^(engine_block|motor_generator)/, part: "pc", offset: [0, 0.3, -0.45], order: 3 },
-  { test: /^cylinder_head/, part: "pc", offset: [0.2, 0.55, -0.45], order: 3 },
-  { test: /^intake_plenum/, part: "pc", offset: [0, 0.75, -0.45], order: 3 },
-  { test: /^airbox/, part: "pc", offset: [0, 0.95, -0.3], order: 3 },
-  { test: /^turbo/, part: "pc", offset: [0.4, 0.3, -0.6], order: 3 },
-  { test: /^exhaust/, part: "pc", offset: [0.3, 0.35, -0.9], order: 3 },
-  { test: /^(radiator|coolant_pipe)/, part: "pc", offset: [0.7, 0.2, 0], order: 3 },
-  { test: /^(hybrid_battery|high_voltage)/, part: "pc", offset: [-0.8, 0.1, 0.2], order: 3 },
-  { test: /^fuel_cell/, part: "pc", offset: [0, 0.55, -0.15], order: 3 },
+  { test: /^steering_(rack|column)/, part: "base", offset: [0, 0.55, 0.45], order: 3 },
+  { test: /^pedal_box/, part: "pedals", offset: [0, 0.6, 0.25], order: 3 },
+  { test: /^gearbox/, part: "shifter", offset: [0, 0.35, -0.85], order: 3 },
+  { test: /^(bellhousing|prop_shaft)/, part: "shifter", offset: [0, 0.45, -0.25], order: 3 },
+  { test: /^driveshaft/, part: "shifter", offset: [0.4, 0.35, -0.85], order: 3 },
+  { test: /^engine_block/, part: "pc", offset: [0, 0.35, 0.45], order: 3 },
+  { test: /^cylinder_head/, part: "pc", offset: [0.25, 0.6, 0.45], order: 3 },
+  { test: /^intake_plenum/, part: "pc", offset: [0, 0.85, 0.45], order: 3 },
+  { test: /^airbox/, part: "pc", offset: [0, 1.1, 0.75], order: 3 },
+  { test: /^exhaust/, part: "pc", offset: [0.45, 0.25, 0.1], order: 3 },
+  { test: /^oil_tank/, part: "pc", offset: [-0.35, 0.4, 0.45], order: 3 },
+  { test: /^(radiator|coolant_pipe)/, part: "pc", offset: [0, 0.3, 0.9], order: 3 },
+  { test: /^fuel_cell/, part: "pc", offset: [0, 0.8, -0.2], order: 3 },
   { test: /_brake_(disc|caliper)$/, part: "pedals", offset: [0.8, 0.08, 0], order: 3 },
   { test: /_(tyre|rim)$/, part: "motion", offset: [1.35, 0.08, 0], order: 2 },
   { test: /_wheel_nut$/, part: "motion", offset: [1.7, 0.08, 0], order: 2 },
   { test: /_upright$/, part: "motion", offset: [0.35, 0.08, 0], order: 3 },
-  { test: /_(wishbone|pushrod|rocker|damper|tie_rod|toe_link)$/, part: "motion", offset: [0.12, 0.08, 0], order: 4 },
+  { test: /_(wishbone|damper|tie_rod|toe_link)$/, part: "motion", offset: [0.12, 0.08, 0], order: 4 },
 ];
 
 /** Components that trail a dashed line back to where they came from. Drawing
- *  one for all 120 would be a net; these are the ones a reader follows. */
+ *  one for all 128 would be a net; these are the ones a reader follows. */
 export const LEADER_NODES: ReadonlySet<string> = new Set([
-  "nose_cone", "front_fender_left", "front_fender_right", "door_left", "door_right",
-  "sidepod_left", "sidepod_right", "rear_fender_left", "rear_fender_right", "engine_cover",
-  "cockpit_canopy", "windscreen", "rear_wing", "splitter", "diffuser", "seat", "steering_wheel",
-  "steering_rack", "gearbox", "engine_block", "airbox", "monocoque", "mirror_left", "mirror_right",
+  "front_bumper", "hood", "front_fender_left", "front_fender_right", "door_left", "door_right",
+  "rear_fender_left", "rear_fender_right", "roof", "rear_deck", "rear_bumper",
+  "windscreen", "rear_wing", "splitter", "diffuser", "seat", "steering_wheel",
+  "steering_rack", "gearbox", "engine_block", "airbox", "roll_cage", "mirror_left", "mirror_right",
   "front_left_tyre", "front_right_tyre", "rear_left_tyre", "rear_right_tyre",
   "front_left_brake_disc", "front_right_brake_disc", "rear_left_brake_disc", "rear_right_brake_disc",
 ]);

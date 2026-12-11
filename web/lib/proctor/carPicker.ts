@@ -9,7 +9,7 @@
  * RPM and gear changes are not tabs of their own: they are views inside the
  * Throttle tab, so the engine and the gearbox open Throttle on that view.
  *
- * The model is the same generic prototype the Anatomy screen takes apart
+ * The model is the same GT3 car the Anatomy screen takes apart
  * (lib/proctor/anatomy.ts). It is not the driver's car and nothing on it is
  * read from a session; it is a way to choose what to look at.
  *
@@ -43,10 +43,10 @@ export interface PickDef {
 
 export const PICK_TARGETS: readonly PickDef[] = [
   { id: "braking", tab: "braking", label: "Braking", part: "brakes", anchor: "front_left_brake_disc", rig: "pedals", test: /_brake_(disc|caliper)$/ },
-  { id: "steering", tab: "steering", label: "Steering", part: "steering wheel and rack", anchor: "steering_wheel", rig: "base", test: /^steering_(wheel|display|rack)/ },
-  { id: "throttle", tab: "throttle", view: "throttle", label: "Throttle", part: "air intake", anchor: "roof_scoop", rig: "pedals", test: /^(intake_plenum|airbox|roof_scoop)/ },
-  { id: "rpm", tab: "throttle", view: "rpm", label: "RPM", part: "engine", anchor: "engine_block", rig: "pc", test: /^(engine_block|cylinder_head|motor_generator|turbo|exhaust)/ },
-  { id: "gears", tab: "throttle", view: "gears", label: "Gears", part: "gearbox", anchor: "gearbox", rig: "shifter", test: /^(gearbox|bellhousing|driveshaft)/ },
+  { id: "steering", tab: "steering", label: "Steering", part: "steering wheel, column and rack", anchor: "steering_wheel", rig: "base", test: /^steering_(wheel|display|column|rack)/ },
+  { id: "throttle", tab: "throttle", view: "throttle", label: "Throttle", part: "air intake", anchor: "airbox", rig: "pedals", test: /^(intake_plenum|airbox)/ },
+  { id: "rpm", tab: "throttle", view: "rpm", label: "RPM", part: "V8 engine", anchor: "engine_block", rig: "pc", test: /^(engine_block|cylinder_head|exhaust)/ },
+  { id: "gears", tab: "throttle", view: "gears", label: "Gears", part: "transaxle and prop shaft", anchor: "gearbox", rig: "shifter", test: /^(gearbox|bellhousing|prop_shaft|driveshaft)/ },
   {
     id: "grip",
     tab: "grip",
@@ -54,7 +54,7 @@ export const PICK_TARGETS: readonly PickDef[] = [
     part: "tyres and suspension",
     anchor: "rear_left_tyre",
     rig: "motion",
-    test: /_(tyre|rim|wheel_nut|upright|wishbone|pushrod|rocker|damper|tie_rod|toe_link)$/,
+    test: /_(tyre|rim|wheel_nut|upright|wishbone|damper|tie_rod|toe_link)$/,
   },
   { id: "line", tab: "line", label: "Line", part: "floor and splitter", anchor: "splitter", test: /^(floor|skid_plank|splitter)/ },
 ];

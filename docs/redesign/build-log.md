@@ -89,3 +89,65 @@ Decisions) when it is.
 **Production:** `main` was fast-forwarded to this branch at the user's request (`6f63b24`, then the compression commit), so proctor-eight.vercel.app serves the redesign.
 
 **Next** (unchanged): "since last session here" line, MoTeC items for More, suspension/setup file check, plain-language pass on the Line tab, dead CSS.
+
+## 2026-12-11 — The Anatomy car is now a Mustang-style GT3
+
+**Asked:** "make the breakaway model look like a mustang gt3 endurance car".
+
+**Built**
+- A new car, `web/public/anatomy/gt3_endurance.glb`, generated from scratch by Blender scripts in `tools/car-model/`
+  (about 10 s a build, the same bytes every time).
+  - It replaces `gtp_prototype.glb` on the Anatomy screen and in the Lap screen's tab picker.
+  - It has 128 components and about 213,000 triangles, and is 1.1 MB compressed. The old car was 120 components,
+    354,130 triangles and 1.7 MB.
+- **Shape**, from public photos and the Multimatic spec sheet:
+  - long hood with a central dome and louvred vents
+  - shark nose with slim lamps, a black grille band and a large carbon lower intake
+  - box-flared arches, with vents behind both wheels
+  - fastback with a pointed quarter window, and a ducktail
+  - three-bar tail lamps
+  - high swan-neck wing, splitter and canards, diffuser
+- **Mechanicals**, from the published spec:
+  - front-mid V8 with side-exit exhausts
+  - carbon prop shaft to a rear transaxle
+  - fuel cell behind the seat
+  - double wishbones with coil-overs at both ends, so no pushrods or rockers
+  - steel shell with a roll cage; the driver sits on the left
+- **Livery:** blue with twin white stripes, one stripe node per panel, so the stripes leave with their panel.
+- **No marks:** no badge, emblem, wordmark or logo. A test checks that no component is named after a maker or a badge.
+- **Rewired:**
+  - `anatomy.ts`: new explode rules for the new components, new leader lines, and new car-side text and anchors for
+    the nine parts.
+    - Rig → steel shell and roll cage.
+    - Wheel base → steering column and rack.
+    - Pedals → pedal box, discs and calipers.
+    - Shifter → transaxle, prop shaft and driveshafts.
+    - Displays → windscreen, windows and mirrors.
+    - PC → V8, cooling and fuel.
+  - `carPicker.ts`:
+    - Throttle is now the airbox and plenum (there is no roof scoop).
+    - RPM is the block, heads and exhausts.
+    - Gears adds the prop shaft.
+    - Grip is 32 parts, eight per corner.
+    - Steering adds the column.
+  - Copy that said "prototype" or "hybrid" now says GT3. The Anatomy footnote no longer claims an original drawing:
+    it says the car is drawn after the Mustang GT3 from public photos, not the maker's data, and carries no badges.
+
+**Decision changed:** `docs/anatomy/README.md` had said the car is an original drawing, not any maker's, and should
+stay that way if restyled. The user asked for the Mustang look, so that rule changed: the shape follows the
+Mustang GT3, and the marks stay off. To log in Notion → Decisions.
+
+**Rule bent, flagged:** `tools/car-model` is Python outside `/render-service` and `/parser`. It is a build-time asset
+tool: nothing deploys or imports it. The reasoning is in `docs/anatomy/README.md`, which also says how to undo it.
+
+**Tests:** parser 142 collected (136 pass, 6 skip); web 218 (one new test checks for maker or badge names).
+
+**Checked by eye:** Playwright with software WebGL, on the dev server.
+- The Anatomy screen together, apart, and with PC, Shifter and Rig selected.
+- The Lap strip, where a click just below each of the seven label dots opened its own tab (Braking, Steering,
+  Throttle, RPM, Gears, Grip, Line).
+- No page errors.
+
+**Next:**
+- Compare against real side-on photos to tighten the overhangs and roof height, which were matched by eye.
+- Ask whether this should go to production (`main`).

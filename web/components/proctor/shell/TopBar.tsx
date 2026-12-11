@@ -7,7 +7,7 @@ const TITLE: Record<Screen, { title: string; sub: string }> = {
   sessions: { title: "Sessions", sub: "every session the rig watcher has sent, and a way to add one" },
   lap: { title: "Lap", sub: "one lap against your best, corner by corner" },
   rig: { title: "Rig", sub: "the layout you drive from, and how its hardware read this session" },
-  anatomy: { title: "Anatomy", sub: "a prototype racer taken apart, and the rig hardware that stands in for each system" },
+  anatomy: { title: "Anatomy", sub: "a GT3 racer taken apart, and the rig hardware that stands in for each system" },
 };
 
 export default function TopBar() {

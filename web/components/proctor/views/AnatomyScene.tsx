@@ -2,7 +2,7 @@
 
 /* The exploded car.
  *
- * A prototype-class racer that comes apart into its systems, each one tagged
+ * A GT3 endurance racer that comes apart into its systems, each one tagged
  * with the piece of sim hardware that stands in for it at home. Orbit it, click
  * a part or a chip, step through with the arrow keys.
  *
@@ -10,7 +10,7 @@
  * session. The model is one fixed drawing, and the text beside it is general
  * reference kept in lib/proctor/anatomy.ts. The panel says so at its foot.
  *
- * WHY IT IS IMPERATIVE. 120 components move every frame while the car is
+ * WHY IT IS IMPERATIVE. 128 components move every frame while the car is
  * coming apart, and nine tags are re-placed every frame so they do not sit on
  * each other. None of that goes through React state (see the note at the top
  * of lib/proctor/store.tsx): the scene writes positions and tag transforms
@@ -754,7 +754,7 @@ export default function AnatomyScene() {
       <canvas
         ref={canvas}
         role="img"
-        aria-label="An exploded prototype-class race car, each system tagged with the sim hardware that stands in for it"
+        aria-label="An exploded GT3 endurance race car, each system tagged with the sim hardware that stands in for it"
       />
 
       {status === "loading" && (
@@ -804,10 +804,10 @@ export default function AnatomyScene() {
       <div className="ana-ui">
         <div className="ana-top">
           <div data-avoid className="ana-intro">
-            <Eyebrow color={CH.a}>Prototype-class racer, exploded</Eyebrow>
+            <Eyebrow color={CH.a}>GT3 endurance racer, exploded</Eyebrow>
             {!narrow && (
               <p>
-                The systems of a hybrid prototype racer, mapped to the rig hardware that recreates each
+                The systems of a front-engined GT3 racer, mapped to the rig hardware that recreates each
                 one at home. Click any part.
               </p>
             )}
@@ -866,8 +866,8 @@ export default function AnatomyScene() {
               </dl>
               <Caveat style={{ margin: 0, padding: "var(--space-3) var(--space-4)" }}>
                 General reference for this kind of hardware, the same for every driver. Nothing here is
-                read from your rig or from a session, and the car is an original drawing, not any
-                maker&apos;s.
+                read from your rig or from a session. The car is drawn after the Mustang GT3 from public
+                photos, not from the maker&apos;s data, and carries no badges.
               </Caveat>
               <footer>
                 <button type="button" className="pk" onClick={() => step(-1)}>

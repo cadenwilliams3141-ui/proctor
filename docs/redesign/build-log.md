@@ -150,4 +150,37 @@ tool: nothing deploys or imports it. The reasoning is in `docs/anatomy/README.md
 
 **Next:**
 - Compare against real side-on photos to tighten the overhangs and roof height, which were matched by eye.
-- Ask whether this should go to production (`main`).
+- ~~Ask whether this should go to production.~~ Done: pushed to `main` on request, deploy READY.
+
+## 2026-12-11 — Car drag follows the hand; Coach Dave Delta teardown
+
+**Built**
+- The Anatomy car and the Lap-strip picker now turn the way the hand moves. A drag right used to swing the
+  camera right, so the car's near side slid left, against the hand. The vertical drag and the Rig screen
+  already followed the hand. Commit 3fe0078, on the branch only.
+- `docs/coaching/delta-teardown.md`: how Delta places the car and draws the line, where Proctor is already
+  ahead, and the plan from your answers.
+
+**Found**
+- Every lap's path is rounded to about half a metre. `laps.py` resamples Lat/Lon to the 1,000-point grid as
+  float32, and `lap_traces.lat_gps` is `REAL[]`. Steps are 0.42 m north–south and 0.70 m east–west at Long
+  Beach and Road Atlanta. The line, the band of road used, and the card's apex offsets all sit on that
+  rounding. This is fixed first (Phase 0).
+- Track identity is the display name alone. Two layouts of one track share it, and only a 60 m distance check
+  keeps their edges apart.
+
+**Decisions**
+- **References: you, plus laps you add.** Another driver's `.ibt` can be a reference, but only in the same car
+  on the same layout. It is named as theirs, never graded, and never feeds your progress. Your own best stays
+  the default. This widens the core thesis; CLAUDE.md now says so. Copy it to Notion Decisions.
+- **Fast after each stint, not live.** The card should be on the rig monitor about a minute after you climb
+  out. No in-car overlay for now.
+- **iRacing only.**
+- **Line view gets all four:** a line-distance chart (inside/outside in corners), the line coloured by pedals,
+  scrub-and-jump, and real corner names.
+- **Corner names: seeded by Claude for your tracks, and you can rename or merge them** in the app, per layout.
+
+**Not checked:** Neon has no MCP tool in this session and Notion is unreachable. Render logs held no ingest
+requests in their retention window, so parse times are still unmeasured.
+
+**Next:** Phase 0 — full-precision positions, track/car/driver identity, then re-ingest on the rig.

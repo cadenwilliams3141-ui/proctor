@@ -2,6 +2,8 @@
 
 Read this before doing anything. Proctor is an iRacing .ibt telemetry analysis app.
 Core thesis: every insight compares the driver TO THEMSELVES — no per-car physics models.
+(One widening, chosen 2026-12-11, docs/coaching/delta-teardown.md: the driver may ADD another driver's
+lap as a labelled reference — same car, same layout only. Their own best stays the default.)
 Product identity: observations, not verdicts. This constraint lives in the code AND the UI copy.
 
 ## Start-of-session ritual (do this first, every session)
@@ -87,3 +89,5 @@ One exception, chosen in the 2026-12 redesign (docs/redesign/round-2-answers.md)
 carries letter grades. A grade is ONLY a rank among the driver's own clean laps of the same session
 (quickest fifth = A … slowest fifth = F), needs 5+ clean laps, and states its scale in the (i).
 Card sentences still describe ("your best lap braked 6 m later"), never advise ("brake later").
+A reference lap from another driver (2026-12-11) is named as theirs ("Alex's lap braked 6 m later"),
+must match car and layout, is never graded, and never feeds the driver's own progress or grades.

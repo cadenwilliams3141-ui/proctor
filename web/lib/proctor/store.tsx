@@ -30,7 +30,7 @@ import {
 import { data } from "@/lib/proctor/data-source";
 import { buildLedger } from "@/lib/proctor/ledger";
 import { deriveReadiness, type Readiness } from "@/lib/proctor/readiness";
-import type { CornerLedger, SessionBundle, Trace } from "@/lib/proctor/types";
+import type { Corner, CornerLedger, SessionBundle, Trace } from "@/lib/proctor/types";
 import { isUsable } from "@/lib/proctor/types";
 import { SETUP_COOKIE, SETUP_DONE, SETUP_PARAM, type SetupStep } from "@/lib/setup";
 
@@ -81,15 +81,23 @@ type Action =
   | { t: "screen"; screen: Screen }
   /* A tab, and optionally the corner to look at in it: a report-card row
      opens its tab on the corner its sentence is about. */
-  | { t: "tab"; tab: LapTab; corner?: number | null; view?: ThrottleView }
+  | { t: "tab"; tab: LapTab; corner?: number | null; view?: ThrottleView; at?: number }
   | { t: "throttleView"; view: ThrottleView }
   | { t: "lapA"; lap: number }
   | { t: "lapB"; lap: number }
   | { t: "cursor"; cursor: number }
-  | { t: "corner"; id: number | null }
+  /* `at` moves the cursor with the selection: picking a corner puts the
+     cursor on its apex, so every view lands on the same place. */
+  | { t: "corner"; id: number | null; at?: number }
   | { t: "setup"; step: SetupStep | null }
   | { t: "pick"; which: "A" | "B" }
   | { t: "initLaps"; a: number; b: number | null };
+
+/** Select a corner and put the cursor on its apex. */
+export function pickCorner(corners: Corner[], id: number | null): Action {
+  const c = id == null ? null : corners.find((k) => k.id === id);
+  return { t: "corner", id, at: c?.apex_pct };
+}
 
 function reducer(s: ProctorState, a: Action): ProctorState {
   switch (a.t) {
@@ -125,6 +133,7 @@ function reducer(s: ProctorState, a: Action): ProctorState {
         tab: a.tab,
         throttleView: a.view ?? s.throttleView,
         selCorner: a.corner !== undefined ? a.corner : s.selCorner,
+        cursor: a.at ?? s.cursor,
       };
     case "throttleView":
       return { ...s, throttleView: a.view };
@@ -144,7 +153,7 @@ function reducer(s: ProctorState, a: Action): ProctorState {
     case "cursor":
       return { ...s, cursor: a.cursor };
     case "corner":
-      return { ...s, selCorner: a.id };
+      return { ...s, selCorner: a.id, cursor: a.at ?? s.cursor };
     case "setup":
       // The rig step is the Rig screen, so entering it goes there.
       if (a.step === "rig") return { ...s, setup: "rig", screen: "rig" };

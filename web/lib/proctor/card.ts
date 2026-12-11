@@ -13,7 +13,9 @@
  * traces already in the session bundle. */
 
 import { MATCHED_BAND_S } from "@/lib/proctor/channels";
+import { smoothRing } from "@/lib/proctor/geometry";
 import { cornerBoundaries, cornerWindows, deltaCurve, elapsedCurve } from "@/lib/proctor/ledger";
+import { sidewaysSeries, smoothingWindow } from "@/lib/proctor/line";
 import type { Corner, Trace, TrackEvent } from "@/lib/proctor/types";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -110,6 +112,9 @@ export interface Card {
   ideal: IdealLap | null;
   idealMissing: string | null;
   metresPerSample: number | null;
+  /** Samples the sideways gap was averaged over (line.ts smoothingWindow). The
+   *  Line tab's chart uses the same, so its apex values are the card's. */
+  lineWindow: number;
 }
 
 export interface IdealLap {
@@ -203,42 +208,6 @@ function maxAbsDeg(v: number[], from: number, to: number): number {
   return (m * 180) / Math.PI;
 }
 
-/** Lap B's sideways offset from lap A at sample k, along A's left normal. */
-function sidewaysAt(a: Trace, b: Trace, k: number): number | null {
-  const n = a.lat_gps.length;
-  if (n < 10 || b.lat_gps.length !== n) return null;
-  const lat0 = a.lat_gps[0];
-  const sx = 111320 * Math.cos((lat0 * Math.PI) / 180);
-  const xy = (t: Trace, i: number) => {
-    const j = wrap(i, n);
-    return [t.lon_gps[j] * sx, t.lat_gps[j] * 111320] as const;
-  };
-  const [ax, ay] = xy(a, k);
-  const [px, py] = xy(a, k - 2);
-  const [qx, qy] = xy(a, k + 2);
-  const tx = qx - px;
-  const ty = qy - py;
-  const tl = Math.hypot(tx, ty);
-  if (!(tl > 0)) return null;
-  // Left of travel is the tangent turned a quarter anticlockwise.
-  const nx = -ty / tl;
-  const ny = tx / tl;
-  // The grids are aligned by distance, so B's same sample is close; take the
-  // nearest of a few either side so a small distance mismatch is not read as
-  // a sideways one.
-  let best = Infinity;
-  let off: number | null = null;
-  for (let d = -6; d <= 6; d++) {
-    const [bx, by] = xy(b, k + d);
-    const along = (bx - ax) * (tx / tl) + (by - ay) * (ty / tl);
-    if (Math.abs(along) < best) {
-      best = Math.abs(along);
-      off = (bx - ax) * nx + (by - ay) * ny;
-    }
-  }
-  return off != null && Number.isFinite(off) ? off : null;
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Corners and phases
 // ─────────────────────────────────────────────────────────────────────────────
@@ -254,6 +223,8 @@ export function readCorners(
   a: Trace,
   b: Trace,
   metresPerSample: number | null,
+  /** Samples to average the sideways gap over; see line.ts smoothingWindow. */
+  lineWindow = 1,
 ): { reads: CornerRead[]; split: PhaseSplit; lapDelta: number } {
   const n = Math.min(a.speed.length, b.speed.length);
   const delta = deltaCurve(a, b);
@@ -273,6 +244,9 @@ export function readCorners(
   // Unwrapped on purpose: only differences between two laps are ever printed,
   // and a difference taken across the start/finish line must not jump a lap.
   const m = (i: number | null) => (i == null || metresPerSample == null ? null : i * metresPerSample);
+  // The same series the Line tab's distance chart draws (line.ts), so the
+  // card's apex figure and the chart at that apex are one number.
+  const sideways = smoothRing(sidewaysSeries(a, b), lineWindow);
 
   const reads = corners.map((corner, i): CornerRead => {
     const { from, to } = win[i];
@@ -292,7 +266,7 @@ export function readCorners(
     const c1 = Math.min(to, Math.max(c0, runA?.off ?? c0));
     const c2 = Math.min(to, Math.max(c1, pickA ?? apexA));
     const dir = corner.dir;
-    const side = sidewaysAt(a, b, apexA);
+    const side = sideways[wrap(apexA, sideways.length)] ?? null;
 
     return {
       corner,
@@ -518,6 +492,9 @@ export function buildCard(input: {
    *  driver picked another, and then "Your best lap braked later" would be
    *  untrue about the lap it describes: it reads "Lap 7 braked later". */
   who?: string;
+  /** The session's position grid in metres (line.ts positionResolution). Sets
+   *  how much the sideways gap is averaged; omitted, it is not averaged. */
+  positionResolutionM?: number | null;
 }): Card {
   const { corners, a, b, clean, events } = input;
   const who = input.who ?? "Your best lap";
@@ -528,7 +505,8 @@ export function buildCard(input: {
     const len = lapLengthM(a, input.trackLengthKm ?? null);
     return len == null ? null : len / a.speed.length;
   })();
-  const { reads, split, lapDelta } = readCorners(corners, a, b, mps);
+  const lineWindow = smoothingWindow(input.positionResolutionM ?? null);
+  const { reads, split, lapDelta } = readCorners(corners, a, b, mps, lineWindow);
 
   // Ranks need every clean lap's phases against the same lap A.
   const enough = clean.length >= MIN_GRADED_LAPS;
@@ -602,5 +580,6 @@ export function buildCard(input: {
     ideal,
     idealMissing: ideal ? null : "The ideal lap needs at least two clean laps.",
     metresPerSample: mps,
+    lineWindow,
   };
 }

@@ -9,7 +9,7 @@
  * map's corner chips and the tabs all read the same corner phases, so no two
  * of them can disagree about a corner. */
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Info } from "lucide-react";
 
 import LapMap from "@/components/proctor/lap/LapMap";
@@ -19,7 +19,9 @@ import { excludedReason } from "@/components/proctor/shell/LapRail";
 import NotDrawable from "@/components/proctor/ui/NotDrawable";
 import { buildCard, type Pillar } from "@/lib/proctor/card";
 import { CH, dim } from "@/lib/proctor/channels";
-import { useProctor } from "@/lib/proctor/store";
+import { coarsest, positionResolution } from "@/lib/proctor/line";
+import { adjacentApex, cornerAt, stepCursor } from "@/lib/proctor/scrub";
+import { pickCorner, useProctor } from "@/lib/proctor/store";
 import type { Trace } from "@/lib/proctor/types";
 
 export default function LapScreen() {
@@ -39,6 +41,7 @@ export default function LapScreen() {
       events: bundle.events,
       trackLengthKm: bundle.session.track_length_km,
       who: state.lapA === referenceLap ? "Your best lap" : `Lap ${traceA.lap_number}`,
+      positionResolutionM: coarsest(positionResolution(traceA, bundle.metrics)),
     });
   }, [bundle, traceA, traceB, cleanLaps, referenceLap, state.lapA]);
 
@@ -54,12 +57,39 @@ export default function LapScreen() {
     });
   }, [bundle, state.lapA, state.lapB]);
 
+  /* The keyboard moves the shared cursor: arrows by a sample (shift: ten),
+     [ and ] to the apex before or after it. Read through a ref so the
+     listener is attached once, not once per cursor move. */
+  const live = useRef({ cursor: state.cursor, corners: bundle?.corners ?? [], n: traceA?.speed.length ?? 0 });
+  live.current = { cursor: state.cursor, corners: bundle?.corners ?? [], n: traceA?.speed.length ?? 0 };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      const { cursor, corners, n } = live.current;
+      if (n === 0) return;
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        const by = (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 1);
+        dispatch({ t: "cursor", cursor: stepCursor(cursor, n, by) });
+        e.preventDefault();
+      } else if (e.key === "[" || e.key === "]") {
+        const c = adjacentApex(corners, cursor, e.key === "]" ? 1 : -1);
+        if (c) dispatch(pickCorner(corners, c.id));
+        e.preventDefault();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [dispatch]);
+
   if (readiness.state !== "ready" || !bundle || !traceA || !traceB || !card) {
     return <NotDrawable readiness={bundle ? readiness : { state: "loading" }} />;
   }
 
   const onLine = (pillar: Pillar, cornerId: number | null) => {
-    dispatch({ t: "tab", tab: pillar, corner: cornerId ?? undefined });
+    const at = bundle.corners.find((c) => c.id === cornerId)?.apex_pct;
+    dispatch({ t: "tab", tab: pillar, corner: cornerId ?? undefined, at });
     document.getElementById("pillars")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   const lapBTime = bundle.laps.find((l) => l.lap_number === card.lapB)?.lap_time_s ?? traceB.lap_time_s;
@@ -107,8 +137,18 @@ export default function LapScreen() {
             traceA={traceA}
             traceB={traceB}
             selected={selectedCornerId}
-            onPick={(id) => dispatch({ t: "corner", id })}
+            onPick={(id) => dispatch(pickCorner(bundle.corners, id))}
             nameA={nameA}
+            nameB={`lap ${card.lapB}`}
+            cursor={state.cursor}
+            onScrub={(pct) => dispatch({ t: "cursor", cursor: pct })}
+            /* Letting go inside a corner opens that corner below, so the
+               traces follow where the driver went looking. */
+            onScrubEnd={(pct) => {
+              const c = cornerAt(bundle.corners, pct, traceA.speed.length);
+              if (c && c.id !== selectedCornerId) dispatch({ t: "corner", id: c.id });
+            }}
+            lapLengthM={card.metresPerSample != null ? card.metresPerSample * traceA.speed.length : null}
           />
         </div>
 

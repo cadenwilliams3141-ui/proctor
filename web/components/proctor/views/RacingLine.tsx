@@ -40,15 +40,43 @@ import { CH, INK, dim, inkA } from "@/lib/proctor/channels";
 import { explainRoad } from "@/lib/proctor/explain";
 import { fixed, fmtCornerGeometry } from "@/lib/proctor/format";
 import { gpsToLocal, projectAll, smoothRing, wrapIndex } from "@/lib/proctor/geometry";
+import { lapLengthM } from "@/lib/proctor/card";
+import { coarsest, FINE_ENOUGH_M, insideGap, positionResolution, smoothingWindow, type PositionResolution } from "@/lib/proctor/line";
+import { pedalRuns, pedalShares, pedalStates, PEDAL_ON, type PedalState } from "@/lib/proctor/pedals";
 import { noteFor } from "@/lib/proctor/provenance";
-import { useProctor } from "@/lib/proctor/store";
+import { pctAt, sampleAt, unwrapInto } from "@/lib/proctor/scrub";
+import { pickCorner, useProctor } from "@/lib/proctor/store";
 import type { Corner, Trace, TrackBoundary, TrackWidthData } from "@/lib/proctor/types";
+import { usePathScrub } from "@/lib/proctor/useScrub";
+import LineGap from "@/components/proctor/views/LineGap";
 
 export default function RacingLine() {
-  const { bundle, state, dispatch, traceA, traceB, selectedCornerId, ledger, readiness } =
+  const { bundle, state, dispatch, traceA, traceB, selectedCornerId, ledger, readiness, referenceLap } =
     useProctor();
   const [exaggeration, setExaggeration] = useState(1);
   const onExaggeration = useCallback((n: number) => setExaggeration(n), []);
+  /* Colour the lines by lap (A and B in their own colours) or by which pedal
+     one lap was on. Kept here, so the full circuit and the corner agree. */
+  const [colourBy, setColourBy] = useState<"lap" | "pedals">("lap");
+  const [pedalLap, setPedalLap] = useState<"A" | "B">("A");
+
+  /* The position grid this session's laps sit on, and the sideways gap read
+     at the same averaging the report card used (line.ts). */
+  const resolution = useMemo(
+    () => positionResolution(traceA, bundle?.metrics ?? null),
+    [traceA, bundle],
+  );
+  const resM = coarsest(resolution);
+  const lineWindow = smoothingWindow(resM);
+  const gap = useMemo(
+    () => (traceA && traceB && bundle ? insideGap(traceA, traceB, bundle.corners, lineWindow) : null),
+    [traceA, traceB, bundle, lineWindow],
+  );
+  const pedals = useMemo(() => {
+    if (colourBy !== "pedals") return null;
+    const t = pedalLap === "A" ? traceA : traceB;
+    return t ? { which: pedalLap, lap: t.lap_number, states: pedalStates(t) } : null;
+  }, [colourBy, pedalLap, traceA, traceB]);
 
   if (readiness.state === "loading" || readiness.state === "error" || !bundle) {
     return <NotDrawable readiness={bundle ? readiness : { state: "loading" }} />;
@@ -68,6 +96,46 @@ export default function RacingLine() {
      could only approximate. The band is still drawn inside it. */
   const tb = bundle.trackBoundary;
   const geoBins = tb?.centre_x_m.length ?? tw?.centre_x_m.length ?? 1000;
+  const selected = ledger?.corners.find((c) => c.corner.id === selectedCornerId)?.corner ?? bundle.corners[0] ?? null;
+  const nameA = state.lapA === referenceLap ? "your best lap" : `lap ${state.lapA}`;
+  const nameB = `lap ${state.lapB}`;
+  const lenM = traceA ? lapLengthM(traceA, bundle.session.track_length_km) : null;
+  const onCursor = (pct: number) => dispatch({ t: "cursor", cursor: pct });
+
+  /* The two lines' sideways gap needs only the laps' own positions, so it is
+     drawn whether or not the road around them has been measured. */
+  const gapPanel = gap ? (
+        <div style={{ flex: "none", padding: "0 var(--space-6) var(--space-6)" }}>
+          <Panel
+            title="How far apart the two lines were"
+            sub={`${nameB} against ${nameA}, sideways, at the same distance round the lap`}
+            padding="var(--space-3)"
+            foot={
+              <Caveat>
+                {`${cap(nameA)} is the straight line at zero; ${nameB} is the curve. Above zero ${nameB} was nearer the inside of the corner it was in, or the next one on a straight; below, it was wider. The report card's apex figures are read off this same curve. `}
+                {lineWindow > 1
+                  ? `Averaged over ${lineWindow} samples${lenM ? ` (about ${Math.round((lenM / gap.length) * lineWindow)} m of track)` : ""}: ${gridWords(resolution)}. `
+                  : resolution
+                    ? `${gridWords(resolution)}, so nothing is averaged. `
+                    : ""}
+                {resolution?.why === "stored" ? "Re-ingesting the session keeps the file's own precision. " : ""}
+                Press and drag along it to move the marker on the map.
+              </Caveat>
+            }
+          >
+            <LineGap
+              gap={gap}
+              corners={bundle.corners}
+              selectedId={selected?.id ?? null}
+              cursor={state.cursor}
+              onCursor={onCursor}
+              nameA={nameA}
+              nameB={nameB}
+            />
+          </Panel>
+        </div>
+  ) : null;
+
   if (!tb && !tw) {
     /* Nothing to draw is a finding, not an empty panel. The absences carry the
        modules' own reasons, which is the only honest thing to print here. */
@@ -75,6 +143,7 @@ export default function RacingLine() {
       ?? bundle.absences.find((a) => a.key === "track_edges")?.reason;
     const bandWhy = bundle.absences.find((a) => a.key === "track_width")?.reason;
     return (
+      <div style={{ display: "flex", flexDirection: "column", width: "100%" }}>
       <div style={{ padding: "var(--space-8) var(--space-6)", maxWidth: 660 }}>
         <div style={{ font: "500 15px var(--font-heading)", marginBottom: 8 }}>
           Neither the track surface nor your own line could be measured here.
@@ -90,10 +159,11 @@ export default function RacingLine() {
             "this session was ingested before the module that measures it existed."}
         </p>
       </div>
+      {gapPanel}
+      </div>
     );
   }
 
-  const selected = ledger?.corners.find((c) => c.corner.id === selectedCornerId)?.corner ?? bundle.corners[0] ?? null;
 
   /* How much road the survey has actually found, median over the lap. Worth
      printing: the surface is a lower bound, so a driver who takes the same line
@@ -109,6 +179,28 @@ export default function RacingLine() {
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
       <div style={{ padding: "var(--space-4) var(--space-6) var(--space-3)", flex: "none" }}>
         <Explain items={explainRoad(tb, tw, bundle.trackEdges)} />
+      </div>
+
+      <div
+        style={{
+          flex: "none",
+          display: "flex",
+          alignItems: "center",
+          gap: 12,
+          padding: "0 var(--space-6) var(--space-3)",
+        }}
+      >
+        <span style={{ fontSize: 11.5, color: dim(50) }}>Colour the lines by</span>
+        <ColourBy
+          colourBy={colourBy}
+          setColourBy={setColourBy}
+          pedalLap={pedalLap}
+          setPedalLap={setPedalLap}
+          lapA={state.lapA}
+          lapB={state.lapB}
+        />
+        <span style={{ flex: 1 }} />
+        {pedals ? <PedalKey /> : <WidthKey surface={tb != null} />}
       </div>
 
       <div
@@ -141,7 +233,7 @@ export default function RacingLine() {
                   width ×{exaggeration}
                 </span>
               )}
-              <WidthKey surface={tb != null} />
+
             </div>
           }
           foot={
@@ -149,8 +241,11 @@ export default function RacingLine() {
               {exaggeration > 1
                 ? `Widths on this map are drawn ${exaggeration}× life size — at true scale a road a few metres wide is thinner than a hairline on a circuit this long. The corner view to the right is at true scale. `
                 : ""}
-              {exaggeration > 1 && offsetWindow(exaggeration) > 1
-                ? `Offsets are averaged over ${offsetWindow(exaggeration)} of the lap's ${geoBins} bins before being magnified: the file stores Lat/Lon as float32, which lands every position on a grid about half a metre across, and magnifying that alongside the road would draw the rounding as sawtooth. `
+              {exaggeration > 1 && offsetWindow(exaggeration, resM) > 1
+                ? `Offsets are averaged over ${offsetWindow(exaggeration, resM)} of the lap's ${geoBins} bins before being magnified: ${gridWords(resolution)}, and magnifying that alongside the road would draw the rounding as sawtooth. `
+                : ""}
+              {pedals
+                ? `${cap(pedals.which === "A" ? nameA : nameB)} is coloured by pedal: brake or throttle counts once it is past ${Math.round(PEDAL_ON * 100)}% of its travel, and "both" is the two at once. The brake is the pedal under your foot, before the ABS. `
                 : ""}
               {tb && surfaceWidth > 0 && surfaceWidth < 8
                 ? `Only ${fixed(surfaceWidth, 1)} m of road has been measured here on average, which is why much of the map is a thin ribbon. The surface is the furthest out the sim still called you on track, so where you took the same line every lap there is nothing wider to find — that is a fact about the driving, not about the circuit. One slow lap down each edge fills it in. `
@@ -170,9 +265,12 @@ export default function RacingLine() {
               traceA={traceA}
               traceB={traceB}
               selectedId={selected?.id ?? null}
-              onPick={(id) => dispatch({ t: "corner", id })}
+              onPick={(id) => dispatch(pickCorner(bundle.corners, id))}
               cursor={state.cursor}
+              onCursor={onCursor}
               onExaggeration={onExaggeration}
+              resM={resM}
+              pedals={pedals}
             />
           </div>
         </Panel>
@@ -193,7 +291,15 @@ export default function RacingLine() {
           >
             <div style={{ flex: 1, minHeight: 0 }}>
               {selected ? (
-                <CornerZoom tb={tb} tw={tw} corner={selected} traceA={traceA} traceB={traceB} />
+                <CornerZoom
+                  tb={tb}
+                  tw={tw}
+                  corner={selected}
+                  traceA={traceA}
+                  traceB={traceB}
+                  cursor={state.cursor}
+                  pedals={pedals}
+                />
               ) : (
                 <div style={{ fontSize: 12, color: dim(50), padding: "var(--space-4) 0" }}>
                   No corners were detected in this session, so there is nothing to
@@ -222,11 +328,112 @@ export default function RacingLine() {
           </Panel>
         </div>
       </div>
+
+      {gapPanel}
     </div>
   );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+
+const cap = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
+
+/** The position grid in words, for a caveat. Every figure comes from the
+ *  session's own coordinates or the parser's reading of the file. */
+function gridWords(r: PositionResolution | null): string {
+  if (!r) return "the position grid for this session is not known";
+  const ns = r.northSouthM;
+  const ew = r.eastWestM;
+  if (Math.max(ns, ew) <= FINE_ENOUGH_M) {
+    return "this file records position to well under a centimetre";
+  }
+  const size = `${fixed(ns, 2)} m north–south by ${fixed(ew, 2)} m east–west`;
+  if (r.why === "stored") {
+    return `this session was stored before positions were kept at full precision, which lands every position on a grid ${size}`;
+  }
+  if (r.why === "file") return `the .ibt records position on a grid ${size}`;
+  return `positions are assumed to sit on a single-precision grid, ${size} here`;
+}
+
+const PEDAL_COLOR: Record<PedalState, string> = {
+  brake: CH.loss,
+  throttle: CH.gain,
+  both: CH.warn,
+  coast: INK.neutral500,
+};
+const PEDAL_LABEL: Record<PedalState, string> = {
+  brake: "brake",
+  throttle: "throttle",
+  both: "both",
+  coast: "neither",
+};
+
+function PedalKey() {
+  return (
+    <div style={{ display: "flex", gap: 12, alignItems: "center", fontSize: 10, color: dim(42), whiteSpace: "nowrap" }}>
+      {(Object.keys(PEDAL_COLOR) as PedalState[]).map((k) => (
+        <Key key={k} color={PEDAL_COLOR[k]} label={PEDAL_LABEL[k]} />
+      ))}
+    </div>
+  );
+}
+
+function ColourBy({
+  colourBy,
+  setColourBy,
+  pedalLap,
+  setPedalLap,
+  lapA,
+  lapB,
+}: {
+  colourBy: "lap" | "pedals";
+  setColourBy: (v: "lap" | "pedals") => void;
+  pedalLap: "A" | "B";
+  setPedalLap: (v: "A" | "B") => void;
+  lapA: number | null;
+  lapB: number | null;
+}) {
+  const seg = (on: boolean): React.CSSProperties => ({
+    border: 0,
+    padding: "3px 9px",
+    whiteSpace: "nowrap",
+    borderRadius: 6,
+    font: "500 10.5px var(--font-heading)",
+    color: on ? INK.bg : dim(62),
+    background: on ? INK.text : "transparent",
+  });
+  return (
+    <div role="group" aria-label="Colour the lines by" style={{ display: "flex", gap: 2, padding: 2, borderRadius: 8, background: dim(6) }}>
+      <button type="button" className="pk" aria-pressed={colourBy === "lap"} style={seg(colourBy === "lap")} onClick={() => setColourBy("lap")}>
+        Laps
+      </button>
+      <button
+        type="button"
+        className="pk"
+        aria-pressed={colourBy === "pedals" && pedalLap === "A"}
+        style={seg(colourBy === "pedals" && pedalLap === "A")}
+        onClick={() => {
+          setColourBy("pedals");
+          setPedalLap("A");
+        }}
+      >
+        Pedals, lap {lapA}
+      </button>
+      <button
+        type="button"
+        className="pk"
+        aria-pressed={colourBy === "pedals" && pedalLap === "B"}
+        style={seg(colourBy === "pedals" && pedalLap === "B")}
+        onClick={() => {
+          setColourBy("pedals");
+          setPedalLap("B");
+        }}
+      >
+        Pedals, lap {lapB}
+      </button>
+    </div>
+  );
+}
 
 function WidthKey({ surface = false }: { surface?: boolean }) {
   return (
@@ -478,22 +685,27 @@ const TARGET_BAND_PX = 9;
 /** Past this the picture stops being a circuit and becomes a decoration. */
 const MAX_EXAGGERATION = 40;
 
-/** How many bins to average an offset over, given how much widths are magnified.
+/** How many bins to average an offset over, given how much widths are magnified
+ *  and how coarse this session's position grid is (line.ts positionResolution).
  *
- *  The .ibt carries Lat/Lon as float32, so every position lands on a grid about
- *  0.43 m apart in latitude and 0.71 m in longitude. An offset is a difference
- *  of two of those, and arrives with roughly 0.65 m of bin-to-bin noise. At true
- *  scale that is a fraction of a pixel. At x8 it is about 5 m of sawtooth on
- *  every line and every road edge — the file's rounding, drawn as if it were
- *  driving.
+ *  A session stored at single precision lands every position on a grid around
+ *  0.4 m by 0.7 m at the latitude of most US circuits. An offset is a difference
+ *  of two of those, and arrives with roughly 0.65 m of bin-to-bin noise on such
+ *  a grid. At true scale that is a fraction of a pixel. At x8 it is about 5 m of
+ *  sawtooth on every line and every road edge — rounding, drawn as if it were
+ *  driving. A file read at full precision has no such grid, and nothing is
+ *  averaged.
  *
  *  A centred mean over w bins cuts white noise by sqrt(w), so the window tracks
- *  the square root of the exaggeration: enough to put the noise back under a
- *  viewBox unit, and far too short to touch anything the driver did, which
- *  happens over hundreds of metres rather than bin to bin. At true scale the
- *  window is 1 and nothing is averaged at all. */
-const offsetWindow = (exaggerate: number) =>
-  exaggerate <= 1 ? 1 : Math.min(11, 2 * Math.round(Math.sqrt(exaggerate)) - 1);
+ *  the square root of the exaggeration, scaled by the grid against the 0.65 m it
+ *  was first tuned on: enough to put the noise back under a viewBox unit, and
+ *  far too short to touch anything the driver did, which happens over hundreds
+ *  of metres rather than bin to bin. At true scale the window is 1. */
+const offsetWindow = (exaggerate: number, resolutionM: number | null) => {
+  if (exaggerate <= 1 || (resolutionM != null && resolutionM <= FINE_ENOUGH_M)) return 1;
+  const r = resolutionM ?? 0.65;
+  return Math.max(1, Math.min(11, 2 * Math.round(Math.sqrt((exaggerate * r) / 0.65)) - 1));
+};
 
 function FullCircuit({
   tb,
@@ -504,7 +716,10 @@ function FullCircuit({
   selectedId,
   onPick,
   cursor,
+  onCursor,
   onExaggeration,
+  resM,
+  pedals,
 }: {
   tb: TrackBoundary | null;
   tw: TrackWidthData | null;
@@ -514,7 +729,10 @@ function FullCircuit({
   selectedId: number | null;
   onPick: (id: number) => void;
   cursor: number;
+  onCursor: (pct: number) => void;
   onExaggeration: (n: number) => void;
+  resM: number | null;
+  pedals: { which: "A" | "B"; lap: number; states: PedalState[] } | null;
 }) {
   const geo = useMemo(() => {
     const centre = centreOf(tb, tw);
@@ -551,8 +769,8 @@ function FullCircuit({
         ? Math.min(MAX_EXAGGERATION, Math.max(1, Math.round(TARGET_BAND_PX / (typicalWidth * pxPerMetre))))
         : 1;
 
-    // Magnifying the road must not also magnify the file's position rounding.
-    const window = offsetWindow(exaggerate);
+    // Magnifying the road must not also magnify the position rounding.
+    const window = offsetWindow(exaggerate, resM);
 
     // The measured road, when there is one.
     const surfL = tb ? boundaryEdge(tb, "left_m", exaggerate, window) : null;
@@ -581,11 +799,48 @@ function FullCircuit({
       cy: centre.y,
       a: a ? linePath(p, a) : null,
       b: b ? linePath(p, b) : null,
+      aLine: a,
+      bLine: b,
       n: centre.n,
     };
-  }, [tb, tw, traceA, traceB]);
+  }, [tb, tw, traceA, traceB, resM]);
 
-  const ci = wrapIndex(Math.round(cursor * (geo.n - 1)), geo.n);
+  /* One lap's line in pieces, one per stretch on the same pedal. */
+  const pedalPaths = useMemo(() => {
+    if (!pedals) return null;
+    const line = pedals.which === "A" ? geo.aLine : geo.bLine;
+    if (!line) return null;
+    const m = Math.min(line.x.length, pedals.states.length);
+    return pedalRuns(pedals.states.slice(0, m)).map((r) => ({
+      state: r.state,
+      d: linePath(geo.p, line, r.from, r.to, 1),
+    }));
+  }, [pedals, geo]);
+
+  /* The centreline in viewBox units, for pressing and dragging along it. */
+  const projected = useMemo(() => {
+    const xs = new Float64Array(geo.n);
+    const ys = new Float64Array(geo.n);
+    for (let i = 0; i < geo.n; i++) {
+      xs[i] = geo.p.X(geo.cx[i]);
+      ys[i] = geo.p.Y(geo.cy[i]);
+    }
+    return { xs, ys };
+  }, [geo]);
+  const scrub = usePathScrub({
+    xs: projected.xs,
+    ys: projected.ys,
+    onIndex: (i) => onCursor(pctAt(i, geo.n)),
+  });
+
+  const ci = sampleAt(cursor, geo.n);
+  const dotOn = (line: { x: number[]; y: number[] } | null) => {
+    if (!line || line.x.length === 0) return null;
+    const k = sampleAt(cursor, line.x.length);
+    return { cx: geo.p.X(line.x[k]), cy: geo.p.Y(line.y[k]) };
+  };
+  const dotA = dotOn(geo.aLine);
+  const dotB = dotOn(geo.bLine);
 
   // Reported upward so the panel header can print it — it is a drawing choice
   // and the reader has to be told, not left to work it out.
@@ -595,8 +850,9 @@ function FullCircuit({
     <svg
       viewBox={`0 0 ${W} ${H}`}
       preserveAspectRatio="xMidYMid meet"
-      style={{ width: "100%", height: "100%", display: "block" }}
+      style={{ width: "100%", height: "100%", display: "block", cursor: "crosshair", touchAction: "pinch-zoom", userSelect: "none" }}
       aria-hidden
+      {...scrub}
     >
       {/* The road itself, where the sim still called the car on track. Drawn
           first and darkest, so everything else reads as being ON it. */}
@@ -615,16 +871,35 @@ function FullCircuit({
       )}
       <path d={geo.centre} fill="none" stroke={inkA(0.16)} strokeWidth={0.8} strokeDasharray="3 4" />
 
-      {geo.b && <path d={geo.b} fill="none" stroke={CH.b} strokeWidth={1.5} opacity={0.85} />}
-      {geo.a && <path d={geo.a} fill="none" stroke={CH.a} strokeWidth={1.7} />}
+      {pedalPaths ? (
+        <>
+          {/* The other lap stays, faint, so the coloured one reads against it. */}
+          {(pedals?.which === "A" ? geo.b : geo.a) && (
+            <path d={(pedals?.which === "A" ? geo.b : geo.a)!} fill="none" stroke={inkA(0.28)} strokeWidth={1.1} />
+          )}
+          {pedalPaths.map((r, i) => (
+            <path key={i} d={r.d} fill="none" stroke={PEDAL_COLOR[r.state]} strokeWidth={2} strokeLinecap="round" />
+          ))}
+        </>
+      ) : (
+        <>
+          {geo.b && <path d={geo.b} fill="none" stroke={CH.b} strokeWidth={1.5} opacity={0.85} />}
+          {geo.a && <path d={geo.a} fill="none" stroke={CH.a} strokeWidth={1.7} />}
+        </>
+      )}
 
       {corners.map((c) => {
-        const k = wrapIndex(Math.floor(c.apex_pct * geo.n), geo.n);
+        const k = sampleAt(c.apex_pct, geo.n);
         const cx = geo.p.X(geo.cx[k]);
         const cy = geo.p.Y(geo.cy[k]);
         const on = c.id === selectedId;
         return (
-          <g key={c.id} onClick={() => onPick(c.id)} style={{ cursor: "pointer" }}>
+          <g
+            key={c.id}
+            onClick={() => onPick(c.id)}
+            onPointerDown={(e) => e.stopPropagation()}
+            style={{ cursor: "pointer" }}
+          >
             <circle cx={cx} cy={cy} r={10} fill={on ? CH.a : INK.bg} opacity={on ? 0.28 : 0.66} />
             <text
               x={cx}
@@ -640,13 +915,12 @@ function FullCircuit({
         );
       })}
 
-      <circle
-        cx={geo.p.X(geo.cx[ci])}
-        cy={geo.p.Y(geo.cy[ci])}
-        r={3.4}
-        fill={INK.text}
-        opacity={0.8}
-      />
+      <g pointerEvents="none">
+        <circle cx={geo.p.X(geo.cx[ci])} cy={geo.p.Y(geo.cy[ci])} r={8} fill="none" stroke={INK.text} strokeWidth={1.2} opacity={0.7} />
+        {dotB && <circle cx={dotB.cx} cy={dotB.cy} r={3} fill={CH.b} stroke={INK.bg} strokeWidth={1} />}
+        {dotA && <circle cx={dotA.cx} cy={dotA.cy} r={3} fill={CH.a} stroke={INK.bg} strokeWidth={1} />}
+        {!dotA && !dotB && <circle cx={geo.p.X(geo.cx[ci])} cy={geo.p.Y(geo.cy[ci])} r={3.2} fill={INK.text} />}
+      </g>
     </svg>
   );
 }
@@ -662,12 +936,17 @@ function CornerZoom({
   corner,
   traceA,
   traceB,
+  cursor,
+  pedals,
 }: {
   tb: TrackBoundary | null;
   tw: TrackWidthData | null;
   corner: Corner;
   traceA: Trace | null;
   traceB: Trace | null;
+  /** The shared cursor, a lap fraction. Dots on both lines while it is here. */
+  cursor: number;
+  pedals: { which: "A" | "B"; lap: number; states: PedalState[] } | null;
 }) {
   const geo = useMemo(() => {
     const centre = centreOf(tb, tw);
@@ -724,6 +1003,10 @@ function CornerZoom({
       cy: centre.y,
       a: a ? linePath(p, a, from, to, 1) : null,
       b: b ? linePath(p, b, from, to, 1) : null,
+      aLine: a,
+      bLine: b,
+      from,
+      to,
       apex,
       surfaceWidth,
       usedWidth: tw?.used_width_m[apex] ?? null,
@@ -732,6 +1015,27 @@ function CornerZoom({
 
   // A 10 m bar, drawn at the projection's own scale.
   const barPx = 10 * geo.pxPerMetre;
+
+  const pedalPaths = useMemo(() => {
+    if (!pedals) return null;
+    const line = pedals.which === "A" ? geo.aLine : geo.bLine;
+    if (!line) return null;
+    return pedalRuns(pedals.states, geo.from, geo.to).map((r) => ({
+      state: r.state,
+      d: linePath(geo.p, line, r.from, r.to, 1),
+    }));
+  }, [pedals, geo]);
+  const shares = pedals ? pedalShares(pedals.states, geo.from, geo.to) : null;
+
+  const dotOn = (line: { x: number[]; y: number[] } | null) => {
+    if (!line || line.x.length === 0) return null;
+    const m = line.x.length;
+    const k = sampleAt(cursor, m);
+    if (unwrapInto(k, m, geo.from, geo.to) == null) return null;
+    return { cx: geo.p.X(line.x[k]), cy: geo.p.Y(line.y[k]) };
+  };
+  const dotA = dotOn(geo.aLine);
+  const dotB = dotOn(geo.bLine);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
@@ -753,8 +1057,23 @@ function CornerZoom({
           />
         )}
         <path d={geo.centre} fill="none" stroke={inkA(0.2)} strokeWidth={1} strokeDasharray="4 5" />
-        {geo.b && <path d={geo.b} fill="none" stroke={CH.b} strokeWidth={2.2} opacity={0.9} />}
-        {geo.a && <path d={geo.a} fill="none" stroke={CH.a} strokeWidth={2.4} />}
+        {pedalPaths ? (
+          <>
+            {(pedals?.which === "A" ? geo.b : geo.a) && (
+              <path d={(pedals?.which === "A" ? geo.b : geo.a)!} fill="none" stroke={inkA(0.3)} strokeWidth={1.4} />
+            )}
+            {pedalPaths.map((r, i) => (
+              <path key={i} d={r.d} fill="none" stroke={PEDAL_COLOR[r.state]} strokeWidth={2.8} strokeLinecap="round" />
+            ))}
+          </>
+        ) : (
+          <>
+            {geo.b && <path d={geo.b} fill="none" stroke={CH.b} strokeWidth={2.2} opacity={0.9} />}
+            {geo.a && <path d={geo.a} fill="none" stroke={CH.a} strokeWidth={2.4} />}
+          </>
+        )}
+        {dotB && <circle cx={dotB.cx} cy={dotB.cy} r={4} fill={CH.b} stroke={INK.bg} strokeWidth={1.2} />}
+        {dotA && <circle cx={dotA.cx} cy={dotA.cy} r={4} fill={CH.a} stroke={INK.bg} strokeWidth={1.2} />}
 
         <circle
           cx={geo.p.X(geo.cx[geo.apex])}
@@ -814,6 +1133,20 @@ function CornerZoom({
             {fmtCornerGeometry(corner.radius_m, corner.dir)}
           </div>
         </div>
+        {shares && pedals && (
+          <div>
+            <Eyebrow size={9}>{`lap ${pedals.lap}, through this stretch`}</Eyebrow>
+            <div className="num" style={{ fontSize: 12, color: dim(62), marginTop: 4, display: "flex", gap: 8 }}>
+              {(Object.keys(PEDAL_COLOR) as PedalState[])
+                .filter((k) => shares[k] > 0)
+                .map((k) => (
+                  <span key={k} style={{ color: PEDAL_COLOR[k] }}>
+                    {PEDAL_LABEL[k]} {Math.round(shares[k] * 100)}%
+                  </span>
+                ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

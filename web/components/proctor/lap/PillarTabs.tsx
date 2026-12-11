@@ -21,7 +21,8 @@ import { CH, dim, INK, MATCHED_BAND_S } from "@/lib/proctor/channels";
 import { nearestCorner, pedal, slipsOn, type Card, type CornerRead, type Pillar } from "@/lib/proctor/card";
 import { PICKER_HEIGHT, activeTarget, type PickTarget } from "@/lib/proctor/carPicker";
 import { cornerSpan } from "@/lib/proctor/lapView";
-import { LAP_TABS, useProctor, type ThrottleView } from "@/lib/proctor/store";
+import { pctAt, sampleAt, unwrapInto } from "@/lib/proctor/scrub";
+import { LAP_TABS, pickCorner, useProctor, type ThrottleView } from "@/lib/proctor/store";
 import type { Corner, SessionBundle, Trace } from "@/lib/proctor/types";
 
 /* The car above the tabs. three.js comes with it, so it loads only on the
@@ -40,6 +41,9 @@ type Ctx = {
   read: CornerRead | null;
   span: { from: number; to: number } | null;
   apex: number | null;
+  /** The shared cursor, unwrapped into the span, or null outside it. */
+  cursorAt: number | null;
+  onCursor: (i: number) => void;
 };
 
 export default function PillarTabs({ card, a, b }: { card: Card; a: Trace; b: Trace }) {
@@ -62,7 +66,9 @@ export default function PillarTabs({ card, a, b }: { card: Card; a: Trace; b: Tr
   const [hint, setHint] = useState<PickTarget | null>(null);
 
   if (!bundle) return null;
-  const ctx: Ctx = { bundle, card, a, b, read, span, apex };
+  const cursorAt = span ? unwrapInto(sampleAt(state.cursor, n), n, span.from, span.to) : null;
+  const onCursor = (i: number) => dispatch({ t: "cursor", cursor: pctAt(i, n) });
+  const ctx: Ctx = { bundle, card, a, b, read, span, apex, cursorAt, onCursor };
   const grade = (p: Pillar) => card.lines.find((l) => l.pillar === p)?.grade ?? null;
 
   return (
@@ -115,7 +121,7 @@ export default function PillarTabs({ card, a, b }: { card: Card; a: Trace; b: Tr
           <CornerPicker
             corners={corners}
             selected={selectedCornerId}
-            onPick={(id) => dispatch({ t: "corner", id })}
+            onPick={(id) => dispatch(pickCorner(corners, id))}
           />
         )}
         <div key={state.tab} style={{ animation: "fadeIn .2s both" }}>
@@ -127,7 +133,7 @@ export default function PillarTabs({ card, a, b }: { card: Card; a: Trace; b: Tr
                session has no road to draw it is one paragraph and needs none. */
             <div
               style={{
-                height: bundle.trackBoundary || bundle.trackWidth ? 720 : undefined,
+                height: bundle.trackBoundary || bundle.trackWidth ? 1030 : undefined,
                 display: "flex",
                 margin: "0 -18px -16px",
               }}
@@ -293,7 +299,7 @@ function NoCorner() {
 
 // ─── Braking ────────────────────────────────────────────────────────────────
 
-function Braking({ bundle, card, a, b, read, span, apex }: Ctx) {
+function Braking({ bundle, card, a, b, read, span, apex, cursorAt, onCursor }: Ctx) {
   const mps = card.metresPerSample;
   const ir = bundle.inputResponse?.brake;
   const style = rec(rec(bundle.metrics.report_card)?.driving_style);
@@ -336,6 +342,8 @@ function Braking({ bundle, card, a, b, read, span, apex }: Ctx) {
             unit="brake %"
             markers={markers}
             ariaLabel={`Brake pedal through T${read.corner.id}, lap ${card.lapA} against lap ${card.lapB}`}
+            cursor={cursorAt}
+            onCursor={onCursor}
           />
           <LapKey lapA={card.lapA} lapB={card.lapB} />
         </>
@@ -385,7 +393,7 @@ function Braking({ bundle, card, a, b, read, span, apex }: Ctx) {
 
 // ─── Steering ───────────────────────────────────────────────────────────────
 
-function Steering({ bundle, card, a, b, read, span, apex }: Ctx) {
+function Steering({ bundle, card, a, b, read, span, apex, cursorAt, onCursor }: Ctx) {
   const deg = (t: Trace) => t.steer.map((r) => (r * 180) / Math.PI);
   const st = bundle.inputResponse?.steering;
   const cp = bundle.contactPatch;
@@ -414,6 +422,8 @@ function Steering({ bundle, card, a, b, read, span, apex }: Ctx) {
             fmt={(v) => `${Math.round(v)}°`}
             unit="steering"
             ariaLabel={`Steering angle through T${read.corner.id}, lap ${card.lapA} against lap ${card.lapB}`}
+            cursor={cursorAt}
+            onCursor={onCursor}
           />
           <LapKey lapA={card.lapA} lapB={card.lapB} />
         </>
@@ -470,7 +480,7 @@ function Steering({ bundle, card, a, b, read, span, apex }: Ctx) {
 
 // ─── Throttle (with RPM and gears) ──────────────────────────────────────────
 
-function Throttle({ bundle, card, a, b, read, span, apex }: Ctx) {
+function Throttle({ bundle, card, a, b, read, span, apex, cursorAt, onCursor }: Ctx) {
   const { state, dispatch } = useProctor();
   const view = state.throttleView;
   const setView = (v: ThrottleView) => dispatch({ t: "throttleView", view: v });
@@ -531,6 +541,8 @@ function Throttle({ bundle, card, a, b, read, span, apex }: Ctx) {
             markers={markers}
             step={view === "gears"}
             ariaLabel={`${view} through T${read.corner.id}, lap ${card.lapA} against lap ${card.lapB}`}
+            cursor={cursorAt}
+            onCursor={onCursor}
           />
           <LapKey lapA={card.lapA} lapB={card.lapB} />
         </>

@@ -16,6 +16,8 @@ import { useId, useMemo } from "react";
 import { CH, INK, inkA } from "@/lib/proctor/channels";
 import { pathFor, pathLength, project, wrapIndex } from "@/lib/proctor/geometry";
 import { norm, speedRamp } from "@/lib/proctor/ramps";
+import { indexAt, pctAt } from "@/lib/proctor/scrub";
+import { usePathScrub } from "@/lib/proctor/useScrub";
 import type { Corner, TrackEvent } from "@/lib/proctor/types";
 
 export interface TrackMapProps {
@@ -47,6 +49,11 @@ export interface TrackMapProps {
   car?: number | null;
   /** Trailing path behind the car, in samples. */
   trail?: number;
+  /** The shared cursor, as a lap fraction (lib/proctor/scrub.ts). */
+  cursor?: number | null;
+  /** Press and drag along the circuit to move the cursor. Lap fractions. */
+  onScrub?: (pct: number) => void;
+  onScrubEnd?: (pct: number) => void;
   baseWidth?: number;
   segWidth?: number;
   style?: React.CSSProperties;
@@ -70,6 +77,9 @@ export default function TrackMap({
   events,
   car = null,
   trail = 90,
+  cursor = null,
+  onScrub,
+  onScrubEnd,
   baseWidth = 11,
   segWidth = 4.4,
   style,
@@ -86,6 +96,23 @@ export default function TrackMap({
     const len = pathLength(p, x, y, 0, n, 4);
     return { p, outline, len };
   }, [x, y, w, h, pad, n]);
+
+  /* The samples in viewBox units, for finding the one under the pointer. */
+  const projected = useMemo(() => {
+    const px = new Float64Array(n);
+    const py = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      px[i] = geo.p.X(x[i]);
+      py[i] = geo.p.Y(y[i]);
+    }
+    return { px, py };
+  }, [geo, x, y, n]);
+  const scrub = usePathScrub({
+    xs: projected.px,
+    ys: projected.py,
+    onIndex: (i) => onScrub?.(pctAt(i, n)),
+    onEnd: (i) => onScrubEnd?.(pctAt(i, n)),
+  });
 
   const segments = useMemo(() => {
     if (!speed && !colors) return [];
@@ -136,13 +163,34 @@ export default function TrackMap({
     };
   }, [car, n, geo, x, y]);
 
+  const cursorAt = useMemo(() => {
+    if (cursor == null || n === 0) return null;
+    const i = indexAt(cursor, n);
+    const lo = Math.floor(i);
+    const hi = (lo + 1) % n;
+    const f = i - lo;
+    return {
+      cx: geo.p.X(x[lo] + (x[hi] - x[lo]) * f),
+      cy: geo.p.Y(y[lo] + (y[hi] - y[lo]) * f),
+    };
+  }, [cursor, n, geo, x, y]);
+
   return (
     <svg
       viewBox={`0 0 ${w} ${h}`}
       preserveAspectRatio="xMidYMid meet"
       className={className}
-      style={{ width: "100%", height: "100%", display: "block", overflow: "visible", ...style }}
+      style={{
+        width: "100%",
+        height: "100%",
+        display: "block",
+        overflow: "visible",
+        cursor: onScrub ? "crosshair" : undefined,
+        userSelect: onScrub ? "none" : undefined,
+        ...style,
+      }}
       aria-hidden={onApex ? undefined : true}
+      {...(onScrub ? scrub : {})}
     >
       <defs>
         <filter id={`glow-${uid}`} x="-30%" y="-30%" width="160%" height="160%">
@@ -245,6 +293,9 @@ export default function TrackMap({
           <g
             key={c.id}
             onClick={onApex ? () => onApex(c.id) : undefined}
+            /* Kept from the scrub: it would capture the pointer, and a click
+               ends up on the element that captured it, not on the label. */
+            onPointerDown={onApex ? (e) => e.stopPropagation() : undefined}
             style={{
               animation: "fadeUp .35s both",
               animationDelay: `${(0.8 + i * 0.05).toFixed(2)}s`,
@@ -294,6 +345,13 @@ export default function TrackMap({
 
       {trailPath && (
         <path d={trailPath} fill="none" stroke={INK.text} strokeWidth={1.6} opacity={0.6} />
+      )}
+
+      {cursorAt && (
+        <g pointerEvents="none">
+          <circle cx={cursorAt.cx} cy={cursorAt.cy} r={9} fill="none" stroke={INK.text} strokeWidth={1.4} opacity={0.75} />
+          <circle cx={cursorAt.cx} cy={cursorAt.cy} r={3.2} fill={INK.text} />
+        </g>
       )}
 
       {carAt && (

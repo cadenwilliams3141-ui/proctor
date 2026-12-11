@@ -117,6 +117,16 @@ class SessionMeta:
     tick_rate: int
     recorded_at: datetime | None
     wear_masked: bool
+    # Identity, from the file's YAML. None when the file does not say.
+    # Keys per-layout assets (track edges, corner names) and decides whether a
+    # reference lap is the same car on the same layout.
+    track_id: int | None = None
+    track_config: str | None = None
+    track_code: str | None = None
+    car_id: int | None = None
+    car_path: str | None = None
+    driver_name: str | None = None
+    driver_user_id: int | None = None
 
 
 @dataclass
@@ -244,6 +254,13 @@ def parse_ibt(data: bytes | IbtFile, recorded_at: datetime | None = None) -> lis
                 tick_rate=tick_rate,
                 recorded_at=recorded_at,
                 wear_masked=wear_masked,
+                track_id=ymeta.track_id,
+                track_config=ymeta.track_config,
+                track_code=ymeta.track_code,
+                car_id=ymeta.car_id,
+                car_path=ymeta.car_path,
+                driver_name=ymeta.driver_name,
+                driver_user_id=ymeta.driver_user_id,
             ),
             laps=parsed_laps,
         ))

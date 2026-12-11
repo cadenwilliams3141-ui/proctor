@@ -37,6 +37,15 @@ def contiguous_runs(values: np.ndarray) -> list[tuple[int, int, int]]:
     return [(int(values[s]), int(s), int(e)) for s, e in zip(starts, ends)]
 
 
+# Channels that stay float64 on the grid. Every other channel is float32, which
+# is plenty for a speed or a pedal. A latitude is not: a float32 near 34 degrees
+# can only step by 3.8e-6 degrees, which is 0.42 m north-south, and a longitude
+# past +/-64 degrees steps by 0.70 m east-west at Long Beach and Road Atlanta.
+# Until 2026-12-11 every lap's line was rounded to that, and the "metres nearer
+# the inside" the Line tab reports were sitting on the rounding.
+FULL_PRECISION_CHANNELS = frozenset({"lat_gps", "lon_gps"})
+
+
 def resample_to_grid(dist_pct: np.ndarray, channels: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
     """Resample per-tick channels onto the fixed GRID_POINTS distance grid.
 
@@ -51,7 +60,8 @@ def resample_to_grid(dist_pct: np.ndarray, channels: dict[str, np.ndarray]) -> d
         "grid_pct": grid.astype(np.float32),
     }
     for name, values in channels.items():
-        out[name] = np.interp(grid, d, np.asarray(values, dtype=np.float64)).astype(np.float32)
+        resampled = np.interp(grid, d, np.asarray(values, dtype=np.float64))
+        out[name] = resampled if name in FULL_PRECISION_CHANNELS else resampled.astype(np.float32)
     return out
 
 

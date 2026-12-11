@@ -24,6 +24,8 @@ export async function sessionSummaries(id: string | null): Promise<SessionSummar
   const rows = await sql`
     SELECT s.id, s.track_name, s.car_name, s.session_type, s.session_num,
            s.track_length_km, s.wear_masked, s.recorded_at, f.filename,
+           s.track_id, s.track_config, s.car_id, s.car_path,
+           s.driver_name, s.driver_user_id::text AS driver_user_id,
            count(l.id)::int AS lap_count,
            count(l.id) FILTER (
              WHERE l.is_valid AND NOT l.is_out_lap AND NOT l.is_anomalous
@@ -63,11 +65,15 @@ export async function latestSessionId(): Promise<string | null> {
   return id == null ? null : String(id);
 }
 
-/* Rounding is not cosmetic. lap_traces columns are REAL (float4); widened to a
-   double on the way out, 0.3 serialises as 0.30000001192092896 and the JSON for
-   one session triples in size for digits that are an artefact of the storage
+/* Rounding is not cosmetic. Most lap_traces columns are REAL (float4); widened
+   to a double on the way out, 0.3 serialises as 0.30000001192092896 and the JSON
+   for one session triples in size for digits that are an artefact of the storage
    type, not a measurement. Each channel is cut to the precision it was recorded
-   at — no more, and no less. */
+   at — no more, and no less.
+
+   lat_gps / lon_gps are the exception: DOUBLE PRECISION since migration 004,
+   because a float4 position steps in half-metres. Seven decimals of a degree is
+   about 1 cm, finer than any line the screens draw. */
 const TRACE_DP: Record<string, number> = {
   grid_pct: 5,
   speed: 3,
@@ -146,8 +152,9 @@ export async function traces(sessionId: string, lapNumbers?: number[]): Promise<
  *
  * The only read in this file that is not scoped to a session. A boundary
  * belongs to the circuit, is widened by every ingest there, and is shared by
- * every session at the same place — so it is keyed by track name, and a session
- * at a track nobody has driven with the surface channel simply gets null.
+ * every session on the same layout — so it is keyed by track id (by name only for
+ * sessions from before layouts were recorded), and a session at a track nobody
+ * has driven with the surface channel simply gets null.
  *
  * Elements of left_m / right_m are NULLABLE and must stay that way: a null is a
  * bin no on-track sample has ever landed in. Coercing it to 0 would draw the
@@ -155,16 +162,31 @@ export async function traces(sessionId: string, lapNumbers?: number[]): Promise<
  * must never be able to say by accident. */
 export async function trackBoundary(
   trackName: string | null,
+  trackId: number | null = null,
 ): Promise<TrackBoundaryRow | null> {
-  if (!trackName) return null;
-  const rows = await sql`
-    SELECT track_name, origin_lat, origin_lon,
-           centre_x_m, centre_y_m, normal_x, normal_y, left_m, right_m,
-           sessions_contributed, laps_contributed, updated_at
-    FROM track_boundaries
-    WHERE track_name = ${trackName}
-    LIMIT 1
-  `;
+  if (!trackName && trackId == null) return null;
+  /* By LAYOUT when the session knows its own (iRacing's track id is one per
+     layout). By display name only for a session that does not, and then only
+     among rows written before layouts were recorded: one name can cover several
+     layouts, and their edges must never be drawn on each other's road. */
+  const rows =
+    trackId != null
+      ? await sql`
+          SELECT track_name, origin_lat, origin_lon,
+                 centre_x_m, centre_y_m, normal_x, normal_y, left_m, right_m,
+                 sessions_contributed, laps_contributed, updated_at
+          FROM track_boundaries
+          WHERE track_id = ${trackId}::int
+          LIMIT 1
+        `
+      : await sql`
+          SELECT track_name, origin_lat, origin_lon,
+                 centre_x_m, centre_y_m, normal_x, normal_y, left_m, right_m,
+                 sessions_contributed, laps_contributed, updated_at
+          FROM track_boundaries
+          WHERE track_name = ${trackName} AND track_id IS NULL
+          LIMIT 1
+        `;
   return (rows as unknown as TrackBoundaryRow[])[0] ?? null;
 }
 

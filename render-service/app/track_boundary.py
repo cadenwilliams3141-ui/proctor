@@ -114,9 +114,22 @@ def _widen(stored: list, incoming: list, keep: str) -> list[float | None]:
     return out
 
 
+def _row_key(user_id: str, track_name: str, track_id: int | None) -> tuple[str, tuple]:
+    """WHERE clause picking this session's boundary row, with its params.
+
+    By layout when the file named one (iRacing's track id is one per layout).
+    By display name only for a file that did not, and then only among the rows
+    written before layouts were recorded: a name can cover several layouts.
+    """
+    if track_id is not None:
+        return "user_id=%s AND track_id=%s", (user_id, track_id)
+    return "user_id=%s AND track_name=%s AND track_id IS NULL", (user_id, track_name)
+
+
 def merge_session(conn, user_id: str, ingest_id: int, track_name: str | None,
-                  track_length_km: float | None, payload: dict | None) -> None:
-    """Fold one session's track_edges payload into its track's boundary.
+                  track_length_km: float | None, payload: dict | None,
+                  track_id: int | None = None, track_config: str | None = None) -> None:
+    """Fold one session's track_edges payload into its layout's boundary.
 
     Silent no-op when there is nothing to fold: a session on a nameless track,
     or a file whose .ibt never carried PlayerTrackSurface. Those are already
@@ -125,14 +138,15 @@ def merge_session(conn, user_id: str, ingest_id: int, track_name: str | None,
     if not track_name or not _usable(payload):
         return
 
+    where, key_params = _row_key(user_id, track_name, track_id)
     lap_count = len(payload.get("laps_used") or [])
     row = conn.execute(
-        """
+        f"""
         SELECT origin_lat, origin_lon, centre_x_m, centre_y_m,
                normal_x, normal_y, left_m, right_m, contributing_files
-        FROM track_boundaries WHERE user_id=%s AND track_name=%s
+        FROM track_boundaries WHERE {where}
         """,
-        (user_id, track_name),
+        key_params,
     ).fetchone()
 
     if row is None:
@@ -140,14 +154,15 @@ def merge_session(conn, user_id: str, ingest_id: int, track_name: str | None,
         conn.execute(
             """
             INSERT INTO track_boundaries (
-                user_id, track_name, origin_lat, origin_lon, track_length_km,
+                user_id, track_name, track_id, track_config,
+                origin_lat, origin_lon, track_length_km,
                 grid_pct, centre_x_m, centre_y_m, normal_x, normal_y,
                 left_m, right_m, sessions_contributed, laps_contributed,
                 contributing_files)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,1,%s,%s)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,1,%s,%s)
             """,
             (
-                user_id, track_name,
+                user_id, track_name, track_id, track_config,
                 payload["origin"]["lat"], payload["origin"]["lon"], track_length_km,
                 payload["grid_pct"], payload["centre_x_m"], payload["centre_y_m"],
                 payload["normal_x"], payload["normal_y"],
@@ -185,7 +200,7 @@ def merge_session(conn, user_id: str, ingest_id: int, track_name: str | None,
     )
 
     conn.execute(
-        """
+        f"""
         UPDATE track_boundaries
            SET left_m = %s,
                right_m = %s,
@@ -193,7 +208,7 @@ def merge_session(conn, user_id: str, ingest_id: int, track_name: str | None,
                laps_contributed = laps_contributed + %s,
                contributing_files = %s,
                updated_at = now()
-         WHERE user_id = %s AND track_name = %s
+         WHERE {where}
         """,
         (
             _widen(stored_left, incoming_left, "left"),
@@ -201,6 +216,6 @@ def merge_session(conn, user_id: str, ingest_id: int, track_name: str | None,
             0 if already_counted else 1,
             0 if already_counted else lap_count,
             seen_files if already_counted else [*seen_files, ingest_id],
-            user_id, track_name,
+            *key_params,
         ),
     )

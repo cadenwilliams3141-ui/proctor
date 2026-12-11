@@ -275,3 +275,38 @@ class TestContributionCounters:
         payload["grid_pct"] = [0.0] * 9
         merge_session(conn, "caden", 2, "Testland", 4.4, payload)
         assert conn.sql_of("UPDATE") is None
+
+
+class TestKeyedByLayout:
+    """A boundary belongs to one layout, not to a display name (2026-12-11).
+
+    Two layouts of one circuit share a display name, and until this they were
+    merged into one row, kept apart only by the 60 m plausibility gate.
+    """
+
+    def test_a_file_that_names_its_layout_reads_and_writes_by_track_id(self):
+        conn = FakeConn(existing=_stored_row([7]))
+        merge_session(conn, "caden", 9, "Testland", 4.4, _edges_payload(),
+                      track_id=47, track_config="Grand Prix")
+        select_sql, select_params = conn.sql_of("SELECT")
+        assert "track_id=%s" in select_sql.replace(" ", "")
+        assert "track_name" not in select_sql.split("WHERE")[1]
+        assert select_params == ("caden", 47)
+        update_sql, update_params = conn.sql_of("UPDATE")
+        assert update_params[-2:] == ("caden", 47)
+
+    def test_the_first_file_at_a_layout_stores_its_id_and_name(self):
+        conn = FakeConn(existing=None)
+        merge_session(conn, "caden", 3, "Testland", 4.4, _edges_payload(),
+                      track_id=47, track_config="Grand Prix")
+        _, params = conn.sql_of("INSERT")
+        assert params[:4] == ("caden", "Testland", 47, "Grand Prix")
+
+    def test_a_file_without_a_layout_only_touches_rows_without_one(self):
+        conn = FakeConn(existing=_stored_row([7]))
+        merge_session(conn, "caden", 9, "Testland", 4.4, _edges_payload())
+        select_sql, select_params = conn.sql_of("SELECT")
+        assert "track_id IS NULL" in select_sql
+        assert select_params == ("caden", "Testland")
+        _, update_params = conn.sql_of("UPDATE")
+        assert update_params[-2:] == ("caden", "Testland")

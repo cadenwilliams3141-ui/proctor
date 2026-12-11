@@ -58,6 +58,17 @@ export function fmtCornerGeometry(
 }
 
 /** "29 Jul" — sessions are read within days of driving, so no year. */
+/** Track and layout as one label: "Road Atlanta · Full Course". The layout is
+ *  left off when the file did not name one (single-layout circuits, and
+ *  sessions ingested before layouts were recorded). */
+export function trackLabel(
+  s: { track_name: string | null; track_config?: string | null },
+  unknown = "Unknown track",
+): string {
+  const name = s.track_name ?? unknown;
+  return s.track_config ? `${name} · ${s.track_config}` : name;
+}
+
 export function fmtDay(iso: string | null | undefined): string {
   if (!iso) return ABSENT;
   const d = new Date(iso);

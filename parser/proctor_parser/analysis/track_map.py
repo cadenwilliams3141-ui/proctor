@@ -37,6 +37,33 @@ def _gps_span(lap) -> float:
     return float(lat.max() - lat.min()) + float(lon.max() - lon.min())
 
 
+def position_resolution(lap) -> dict:
+    """How finely the FILE could say where the car was.
+
+    A measured fact about the recording, not about the driving: iRacing declares
+    each channel's storage type in the .ibt, and a 4-byte float can only step in
+    fixed amounts that grow with the number stored. The line, the band of road
+    used and every "metres nearer the inside" are no finer than this, so it
+    travels with the map instead of being assumed.
+    """
+    lat, lon = lap.raw["lat_gps"], lap.raw["lon_gps"]
+    lat_mid = float(np.median(lat))
+    lon_mid = float(np.median(lon))
+    ns = float(np.spacing(np.abs(lat.dtype.type(lat_mid)))) * _M_PER_DEG
+    ew = float(np.spacing(np.abs(lon.dtype.type(lon_mid)))) * _M_PER_DEG * np.cos(np.radians(lat_mid))
+    return {
+        "file_type": f"{lat.dtype.name}/{lon.dtype.name}",
+        # Significant figures, not decimals: a double's step is around a
+        # nanometre, and six decimals would print it as a flat 0.
+        "north_south_m": float(f"{ns:.3g}"),
+        "east_west_m": float(f"{ew:.3g}"),
+        "note": (
+            "the smallest step the file's own number type can record at this "
+            "track; positions are no finer than this, whatever the screen shows"
+        ),
+    }
+
+
 def compute(session: ParsedSession) -> dict:
     mappable = [lap for lap in session.laps if _mappable(lap)]
     if not mappable:
@@ -82,6 +109,7 @@ def compute(session: ParsedSession) -> dict:
         "y_m": [round(float(v), 2) for v in y],
         "grid_pct": [round(float(v), 4) for v in ref.grid["grid_pct"]],
         "note": "color by any lap_traces channel via index alignment",
+        "position_resolution": position_resolution(ref),
     }
     if caveat is not None:
         payload["caveat"] = caveat

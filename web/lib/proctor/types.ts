@@ -25,6 +25,19 @@ export interface SessionMeta {
   lap_count: number;
   valid_laps: number;
   best_lap_s: number | null;
+  /* Identity, from the file's own YAML (2026-12-11). Null on sessions ingested
+     before it was recorded, until their file is re-ingested, and whenever the
+     file does not say. track_id is iRacing's, one per LAYOUT: it, not the
+     display name, decides what counts as the same road. */
+  track_id?: number | null;
+  /** "Full Course", "Grand Prix"… null for a circuit with one layout. */
+  track_config?: string | null;
+  car_id?: number | null;
+  car_path?: string | null;
+  /** Whoever drove the recorded car. */
+  driver_name?: string | null;
+  /** iRacing customer id, as text: BIGINT does not survive JSON as a number. */
+  driver_user_id?: string | null;
 }
 
 export interface Lap {

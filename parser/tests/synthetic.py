@@ -10,14 +10,28 @@ from proctor_parser.ibt import CORE_CHANNELS, VAR_TYPE_DTYPES
 
 DEFAULT_YAML = """---
 WeekendInfo:
- TrackDisplayName: Testland
+ TrackName: testland grandprix
+ TrackID: 412
  TrackLength: 4.00 km
+ TrackDisplayName: Testland
+ TrackConfigName: Grand Prix
  EventType: Test
 DriverInfo:
- DriverCarIdx: 0
+ DriverCarIdx: 1
+ DriverUserID: 765432
  DriverCarRedLine: 9000.000
  Drivers:
  - CarIdx: 0
+   UserName: Pace Car
+   UserID: -1
+   CarPath: safety pcporsche911cup
+   CarID: 11
+   CarScreenName: safety pcporsche911cup
+ - CarIdx: 1
+   UserName: Test Driver
+   UserID: 765432
+   CarPath: testcargt3
+   CarID: 169
    CarScreenName: Test Car GT3
 SessionInfo:
  Sessions:
@@ -37,6 +51,7 @@ def build_ibt(
     tick_rate: int = 60,
     yaml_text: str = DEFAULT_YAML,
     channel_order: list[str] | None = None,
+    var_types: dict[str, int] | None = None,
 ) -> bytes:
     """Assemble valid .ibt bytes from name -> samples arrays (equal lengths)."""
     names = channel_order or list(channels)
@@ -46,7 +61,9 @@ def build_ibt(
     entries = []
     offset = 0
     for name in names:
-        if name in INT_CHANNELS:
+        if var_types and name in var_types:
+            vtype = var_types[name]
+        elif name in INT_CHANNELS:
             vtype = 2
         elif name in BOOL_CHANNELS:
             vtype = 1

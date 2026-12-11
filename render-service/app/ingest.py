@@ -47,12 +47,16 @@ def _write_session(conn, ingest_id: int, user_id: str, ps: ParsedSession) -> int
         """
         INSERT INTO sessions (user_id, ingest_file_id, track_name, car_name,
             session_type, session_num, track_length_km, car_redline_rpm,
-            wear_masked, tick_rate, recorded_at)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id
+            wear_masked, tick_rate, recorded_at,
+            track_id, track_config, track_code, car_id, car_path,
+            driver_name, driver_user_id)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id
         """,
         (user_id, ingest_id, meta.track_name, meta.car_name, meta.session_type,
          meta.session_num, meta.track_length_km, meta.car_redline_rpm,
-         meta.wear_masked, meta.tick_rate, meta.recorded_at),
+         meta.wear_masked, meta.tick_rate, meta.recorded_at,
+         meta.track_id, meta.track_config, meta.track_code, meta.car_id,
+         meta.car_path, meta.driver_name, meta.driver_user_id),
     ).fetchone()[0]
 
     lap_ids = []
@@ -101,7 +105,8 @@ def _write_session(conn, ingest_id: int, user_id: str, ps: ParsedSession) -> int
     try:
         with conn.transaction():
             merge_session(conn, user_id, ingest_id, meta.track_name,
-                          meta.track_length_km, metrics.get("track_edges"))
+                          meta.track_length_km, metrics.get("track_edges"),
+                          track_id=meta.track_id, track_config=meta.track_config)
     except Exception as exc:  # noqa: BLE001 — never sink the telemetry write
         log.error("track boundary not updated for %s: %s", meta.track_name, exc)
     return session_id

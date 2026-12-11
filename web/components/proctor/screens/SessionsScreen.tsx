@@ -15,7 +15,7 @@ import AddSession from "@/components/proctor/sessions/AddSession";
 import LapChart from "@/components/proctor/sessions/LapChart";
 import { CH, INK, dim } from "@/lib/proctor/channels";
 import { data } from "@/lib/proctor/data-source";
-import { fmtAgo, fmtDay, fmtLap } from "@/lib/proctor/format";
+import { fmtAgo, fmtDay, fmtLap, trackLabel } from "@/lib/proctor/format";
 import { useProctor } from "@/lib/proctor/store";
 import { isUsable, type IngestRow, type SessionRow } from "@/lib/proctor/types";
 
@@ -96,7 +96,7 @@ export default function SessionsScreen() {
                 onClick={() => dispatch({ t: "session", id: String(s.id) })}
               >
                 <td>
-                  <span style={{ font: "500 12.5px var(--font-heading)" }}>{s.track_name}</span>
+                  <span style={{ font: "500 12.5px var(--font-heading)" }}>{trackLabel(s, "")}</span>
                   {openId === String(s.id) && (
                     <span className="tag" style={{ marginLeft: 7, fontSize: 10, color: CH.a }}>
                       open
@@ -186,7 +186,7 @@ function ThisSession() {
           <div style={{ fontSize: 11, letterSpacing: ".08em", textTransform: "uppercase", color: dim(45) }}>
             Open session
           </div>
-          <h1 style={{ fontSize: 24, margin: "4px 0 3px" }}>{session.track_name ?? "Unknown track"}</h1>
+          <h1 style={{ fontSize: 24, margin: "4px 0 3px" }}>{trackLabel(session)}</h1>
           <div style={{ fontSize: 12, color: dim(50) }}>
             {[session.car_name, session.session_type, fmtDay(session.recorded_at)].filter(Boolean).join(" · ")}
             {session.wear_masked && <span style={{ color: CH.warn }}> · tire wear frozen</span>}

@@ -184,3 +184,57 @@ tool: nothing deploys or imports it. The reasoning is in `docs/anatomy/README.md
 requests in their retention window, so parse times are still unmeasured.
 
 **Next:** Phase 0 — full-precision positions, track/car/driver identity, then re-ingest on the rig.
+
+## 2026-12-11 — Phase 0: exact positions, and which layout, car and driver
+
+**Shipped to main:** 3fe0078 (drag follows the hand) and d225ddf (Delta teardown). Both production deploys
+are live: Vercel dpl_6zYYLHS2ruqvTgjFrjXCMNMAZsfu, Render dep-dce7d0s9v7es73b6mfng.
+
+**Built (on the branch only)**
+- **Positions at full precision.**
+  - `laps.py` keeps `lat_gps`/`lon_gps` as float64 on the grid; every other channel stays float32.
+  - Migration 004 widens `lap_traces.lat_gps/lon_gps` to `DOUBLE PRECISION[]`. It's guarded on the current
+    type, so the table is rewritten once, not on every boot.
+  - `track_map` now reports `position_resolution`: the file's own number type for Lat/Lon, and the smallest
+    step it can record at that track.
+- **Identity from the file's YAML**, stored on `sessions`:
+  - `TrackID`, `TrackConfigName`, `TrackName`;
+  - the recorded car's `CarID` and `CarPath`;
+  - the driver's `UserName` and `UserID`.
+  - All of it is read from the recorded car's own Drivers entry, never the first in the list (usually the
+    pace car).
+- **Track edges are keyed by layout.** `track_boundaries` gains `track_id` and `track_config`. The
+  one-row-per-display-name constraint is replaced by a unique key per track id, plus a legacy key per name
+  for rows that have no track id. Sessions without a track id still read and widen the old name-keyed rows.
+- **Screens:** the session list, the Sessions header and the lap rail say "Track · Layout" when the file
+  names a layout.
+
+**Broke and fixed**
+- The YAML regex fallback used `\s*` after the colon. With MULTILINE that crosses the newline, so a blank
+  `TrackConfigName:` (any single-layout track) would have captured the next line as the layout. It now uses
+  `[ \t]*`.
+
+**Decided:** the migration is split in two. 003 adds the identity columns; 004 rewrites `lap_traces`.
+The runner sends each file as one query, which Postgres runs as one transaction. Had they shared a file, a
+failed rewrite would have rolled back the columns too, and every ingest would then fail on its INSERT.
+
+**Checked**
+- Parser: 147 collected, 141 pass, 6 golden skip.
+- Render-service: 32 pass.
+- Web: 221 tests, tsc and next build clean.
+- Migrations 001–004, run twice on a scratch Postgres 16 holding data:
+  - positions widened and old values kept;
+  - the second boot was a no-op;
+  - a legacy row and a layout row coexist under one name.
+- The real ingest path (`process_file`) on that database:
+  - identity landed on `sessions`;
+  - positions were stored as float64, with a smallest stored step of 0.03 mm;
+  - the boundary was keyed by track id.
+
+**Not checked:** whether iRacing writes `Lat`/`Lon` as float32 or float64 in the `.ibt`. Third-party lists
+disagree. After a re-ingest, `track_map.position_resolution.file_type` answers it for every session.
+
+**Next**
+- Push Phase 0 to main. Render then runs migrations 003 and 004 against production Neon on boot.
+- Run `uploader/reingest.bat` on the rig, so old sessions get exact positions and a layout.
+- Then Phase 1: scrub-and-jump, the line coloured by pedals, the line-distance chart, corner names.

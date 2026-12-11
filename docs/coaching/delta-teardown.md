@@ -71,7 +71,7 @@ So the line on screen, the band of road used, and "0.8 m nearer the inside" are 
 | Line view | **All four:** a line-distance chart, the line coloured by pedals, scrub-and-jump, and real corner names. |
 | Corner names | **I seed them, you can rename or merge them.** |
 
-### Phase 0: foundations
+### Phase 0: foundations (built 2026-12-11; see the build log)
 
 1. **Full-precision positions.**
    - Keep `lat_gps`/`lon_gps` as 8-byte floats through the parser's grid.

@@ -5,7 +5,7 @@
 
 import { describe, expect, it, vi, afterEach } from "vitest";
 
-import { fmtAgo } from "./format";
+import { fmtAgo, trackLabel } from "./format";
 
 const NOW = Date.parse("2026-08-14T12:00:00Z");
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
@@ -54,5 +54,20 @@ describe("fmtAgo", () => {
   it("does not go negative on a clock skewed into the future", () => {
     at(NOW);
     expect(fmtAgo(new Date(NOW + 5 * MIN).toISOString())).toBe("just now");
+  });
+});
+
+describe("trackLabel", () => {
+  it("names the layout when the file did", () => {
+    expect(trackLabel({ track_name: "Road Atlanta", track_config: "Full Course" })).toBe(
+      "Road Atlanta · Full Course",
+    );
+  });
+  it("leaves the layout off when there is none", () => {
+    expect(trackLabel({ track_name: "Long Beach", track_config: null })).toBe("Long Beach");
+    expect(trackLabel({ track_name: "Long Beach" })).toBe("Long Beach");
+  });
+  it("says when the track itself is unknown", () => {
+    expect(trackLabel({ track_name: null })).toBe("Unknown track");
   });
 });

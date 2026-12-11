@@ -66,8 +66,8 @@ export async function GET(
     }
     const { pace: _pace, ...session } = summary;
 
-    // The boundary is keyed by TRACK, not by session — it is the one thing in
-    // this bundle that outlives the outing being looked at.
+    // The boundary is keyed by TRACK LAYOUT, not by session — it is the one
+    // thing in this bundle that outlives the outing being looked at.
     const [lapRows, metricRows, traceList, boundaryRow] = await Promise.all([
       sql`
         SELECT lap_number, lap_time_s, is_valid, is_out_lap, incident_delta, is_anomalous
@@ -77,7 +77,7 @@ export async function GET(
         SELECT metric_key, payload FROM session_metrics WHERE session_id = ${id}::bigint
       `,
       traces(id),
-      trackBoundary(session.track_name),
+      trackBoundary(session.track_name, session.track_id ?? null),
     ]);
 
     const laps = lapRows as unknown as Lap[];

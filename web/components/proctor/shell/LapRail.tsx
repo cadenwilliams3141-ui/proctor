@@ -27,7 +27,7 @@
 import { useMemo } from "react";
 
 import { CH, dim } from "@/lib/proctor/channels";
-import { fmtLap } from "@/lib/proctor/format";
+import { fmtLap, trackLabel } from "@/lib/proctor/format";
 import { useProctor } from "@/lib/proctor/store";
 import { isUsable, type Lap } from "@/lib/proctor/types";
 
@@ -60,7 +60,7 @@ export default function LapRail() {
           session
         </div>
         <div style={{ font: "500 15px/1.3 var(--font-heading)", marginTop: 4 }}>
-          {session.track_name ?? "Unknown track"}
+          {trackLabel(session)}
         </div>
         <div style={{ fontSize: 11.5, color: dim(48), marginTop: 3 }}>
           {[session.car_name, session.session_type].filter(Boolean).join(" · ")}

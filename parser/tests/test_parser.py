@@ -138,3 +138,81 @@ def test_repeated_lap_numbers_are_remapped_unique():
     assert len(numbers) == 6
     assert len(set(numbers)) == 6, f"lap numbers must be unique, got {numbers}"
     assert numbers == sorted(numbers)  # chronological order preserved
+
+
+# --- identity and position precision (2026-12-11) ---------------------------
+
+def test_yaml_identity_comes_from_the_recorded_car():
+    # The pace car sits at CarIdx 0; the recorded car is CarIdx 1. Identity
+    # must come from the recorded car's own entry, never the first in the list.
+    meta = parse_ibt(build_ibt(make_core_channels()))[0].meta
+    assert meta.track_id == 412
+    assert meta.track_config == "Grand Prix"
+    assert meta.track_code == "testland grandprix"
+    assert meta.car_id == 169
+    assert meta.car_path == "testcargt3"
+    assert meta.driver_name == "Test Driver"
+    assert meta.driver_user_id == 765432
+
+
+def test_yaml_identity_regex_fallback_picks_the_recorded_car():
+    from proctor_parser.meta import parse_yaml_meta
+    from tests.synthetic import DEFAULT_YAML
+
+    # A value PyYAML refuses forces every field down the regex path.
+    broken = DEFAULT_YAML.replace("EventType: Test", 'EventType: "unclosed')
+    meta = parse_yaml_meta(broken)
+    assert meta.track_id == 412
+    assert meta.track_config == "Grand Prix"
+    assert meta.driver_name == "Test Driver"
+    assert meta.car_path == "testcargt3"
+    assert meta.car_id == 169
+
+
+def test_yaml_identity_absent_stays_none():
+    from proctor_parser.meta import parse_yaml_meta
+
+    meta = parse_yaml_meta(
+        "---\nWeekendInfo:\n TrackDisplayName: Nowhere\n TrackConfigName: \n TrackCity: Elsewhere\n...\n"
+    )
+    assert meta.track_name == "Nowhere"
+    assert meta.track_id is None
+    assert meta.track_config is None  # blank is missing, not ""
+    assert meta.driver_name is None
+    assert meta.car_id is None
+
+
+def test_grid_keeps_position_precision():
+    # A 1 cm sideways wobble on a file that stores Lat/Lon as doubles must
+    # survive the resample to the grid. As float32 it would vanish: near 33
+    # degrees a float32 can only step 0.42 m.
+    ch = make_core_channels(slow_lap=None, incident_lap=None)
+    dist = ch["LapDistPct"]
+    wobble_deg = 0.01 / 111320.0 * np.sin(dist * 40 * np.pi)
+    ch["Lat"] = 33.0 + dist * 0.01 + wobble_deg
+    data = build_ibt(ch, var_types={"Lat": 5, "Lon": 5})
+    lap = parse_ibt(data)[0].laps[2]
+    assert lap.grid["lat_gps"].dtype == np.float64
+    assert lap.grid["lon_gps"].dtype == np.float64
+    assert lap.grid["speed"].dtype == np.float32
+    expected = 33.0 + lap.grid["grid_pct"].astype(np.float64) * 0.01 + (
+        0.01 / 111320.0 * np.sin(lap.grid["grid_pct"].astype(np.float64) * 40 * np.pi)
+    )
+    err_m = np.abs(lap.grid["lat_gps"] - expected) * 111320.0
+    # Grid points past the last recorded tick hold the edge value by design.
+    driven = lap.grid["grid_pct"] <= lap.raw["dist"].max()
+    assert float(np.max(err_m[driven])) < 0.002
+
+
+def test_track_map_reports_the_files_position_resolution():
+    from proctor_parser.analysis import track_map
+
+    as_float = parse_ibt(build_ibt(make_core_channels()))[0]
+    res = track_map.compute(as_float)["position_resolution"]
+    assert res["file_type"] == "float32/float32"
+    assert res["north_south_m"] == pytest.approx(0.42, abs=0.01)
+
+    as_double = parse_ibt(build_ibt(make_core_channels(), var_types={"Lat": 5, "Lon": 5}))[0]
+    res = track_map.compute(as_double)["position_resolution"]
+    assert res["file_type"] == "float64/float64"
+    assert res["north_south_m"] < 1e-6

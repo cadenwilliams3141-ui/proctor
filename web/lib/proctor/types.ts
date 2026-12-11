@@ -34,10 +34,6 @@ export interface SessionMeta {
   track_config?: string | null;
   car_id?: number | null;
   car_path?: string | null;
-  /** Whoever drove the recorded car. */
-  driver_name?: string | null;
-  /** iRacing customer id, as text: BIGINT does not survive JSON as a number. */
-  driver_user_id?: string | null;
 }
 
 export interface Lap {

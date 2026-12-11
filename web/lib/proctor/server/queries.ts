@@ -19,13 +19,17 @@ export interface SessionSummaryRow extends SessionMeta {
   pace: number[] | null;
 }
 
-/** Session summaries, newest first. Pass a session id for just that one. */
+/** Session summaries, newest first. Pass a session id for just that one.
+ *
+ *  driver_name and driver_user_id are stored on `sessions` but deliberately NOT
+ *  selected: the app has no login, so anything returned here is readable by
+ *  anyone with the URL, and nothing on screen needs who drove. A reference lap
+ *  from another driver will need a name; add it then, knowingly. */
 export async function sessionSummaries(id: string | null): Promise<SessionSummaryRow[]> {
   const rows = await sql`
     SELECT s.id, s.track_name, s.car_name, s.session_type, s.session_num,
            s.track_length_km, s.wear_masked, s.recorded_at, f.filename,
            s.track_id, s.track_config, s.car_id, s.car_path,
-           s.driver_name, s.driver_user_id::text AS driver_user_id,
            count(l.id)::int AS lap_count,
            count(l.id) FILTER (
              WHERE l.is_valid AND NOT l.is_out_lap AND NOT l.is_anomalous

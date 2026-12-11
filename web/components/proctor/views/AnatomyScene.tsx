@@ -366,7 +366,7 @@ function createScene(
       canvas.style.cursor = "grabbing";
     }
     if (down.moved) {
-      goal.theta = down.theta - dx * 0.006;
+      goal.theta = down.theta + dx * 0.006; // the car turns the way the hand moves
       goal.phi = clamp(down.phi + dy * 0.004, 0.04, 1.35);
       lastInteract = performance.now();
     }

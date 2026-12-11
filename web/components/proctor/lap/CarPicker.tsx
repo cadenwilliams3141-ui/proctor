@@ -243,7 +243,7 @@ function createPicker(root: HTMLDivElement, canvas: HTMLCanvasElement, live: { c
       canvas.style.cursor = "grabbing";
     }
     if (down.moved) {
-      goal.theta = down.theta - dx * 0.007;
+      goal.theta = down.theta + dx * 0.007; // the car turns the way the hand moves
       if (e.pointerType !== "touch") goal.phi = clamp(down.phi + dy * 0.004, 0.08, 0.95);
       invalidate();
     }

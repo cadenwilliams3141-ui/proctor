@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
@@ -78,6 +78,29 @@ describe("the car model and the explode rules agree", () => {
       expect(r.offset, twin).toEqual([-l.offset[0] || 0, l.offset[1], l.offset[2]]);
       expect(r.group).toBe(l.group);
     }
+  });
+});
+
+/* The model is meshopt-compressed: 7.2 MB became 1.7 MB with the same 120
+   components and triangles (docs/anatomy/README.md). A loader without the
+   decoder cannot read it, and the Lap screen's car strip removes itself when
+   the model fails, so a missing decoder would only show as an absence. */
+describe("the car model is compressed and every loader can read it", () => {
+  it("is meshopt-compressed and stays small", () => {
+    const buf = readFileSync(MODEL);
+    const gltf = JSON.parse(buf.toString("utf8", 20, 20 + buf.readUInt32LE(12))) as { extensionsRequired?: string[] };
+    expect(gltf.extensionsRequired).toContain("EXT_meshopt_compression");
+    expect(statSync(MODEL).size).toBeLessThan(2.5e6);
+  });
+
+  it("is loaded only through a GLTFLoader that has the meshopt decoder", () => {
+    const dir = fileURLToPath(new URL("../../components", import.meta.url));
+    const loaders = (readdirSync(dir, { recursive: true }) as string[])
+      .filter((f) => f.endsWith(".tsx") || f.endsWith(".ts"))
+      .map((f) => [f, readFileSync(`${dir}/${f}`, "utf8")] as const)
+      .filter(([, src]) => src.includes("ANATOMY_MODEL_URL") && src.includes("GLTFLoader"));
+    expect(loaders.length).toBeGreaterThan(0);
+    for (const [f, src] of loaders) expect(src.includes("setMeshoptDecoder(MeshoptDecoder)"), f).toBe(true);
   });
 });
 

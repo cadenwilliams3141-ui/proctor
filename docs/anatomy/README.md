@@ -30,7 +30,7 @@ locally from FreeCAD scripts and finished in Blender. This is that view, moved i
 
 | Path | What it is |
 |---|---|
-| `web/public/anatomy/gtp_prototype.glb` | The car: 120 top-level nodes, one per component, about 354k triangles, 7 MB. Y up, metres, nose toward +Z. |
+| `web/public/anatomy/gtp_prototype.glb` | The car: 120 top-level nodes, one per component, 354,130 triangles, 1.7 MB meshopt-compressed (7.2 MB before). Y up, metres, nose toward +Z. Also drawn on the Lap screen as the tab picker (`web/components/proctor/lap/CarPicker.tsx`). |
 | `web/lib/proctor/anatomy.ts` | The nine parts and their text, the explode rules, and the tag-placement arithmetic. |
 | `web/lib/proctor/anatomy.test.ts` | Opens the GLB and checks every component is claimed by a rule, every tag points at a component that exists, and left and right mirror each other. |
 | `web/components/proctor/views/AnatomyScene.tsx` | The three.js scene and the chrome over it. |
@@ -47,9 +47,11 @@ Rebuilding the model with a renamed or added component fails `anatomy.test.ts` u
 
 ## Not done
 
-- **The model is not compressed.** It is 7 MB, fetched only when the screen opens. Meshopt compression would
-  cut that substantially (not measured), and three.js already ships the decoder; it was left out to keep the
-  model byte-for-byte the one the view was built around.
+- **The model is meshopt-compressed** (2026-12-11): 7.2 MB became 1.7 MB, about 1.1 MB gzipped on the wire.
+  - **How it was made:** `npx @gltf-transform/cli@4.5.1 meshopt in.glb gtp_prototype.glb`, with the defaults: level high, positions quantized to 14 bits, normals to 10.
+  - **Checked against the original:** the same 120 components in the same order, with the same names and extras, 354,130 triangles, 19 materials, and no component's bounds moved more than 0.1 mm. Screenshots of both car views match.
+  - **The uncompressed original** is in git at commit `fc54bf7`. Compress any rebuilt model the same way.
+  - **Loading it:** every `GLTFLoader` that loads it needs `setMeshoptDecoder(MeshoptDecoder)`, from three's own `three/addons/libs/meshopt_decoder.module.js`. `anatomy.test.ts` fails if one does not, because the Lap screen's strip removes itself when the model fails to load, so a missing decoder would otherwise show only as an absence.
 - **The model's source is not in this repo.** The FreeCAD and Blender scripts that build it are a separate
   local project.
 - **No phone version.** `/m` keeps its four tabs.

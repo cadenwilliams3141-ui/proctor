@@ -26,6 +26,7 @@ import { X } from "lucide-react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
 import Caveat, { Eyebrow } from "@/components/proctor/ui/Caveat";
 import {
@@ -231,7 +232,9 @@ function createScene(
   }
 
   /* ── The model ────────────────────────────────────────────────────────── */
-  new GLTFLoader().load(
+  // The model is meshopt-compressed (docs/anatomy/README.md): without the
+  // decoder the loader cannot read its geometry.
+  new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(
     ANATOMY_MODEL_URL,
     (gltf) => {
       if (dead) return;

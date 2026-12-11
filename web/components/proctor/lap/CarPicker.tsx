@@ -26,6 +26,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
 import Fine from "@/components/proctor/lap/Fine";
 import { GradeChip } from "@/components/proctor/lap/ReportCard";
@@ -41,7 +42,7 @@ import { useProctor } from "@/lib/proctor/store";
 let modelPromise: Promise<THREE.Group> | null = null;
 function loadModel(): Promise<THREE.Group> {
   if (!modelPromise) {
-    modelPromise = new GLTFLoader().loadAsync(ANATOMY_MODEL_URL).then((g) => g.scene);
+    modelPromise = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(ANATOMY_MODEL_URL).then((g) => g.scene);
     modelPromise.catch(() => {
       modelPromise = null;
     });

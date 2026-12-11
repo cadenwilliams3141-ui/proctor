@@ -68,7 +68,7 @@ Decisions) when it is.
 - The tab buttons are still there and still the keyboard and screen-reader route, so the car and its labels stay out of the tab order.
 - If WebGL or the model fails, the strip removes itself and the tabs are all there is.
 
-**Tests:** parser 142 collected (136 pass, 6 skip), web 215. The 7 new tests in `carPicker.test.ts` check, against the real model file:
+**Tests:** parser 142 collected (136 pass, 6 skip), web 217 after the compression below (215 before it). The 7 new tests in `carPicker.test.ts` check, against the real model file:
 - every part maps to the right tab, and the bodywork maps to none;
 - every label hangs from a part that exists;
 - every tab and Throttle view can be reached;
@@ -80,7 +80,12 @@ Decisions) when it is.
 - Clicking a label, pointing at a label, pointing at a tab button, and drag then double-click all did what they should.
 - With the model blocked and with WebGL off, the strip went away, the five tabs stayed, and there were no page errors.
 
-**Open**
-- The model is 7.2 MB of untextured geometry, and the Lap screen now fetches it on first view. Meshopt or Draco compression would cut most of that. It should be checked on the real connection before it matters.
+**Compressed the car model** (later the same day). It went from 7.2 MB to 1.7 MB with meshopt, about 1.1 MB gzipped.
+- Same 120 components, names, materials and 354,130 triangles; no component moved more than 0.1 mm.
+- The Lap strip is pixel-identical before and after. On the Anatomy screen, 0.05% of pixels differ, at edges.
+- Both loaders now register three's meshopt decoder. A test fails if a loader of the model lacks it, and another fails if the model is no longer compressed.
+- How it was made and how to redo it: `docs/anatomy/README.md`.
+
+**Production:** `main` was fast-forwarded to this branch at the user's request (`6f63b24`, then the compression commit), so proctor-eight.vercel.app serves the redesign.
 
 **Next** (unchanged): "since last session here" line, MoTeC items for More, suspension/setup file check, plain-language pass on the Line tab, dead CSS.

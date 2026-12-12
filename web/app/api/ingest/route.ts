@@ -18,6 +18,10 @@ export const dynamic = "force-dynamic";
 
 const RECENT_DONE = 5;
 
+/* Phase 3 timing (migration 007) is read through to_jsonb in the query below,
+   so this route works before the migration has run: the server's queue and
+   parse from its own timestamps, and whatever the rig reported. */
+
 /** Schema statuses are pending|parsing|done|failed; the UI's vocabulary calls
  *  the first one "queued". Anything unrecognised is surfaced as-is rather than
  *  being coerced into a status the file is not in. */
@@ -26,12 +30,37 @@ function status(raw: string): IngestRow["status"] {
   return raw as IngestRow["status"];
 }
 
+const num = (v: unknown): number | null => {
+  const n = v == null ? NaN : Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+
+/** The steps measured for one file. A step not measured is left out, never 0. */
+function rowTiming(r: Record<string, unknown>): IngestRow["timing"] {
+  const out: NonNullable<IngestRow["timing"]> = {};
+  const q = num(r.queue_s);
+  const p = num(r.parse_s);
+  if (q != null && q >= 0) out.queue_s = q;
+  if (p != null && p >= 0) out.parse_s = p;
+  const rig = r.rig_timing && typeof r.rig_timing === "object" ? (r.rig_timing as Record<string, unknown>) : {};
+  for (const k of ["settle_s", "compress_s", "send_s", "ready_s"] as const) {
+    const v = num(rig[k]);
+    if (v != null && v >= 0) out[k] = v;
+  }
+  return out;
+}
+
 export async function GET() {
   return guarded(async () => {
     const rows = await sql`
       (
         SELECT id, filename, status, error_detail, uploaded_at,
-               coalesce(to_jsonb(f)->>'role', 'own') AS role, to_jsonb(f)->>'label' AS label
+               coalesce(to_jsonb(f)->>'role', 'own') AS role, to_jsonb(f)->>'label' AS label,
+               extract(epoch FROM (to_jsonb(f)->>'parse_started_at')::timestamptz - (to_jsonb(f)->>'received_at')::timestamptz) AS queue_s,
+               extract(epoch FROM f.parsed_at - (to_jsonb(f)->>'parse_started_at')::timestamptz) AS parse_s,
+               to_jsonb(f)->'rig_timing' AS rig_timing,
+               (to_jsonb(f)->>'bytes_file')::bigint AS bytes_file,
+               (to_jsonb(f)->>'bytes_sent')::bigint AS bytes_sent
         FROM ingest_files f WHERE status <> 'done'
         ORDER BY uploaded_at DESC
         LIMIT 25
@@ -39,7 +68,12 @@ export async function GET() {
       UNION ALL
       (
         SELECT id, filename, status, error_detail, uploaded_at,
-               coalesce(to_jsonb(f)->>'role', 'own') AS role, to_jsonb(f)->>'label' AS label
+               coalesce(to_jsonb(f)->>'role', 'own') AS role, to_jsonb(f)->>'label' AS label,
+               extract(epoch FROM (to_jsonb(f)->>'parse_started_at')::timestamptz - (to_jsonb(f)->>'received_at')::timestamptz) AS queue_s,
+               extract(epoch FROM f.parsed_at - (to_jsonb(f)->>'parse_started_at')::timestamptz) AS parse_s,
+               to_jsonb(f)->'rig_timing' AS rig_timing,
+               (to_jsonb(f)->>'bytes_file')::bigint AS bytes_file,
+               (to_jsonb(f)->>'bytes_sent')::bigint AS bytes_sent
         FROM ingest_files f WHERE status = 'done'
         ORDER BY uploaded_at DESC
         LIMIT ${RECENT_DONE}
@@ -58,6 +92,9 @@ export async function GET() {
         uploaded_at: f.uploaded_at,
         role: f.role === "reference" ? ("reference" as const) : ("own" as const),
         label: f.label ?? null,
+        timing: rowTiming(f as unknown as Record<string, unknown>),
+        bytes_file: num((f as unknown as Record<string, unknown>).bytes_file),
+        bytes_sent: num((f as unknown as Record<string, unknown>).bytes_sent),
       }))
       // Newest first across both halves of the union. Sorted on the parsed
       // timestamp: the driver treats "pending" as "the file I just drove", and

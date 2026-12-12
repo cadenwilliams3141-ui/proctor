@@ -377,3 +377,83 @@ disagree. After a re-ingest, `track_map.position_resolution.file_type` answers i
 - Deleting a reference waits for a login.
 - Picking the ideal lap as lap A waits until it can be drawn as one trace.
 - Phase 3: fast after each stint.
+
+## 2026-12-12 — Phase 3: fast after each stint
+
+**Built**
+- **Every step is timed, each on one clock.**
+  - The rig reports durations it measured itself: settle (the 5 s stability wait), compress, send, and
+    "ready" (from the file's last write to the service saying it is read).
+  - The service stamps its own events: `received_at`, `parse_started_at`, `parsed_at` (migration 007,
+    with `bytes_file`, `bytes_sent` and `rig_timing`).
+  - No duration crosses two clocks, so a rig clock that is off by a minute cannot make a step look
+    negative.
+  - `uploader.log` gets one line per stint. The service log gets a "stint timing" line. The Sessions
+    upload list shows the steps under each file. A file from before this phase shows no timing at all,
+    never zeros.
+- **Keeping the service awake.** The uploader pings `/health?rig=1` every 5 minutes, but only while a
+  `.ibt` is growing. Render's free plan sleeps after 15 idle minutes.
+- **Compressed uploads.** The rig's uploader, the re-ingest script and the browser's "Add a session" /
+  "Add someone's lap" all gzip the file when `/health` says `gzip: true`.
+  - The service inflates with a cap of 512 MB and refuses a cut-short or mislabelled stream with a
+    sentence.
+  - The SHA-256 is of the inflated `.ibt`, so dedupe does not care how a file travelled.
+- **The new stint opens on the rig monitor.** A chip at the top right of every screen:
+  - "Reading your new stint… 0:08" while the service reads it.
+  - Then it opens the stint and says "New stint opened · ready 74 s after you got out of the car".
+  - If you opened a session yourself, or turned the setting off, you get a button instead: "Your new
+    stint is ready · open it". A failure points to Sessions, where the reason is.
+  - The setting is on by default and stored per browser.
+
+**Decided**
+- **The page asks the ingest service, not Neon.** `GET /activity` answers from the service's memory.
+  Asking this app's API every 15 seconds would keep Neon's compute awake for as long as the rig monitor
+  is on, and Neon's free compute is counted by the hour.
+- **Asking stops on its own.** The page asks only while it is on screen. It stops after 90 minutes with
+  no stint, no file being written and no hand on the page, and says so. Any of those starts it again,
+  and so does waking from sleep. The service's free hours are shared with another service in the same
+  Render account, so nothing may keep it awake overnight.
+- **Capabilities, not versions.** `/health` lists what the service can do (`reference_laps`, `gzip`,
+  `timing`, `activity`). Vercel and Render deploy in either order, and the rig's uploader is updated by
+  hand, so every client checks before relying on a capability.
+
+**Broke and fixed**
+- **Stints over 30 minutes were skipped.** The uploader gave up on a file still being written after
+  30 minutes, so a long stint was only sent after the uploader restarted. There is now no limit while
+  the file grows. An empty file is given up after 10 minutes.
+- **Switching session seated the old session's laps.** This was already live through the Sessions list.
+  On a switch, the effect that picks the opening laps ran before the new session had loaded, still
+  holding the old one. It seated the old session's best lap number in the new session: "No stored trace
+  for lap 22" in an 11-lap stint. The views now see a loaded session only while it is the session the
+  state names (`lib/proctor/loaded.ts`). Found from the screenshots.
+- **The first "opened" message showed only the server's time.** The rig reports its part a second or
+  two after the parse. The page now asks once more 4 seconds later and updates the message.
+- **Memory on Render.** The service now drops the compressed copy as soon as it is inflated (512 MB
+  instance).
+
+**Checked**
+- Web: 306 tests; tsc and next build clean. Render service: 74 tests. Uploader: 17 tests (new suite).
+  Parser: 141 pass, 6 golden skip.
+- End to end on a scratch Postgres (migrations 001–007 run twice) with the real uploader watching a
+  folder and a script writing a `.ibt` in six pieces, 2 seconds apart:
+  - rig ping seen;
+  - sent gzipped (823 KB as 136 KB);
+  - read, with the rig's timing stored;
+  - the log line, `/activity` and the service's "stint timing" line all agree.
+  - The same bytes under a new name came back as a duplicate and were not followed. A file of random
+    bytes was reported as failed.
+- The upload-list query, run against both the migrated database and one from before migration 007.
+- Screenshots of every chip state, the setting, the button case, a failure, an older service ("Waiting
+  for the ingest service") and the upload list's step line. The data in them was mocked.
+
+**Not measured yet**
+- **The real compression ratio and step times.** No golden `.ibt` is on this machine. The test file was
+  synthetic and compressed 6×, which says nothing about a real one. The first stint after the rig's
+  uploader is updated will log the real numbers. Step 5 of the plan (a faster Render plan if parsing is
+  the slow step) waits for them.
+
+**Next**
+- Push to main. Render runs migration 007 on its next boot.
+- Copy the new `uploader/` folder to the rig. Until then, the old uploader keeps working without the
+  pings, the compression or the timing.
+- Upgrades: the ideal lap as a pickable lap A.

@@ -278,6 +278,13 @@ export interface IngestRow {
    *  driver's lap to compare against (with the name the driver typed). */
   role?: "own" | "reference";
   label?: string | null;
+  /** Phase 3 (migration 007): each step from the rig to a readable session.
+   *  Server steps from its own clock (queue_s, parse_s); the rig's from its
+   *  own (settle_s, compress_s, send_s, ready_s). Absent where not measured,
+   *  never zero. */
+  timing?: Partial<Record<"queue_s" | "parse_s" | "settle_s" | "compress_s" | "send_s" | "ready_s", number>>;
+  bytes_file?: number | null;
+  bytes_sent?: number | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

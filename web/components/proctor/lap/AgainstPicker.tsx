@@ -29,7 +29,7 @@ import {
 import { fmtLap } from "@/lib/proctor/format";
 import { useProctor } from "@/lib/proctor/store";
 import type { AgainstOption } from "@/lib/proctor/types";
-import { ingestTakesReferences, ingestUrl, postFile, waitForIngest } from "@/lib/proctor/upload";
+import { ingestCaps, ingestUrl, postFile, waitForIngest } from "@/lib/proctor/upload";
 
 function signed(v: number): string {
   return `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(2)} s`;
@@ -411,7 +411,8 @@ function AddReference({ onClose, onPicked }: { onClose: () => void; onPicked: ()
     try {
       setPhase({ k: "checking" });
       const url = await ingestUrl();
-      if (!(await ingestTakesReferences(url))) {
+      const caps = await ingestCaps(url);
+      if (caps.reference_laps !== true) {
         if (!alive.current) return;
         setPhase({
           k: "said",
@@ -424,7 +425,7 @@ function AddReference({ onClose, onPicked }: { onClose: () => void; onPicked: ()
       const body = await postFile(url, file, (p) => alive.current && setPhase({ k: "sending", progress: p }), {
         role: "reference",
         label: clean,
-      });
+      }, { gzip: caps.gzip === true });
       if (!alive.current) return;
       if (body.duplicate && body.role === "own") {
         setPhase({

@@ -45,7 +45,8 @@ import {
   type FsDirectoryHandle,
 } from "@/lib/proctor/telemetryFolder";
 import type { IngestRow } from "@/lib/proctor/types";
-import { postFile } from "@/lib/proctor/upload";
+import { stepWords } from "@/lib/proctor/stintWatch";
+import { ingestCaps, postFile } from "@/lib/proctor/upload";
 
 type Job = {
   name: string;
@@ -148,6 +149,9 @@ export default function AddSession() {
         return;
       }
 
+      // Asked once per batch: compress only if this service inflates gzip.
+      const caps = await ingestCaps(target);
+
       for (const file of files) {
         const key = `${file.name}:${file.size}`;
         setJobs((j) => [
@@ -161,7 +165,7 @@ export default function AddSession() {
           );
 
         try {
-          const body = await postFile(target, file, (p) => patch((job) => ({ ...job, progress: p })), { role: "own" });
+          const body = await postFile(target, file, (p) => patch((job) => ({ ...job, progress: p })), { role: "own" }, { gzip: caps.gzip === true });
           patch((job) => ({
             ...job,
             state: body.duplicate ? "duplicate" : "queued",
@@ -549,6 +553,11 @@ export default function AddSession() {
                         <span style={{ marginLeft: 8, fontSize: 10.5, color: dim(50) }}>
                           reference{row.label ? ` · ${row.label}'s lap` : ""}
                         </span>
+                      )}
+                      {row.status === "done" && stepWords(row.timing, row.bytes_file, row.bytes_sent) && (
+                        <div className="num" style={{ fontSize: 10.5, color: dim(45), lineHeight: 1.5, marginTop: 2 }}>
+                          {stepWords(row.timing, row.bytes_file, row.bytes_sent)}
+                        </div>
                       )}
                       {row.status === "failed" && row.error_detail && (
                         <div style={{ fontSize: 11, color: CH.loss, lineHeight: 1.5, marginTop: 3 }}>

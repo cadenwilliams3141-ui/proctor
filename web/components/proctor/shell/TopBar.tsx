@@ -1,5 +1,6 @@
 "use client";
 
+import StintWatch from "@/components/proctor/shell/StintWatch";
 import { dim } from "@/lib/proctor/channels";
 import { useProctor, type Screen } from "@/lib/proctor/store";
 
@@ -35,7 +36,7 @@ export default function TopBar() {
           {meta.sub}
         </span>
       </div>
-
+      <StintWatch />
     </header>
   );
 }

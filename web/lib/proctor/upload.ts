@@ -32,23 +32,29 @@ export async function ingestUrl(): Promise<string> {
   return ((await res.json()) as { url: string }).url;
 }
 
+
 /* Send one file.
  *
  * XHR rather than fetch, for the one thing fetch still cannot do: report upload
  * progress. These files are tens of megabytes and nothing can show until the
  * bytes have landed, so without this the screen is blank for minutes and looks
  * broken — which is how this path was described when it was reported. */
-export function postFile(
+export async function postFile(
   url: string,
   file: File,
   onProgress: (fraction: number) => void,
   fields: Record<string, string> = {},
+  { gzip = false }: { gzip?: boolean } = {},
 ): Promise<IngestAccepted> {
+  // Compressed only when the service said it inflates gzip (ingestCaps). The
+  // progress below is then of the compressed bytes, which are what travel.
+  const packed = gzip ? await gzipped(file) : null;
   return new Promise((resolve, reject) => {
     const form = new FormData();
-    form.set("file", file, file.name);
+    form.set("file", packed ?? file, file.name);
     form.set("user_id", "caden");
     for (const [k, v] of Object.entries(fields)) form.set(k, v);
+    if (packed) form.set("encoding", "gzip");
 
     const xhr = new XMLHttpRequest();
     xhr.open("POST", url);
@@ -82,25 +88,53 @@ export function postFile(
   });
 }
 
-/** Whether the ingest service can keep a file as a reference lap. One from
- *  before Phase 2 ignores role=reference and would store another driver's file
- *  as one of the driver's own sessions; the web app and the service deploy
- *  separately, so this is asked before every reference upload. */
-export async function ingestTakesReferences(url: string): Promise<boolean> {
-  const base = url.replace(/\/ingest\/?$/, "");
+/** The ingest service's address without the /ingest path. */
+export const ingestBase = (url: string) => url.replace(/\/ingest\/?$/, "");
+
+/** What the ingest service says it can do (GET /health). The web app and the
+ *  service deploy separately, so a capability is asked for, never assumed:
+ *    reference_laps  a service from before Phase 2 would store another
+ *                    driver's file as one of the driver's own sessions;
+ *    gzip            one from before Phase 3 would try to parse the
+ *                    compressed bytes;
+ *    activity        GET /activity, what the stint watcher asks.
+ *  Empty when it cannot be reached. */
+export interface IngestCaps {
+  reference_laps?: boolean;
+  gzip?: boolean;
+  timing?: boolean;
+  activity?: boolean;
+}
+export async function ingestCaps(url: string): Promise<IngestCaps> {
   try {
-    const res = await fetch(`${base}/health`);
-    if (!res.ok) return false;
-    return ((await res.json()) as { reference_laps?: boolean }).reference_laps === true;
+    const res = await fetch(`${ingestBase(url)}/health`);
+    if (!res.ok) return {};
+    return (await res.json()) as IngestCaps;
   } catch {
-    return false;
+    return {};
+  }
+}
+
+/** Whether the ingest service can keep a file as a reference lap. */
+export async function ingestTakesReferences(url: string): Promise<boolean> {
+  return (await ingestCaps(url)).reference_laps === true;
+}
+
+/** The file, gzip-compressed by the browser, or null where the browser
+ *  cannot (CompressionStream is in every current browser; the upload then
+ *  simply goes as it is). */
+export async function gzipped(file: Blob): Promise<Blob | null> {
+  if (typeof CompressionStream === "undefined" || typeof file.stream !== "function") return null;
+  try {
+    return await new Response(file.stream().pipeThrough(new CompressionStream("gzip"))).blob();
+  } catch {
+    return null;
   }
 }
 
 /** Ask the ingest service how a file is getting on. */
 export async function ingestStatus(url: string, id: number): Promise<IngestStatus> {
-  const base = url.replace(/\/ingest\/?$/, "");
-  const res = await fetch(`${base}/ingest/${id}`);
+  const res = await fetch(`${ingestBase(url)}/ingest/${id}`);
   if (!res.ok) throw new Error(`The ingest service did not say how file ${id} is getting on (${res.status}).`);
   return (await res.json()) as IngestStatus;
 }

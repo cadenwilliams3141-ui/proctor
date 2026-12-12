@@ -117,6 +117,10 @@ since it is joined from pieces and is not one trace that can be drawn.*
 
 ### Phase 3: fast after each stint
 
+*Built 2026-12-12 (build log, "Phase 3"). Where it differs from the plan below: the compression ratio has
+not been measured on a golden file, because none is on this machine; the rig's `uploader.log` reports the
+real ratio and every step's time for each stint. Step 5 waits for those numbers.*
+
 iRacing writes a new `.ibt` each time you get out of the car. So the loop is: get out, the file closes, upload, parse, then the card shows on the rig monitor.
 
 1. **Measure each step first.** Log when the file closed, the upload started and ended, and the parse ended.

@@ -44,7 +44,9 @@ from pathlib import Path
 
 import requests
 
-from uploader import CONFIG_PATH, load_config, setup_logging, log
+import gzip
+
+from uploader import CONFIG_PATH, DEFAULT_GZIP_LEVEL, Service, load_config, log, setup_logging
 
 # Parsing a long race file is not quick and Render is one small service, so
 # these are patient by design.
@@ -65,7 +67,7 @@ def status_url(ingest_url: str, ingest_id: int) -> str:
     return f"{ingest_url.rstrip('/')}/{ingest_id}"
 
 
-def send(path: Path, config: dict) -> tuple[dict | None, str | None]:
+def send(path: Path, config: dict, compress: bool = False) -> tuple[dict | None, str | None]:
     """POST one file with force=true. Returns (reply, error) — exactly one set.
 
     The error text comes back rather than only being logged: the summary at the
@@ -73,16 +75,29 @@ def send(path: Path, config: dict) -> tuple[dict | None, str | None]:
     worse than no report at all, because you cannot tell whether to retry the
     file or leave it alone.
     """
+    # force is what makes this a RE-ingest: without it the service recognises
+    # the SHA-256 and returns the existing row untouched.
+    data = {"user_id": config["user_id"], "force": "true"}
     try:
-        with path.open("rb") as fh:
+        if compress:
+            # Only when the service said it inflates gzip (main() asks first);
+            # the SHA it keys on is of the inflated file, so nothing else changes.
+            body = gzip.compress(path.read_bytes(), compresslevel=int(config.get("gzip_level", DEFAULT_GZIP_LEVEL)), mtime=0)
+            data["encoding"] = "gzip"
             resp = requests.post(
                 config["ingest_url"],
-                files={"file": (path.name, fh, "application/octet-stream")},
-                # force is what makes this a RE-ingest: without it the service
-                # recognises the SHA-256 and returns the existing row untouched.
-                data={"user_id": config["user_id"], "force": "true"},
+                files={"file": (path.name, body, "application/octet-stream")},
+                data=data,
                 timeout=UPLOAD_TIMEOUT_S,
             )
+        else:
+            with path.open("rb") as fh:
+                resp = requests.post(
+                    config["ingest_url"],
+                    files={"file": (path.name, fh, "application/octet-stream")},
+                    data=data,
+                    timeout=UPLOAD_TIMEOUT_S,
+                )
         resp.raise_for_status()
         return resp.json(), None
     except requests.RequestException as exc:
@@ -154,6 +169,10 @@ def main() -> int:
         log.error("telemetry folder does not exist: %s (fix %s)", folder, CONFIG_PATH)
         return 1
 
+    compress = bool(config.get("compress", True)) and not args.dry_run and Service(config["ingest_url"]).ping().get("gzip") is True
+    if compress:
+        log.info("the ingest service takes gzip: files are compressed before sending")
+
     files = choose(folder, args)
     if not files:
         log.info("no .ibt files matched in %s", folder)
@@ -191,7 +210,7 @@ def main() -> int:
     for i, path in enumerate(files, 1):
         log.info("[%d/%d] %s (%.1f MB)", i, len(files), path.name,
                  path.stat().st_size / 1_048_576)
-        body, error = send(path, config)
+        body, error = send(path, config, compress)
         if body is None:
             log.error("  %s", error)
             failed.append((path.name, error or "the upload did not complete"))

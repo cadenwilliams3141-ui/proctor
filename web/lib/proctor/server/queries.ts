@@ -368,7 +368,7 @@ function againstRow(r: Record<string, unknown>): AgainstRow {
     session_id: String(r.session_id),
     kind: r.kind === "reference" ? "reference" : "own",
     label: r.label == null ? null : String(r.label),
-    recorded_at: r.recorded_at == null ? null : String(r.recorded_at),
+    recorded_at: r.recorded_at == null ? null : r.recorded_at instanceof Date ? r.recorded_at.toISOString() : String(r.recorded_at),
     session_type: r.session_type == null ? null : String(r.session_type),
     lap_number: Number(r.lap_number),
     lap_time_s: Number(r.lap_time_s),

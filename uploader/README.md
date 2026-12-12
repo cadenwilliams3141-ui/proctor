@@ -10,6 +10,37 @@ Copy this folder anywhere on the rig and double-click `run.bat`.
   the server dedupes by SHA-256 as a backstop.
 - Logs to the console and `uploader.log`.
 
+## After each stint
+
+iRacing closes the `.ibt` when you get out of the car. From there:
+
+1. **Keeping the service awake.** While a file is growing, the uploader pings the ingest service every
+   5 minutes. Render's free plan puts it to sleep after 15 idle minutes, and waking it costs time just
+   when you want the card. The pings stop when iRacing stops writing, so nothing is kept awake
+   overnight. (The free hours are shared with another service in the same Render account.)
+2. **Waiting for the file to finish.** It waits until the size has held still for 5 seconds. There is
+   no upper limit while the file is still growing. Until 2026-12-12 any stint longer than 30 minutes
+   was given up on and only sent after a restart.
+3. **Compressing.** The file is gzipped before sending, but only if the service says it can read gzip
+   (`/health` → `gzip: true`). An older service gets the file as it is.
+4. **Following the parse.** It polls until the service has read the file, then writes one line per
+   stint to `uploader.log`:
+
+       ...ibt: ready 73 s after the file closed — settle 5.2 s, compress 2.1 s (112.4 MB -> 28.1 MB, 4.0x), send 21.4 s, queue+parse 44.7 s
+
+   It also sends the rig's part of that timing to the service. The Sessions screen then shows it under
+   the file, and the web page on the rig monitor uses it.
+5. **On the rig monitor.** An open Proctor page that is showing your newest stint switches to the new
+   one as soon as it is read. The setting is the "Watching for new stints" button at the top right.
+
+Each side times only what it can see on its own clock. The rig reports durations; the server stamps
+when it received the file, started reading it and finished.
+
+Two settings in `config.json` (both written with their defaults on first run):
+
+- `compress` (default `true`): set it to `false` to send files as they are.
+- `gzip_level` (default `6`): 1 is fastest, 9 is smallest. The log line above shows what each costs.
+
 ## Re-ingesting after the analysis changes
 
 `reingest.bat` (or `python reingest.py`) re-sends every `.ibt` in the folder

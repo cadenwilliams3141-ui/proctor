@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from datetime import datetime, timezone
 
 from psycopg.types.json import Jsonb
@@ -17,6 +18,7 @@ from proctor_parser import parse_ibt
 from proctor_parser.analysis import compute_all
 from proctor_parser.session import ParsedSession
 
+from app.activity import ACTIVITY
 from app.db import connect
 from app.reference import ReferenceRefused, matching_own_session, refusal
 from app.track_boundary import merge_session
@@ -137,8 +139,10 @@ def process_file(
     conn = connect()
     try:
         conn.execute(
-            "UPDATE ingest_files SET status='parsing' WHERE id=%s", (ingest_id,)
+            "UPDATE ingest_files SET status='parsing', parse_started_at=now() WHERE id=%s", (ingest_id,)
         )
+        ACTIVITY.parsing(ingest_id)
+        started = time.monotonic()
         sessions = parse_ibt(data, recorded_at=recorded_at_from_filename(filename))
         if role == "reference":
             # Only the sessions in the file that match one of the driver's own,
@@ -153,11 +157,15 @@ def process_file(
             conn.execute(
                 "DELETE FROM sessions WHERE ingest_file_id=%s", (ingest_id,)
             )
-            for ps in sessions:
-                _write_session(conn, ingest_id, user_id, ps, role, label)
+            session_ids = [_write_session(conn, ingest_id, user_id, ps, role, label) for ps in sessions]
         conn.execute(
             "UPDATE ingest_files SET status='done', parsed_at=now(), error_detail=NULL WHERE id=%s",
             (ingest_id,),
+        )
+        ACTIVITY.finished(ingest_id, "done", session_ids)
+        log.info(
+            "ingest %s done in %.1f s: %d session(s) %s, role=%s, %d bytes",
+            ingest_id, time.monotonic() - started, len(session_ids), session_ids, role, len(data),
         )
     except Exception as exc:  # noqa: BLE001 — status must always land somewhere
         # A refusal is written for the driver and lands as it is; anything else
@@ -182,5 +190,6 @@ def process_file(
             )
         except Exception:
             pass
+        ACTIVITY.finished(ingest_id, "failed", [])
     finally:
         conn.close()

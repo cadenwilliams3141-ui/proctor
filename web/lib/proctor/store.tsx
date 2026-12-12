@@ -35,6 +35,7 @@ import { coarserOf, positionResolution, type PositionResolution } from "@/lib/pr
 import { deriveReadiness, type Readiness } from "@/lib/proctor/readiness";
 import type { AgainstLap, AgainstOption, Corner, CornerLedger, SessionBundle, Trace } from "@/lib/proctor/types";
 import { isUsable } from "@/lib/proctor/types";
+import { loadedFor, type Loaded } from "@/lib/proctor/loaded";
 import { SETUP_COOKIE, SETUP_DONE, SETUP_PARAM, type SetupStep } from "@/lib/setup";
 
 import type { LapTab, Screen, ThrottleView } from "@/lib/proctor/screens";
@@ -257,7 +258,8 @@ export function ProctorProvider({
     tab: initialTab,
     setup: initialSetup,
   });
-  const [bundle, setBundle] = useState<SessionBundle | null>(null);
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const bundle = loadedFor(loaded, state.sessionId);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -265,13 +267,13 @@ export function ProctorProvider({
     /* Drop the previous session's bundle before the next one lands. Holding it
        would show one session's laps under another session's header for as long
        as the fetch takes — the loading state has to be empty, not stale. */
-    setBundle(null);
+    setLoaded(null);
     setError(null);
     data
       .loadSession(state.sessionId)
       .then((b) => {
         if (!live) return;
-        setBundle(b);
+        setLoaded({ id: state.sessionId, bundle: b });
       })
       .catch((e) => live && setError(String(e?.message ?? e)));
     return () => {
@@ -466,24 +468,27 @@ export function ProctorProvider({
       if (sessionKey == null) throw new Error("No session is open.");
       const named = await data.saveCornerName(sessionKey, corner, name);
       const byId = new Map(named.map((c) => [c.id, c]));
-      setBundle((b) =>
-        b && b.session.id === sessionKey
+      setLoaded((l) =>
+        l && l.bundle.session.id === sessionKey
           ? {
-              ...b,
-              corners: b.corners.map((c) => {
-                const n = byId.get(c.id);
-                return n
-                  ? {
-                      ...c,
-                      label: n.label,
-                      name: n.name ?? null,
-                      name_source: n.name_source ?? null,
-                      name_base: n.name_base ?? null,
-                    }
-                  : c;
-              }),
+              ...l,
+              bundle: {
+                ...l.bundle,
+                corners: l.bundle.corners.map((c) => {
+                  const n = byId.get(c.id);
+                  return n
+                    ? {
+                        ...c,
+                        label: n.label,
+                        name: n.name ?? null,
+                        name_source: n.name_source ?? null,
+                        name_base: n.name_base ?? null,
+                      }
+                    : c;
+                }),
+              },
             }
-          : b,
+          : l,
       );
     },
     [sessionKey],

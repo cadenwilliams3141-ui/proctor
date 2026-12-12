@@ -52,8 +52,21 @@ import { usePathScrub } from "@/lib/proctor/useScrub";
 import LineGap from "@/components/proctor/views/LineGap";
 
 export default function RacingLine() {
-  const { bundle, state, dispatch, traceA, traceB, selectedCornerId, ledger, readiness, whoA, whoB, lineResolution } =
-    useProctor();
+  const {
+    bundle,
+    state,
+    dispatch,
+    traceA,
+    traceB,
+    selectedCornerId,
+    ledger,
+    readiness,
+    whoA,
+    whoB,
+    lineResolution,
+    againstLap,
+    idealJoined,
+  } = useProctor();
   const [exaggeration, setExaggeration] = useState(1);
   const onExaggeration = useCallback((n: number) => setExaggeration(n), []);
   /* Colour the lines by lap (A and B in their own colours) or by which pedal
@@ -132,6 +145,7 @@ export default function RacingLine() {
               lineA={whoA?.line ?? "lap A's line"}
               lineB={whoB?.line ?? `${nameB}'s line`}
               nameB={nameB}
+              joins={againstLap?.kind === "ideal" && idealJoined ? idealJoined.seams : undefined}
             />
           </Panel>
         </div>

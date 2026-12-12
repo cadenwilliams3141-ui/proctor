@@ -36,6 +36,7 @@ export default function LineGap({
   lineA,
   lineB,
   nameB,
+  joins = [],
 }: {
   gap: (number | null)[];
   corners: Corner[];
@@ -48,6 +49,11 @@ export default function LineGap({
   lineB: string;
   /** Lap B in a sentence: "lap 7". */
   nameB: string;
+  /** Where lap A, when it is the joined ideal lap (lib/proctor/ideal.ts), hands
+   *  over from one driven lap to the next, as lap fractions. Lap A's line steps
+   *  sideways there; the curve breaks and the join is marked, so the step is
+   *  never read as a move either car made. */
+  joins?: number[];
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [W, setW] = useState(900);
@@ -73,6 +79,7 @@ export default function LineGap({
        either side of that point, and joining them would draw a swing across
        the road that never happened. */
     const side = insideSide(corners, n);
+    const joinAt = new Set(joins.map((p) => Math.round(p * (n - 1))));
     const line: string[] = [];
     const area: string[] = [];
     let run: number[] = [];
@@ -88,13 +95,13 @@ export default function LineGap({
       const v = gap[k];
       if (v == null || !Number.isFinite(v)) flush();
       else {
-        if (run.length > 0 && side[k] !== side[run[run.length - 1]]) flush();
+        if (run.length > 0 && (side[k] !== side[run[run.length - 1]] || joinAt.has(k))) flush();
         run.push(k);
       }
     }
     flush();
-    return { D, X, Y, line: line.join(""), area: area.join("") };
-  }, [gap, n, W, corners]);
+    return { D, X, Y, line: line.join(""), area: area.join(""), joinAt: [...joinAt] };
+  }, [gap, n, W, corners, joins]);
 
   const emit = useFrameCallback((pct: number) => onCursor(pct));
   const dragging = useRef(false);
@@ -175,6 +182,14 @@ export default function LineGap({
           wider
         </text>
 
+        {geom.joinAt.map((k) => (
+          <g key={`join-${k}`}>
+            <line x1={geom.X(k)} x2={geom.X(k)} y1={T} y2={H - B} stroke={CH.a} strokeWidth={1} strokeDasharray="1 3" opacity={0.55} />
+            <text x={geom.X(k)} y={H - B + 11} textAnchor="middle" fontSize={8.5} fill={CH.a} opacity={0.75}>
+              join
+            </text>
+          </g>
+        ))}
         <path d={geom.area} fill={CH.b} opacity={0.16} />
         {/* Lap A is the zero line: the curve is measured from it. */}
         <line x1={L} x2={W - R} y1={geom.Y(0)} y2={geom.Y(0)} stroke={CH.a} strokeWidth={1.4} opacity={0.85} />

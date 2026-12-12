@@ -457,3 +457,41 @@ disagree. After a re-ingest, `track_map.position_resolution.file_type` answers i
 - Copy the new `uploader/` folder to the rig. Until then, the old uploader keeps working without the
   pings, the compression or the timing.
 - Upgrades: the ideal lap as a pickable lap A.
+
+## 2026-12-12 — The ideal lap as lap A
+
+**Built**
+- **"Your ideal lap" in the against picker**, under "This session", with its time and the gap to the
+  best lap, e.g. "1:19.328, −0.27 s, joined from laps 17, 22 and 33".
+  - Picked, it is lap A for every view: the card ("Your ideal lap braked 57 m earlier into Turn 3"),
+    the delta map, the corner charts, the line, the line distance and the lap rail.
+  - The button says "joined from laps … · not graded".
+- **One trace, built in the browser** from this session's clean laps (`lib/proctor/ideal.ts`). There
+  is no new route and no new stored data.
+  - Corner by corner it copies the lap that was quickest through that corner's share, every channel
+    unchanged. The shares are the ones the ledger and the card's ideal time already use.
+  - The joins sit halfway between corners. A slip is kept only where its own lap supplied the stretch.
+
+**Decided**
+- **It keeps each stretch's own clock.** Every lap's clock is rebuilt from its speed and scaled to its
+  recorded time, and that scale differs from lap to lap. With one scale across the joined lap, a
+  corner's time drifted from its source lap's by up to 68 ms (Miami).
+  - The joined lap now carries `elapsed_s`: stretch by stretch, the clock of the lap that supplied it.
+    `ledger.elapsedCurve` reads it when present; no driven lap has one.
+  - Measured on five real sessions, every corner's time is its source lap's to 0.0000 ms, and the
+    total is the card's ideal time.
+- **The joins are shown, not hidden.** On five sessions:
+  - the speed step at a join was 0.5–2.9 km/h (median per session), 11.2 km/h at worst;
+  - the position hop at a join was about one ordinary sample (4–6 m).
+  - The line-distance chart breaks its curve at each join and marks it "join". The corner charts do
+    the same, but a corner's chart reaches at most one sample past its share, so in practice a corner
+    reads one lap throughout.
+- **Grip used is "not scored"** for it: that figure is per driven lap.
+- **Never graded, never progress.** Grades still rank lap B among real clean laps against the real
+  best lap, whatever lap A is.
+
+**Checked**
+- Web: 316 tests, including 10 for the joined lap (owners, unchanged samples, clocks on different
+  scales, slips, joins, missing ABS, grids, names). tsc and next build clean.
+- Screenshots on Road Atlanta (session 43, real data): the picker, the card, the Braking tab, the
+  Grip tab, and the line-distance chart with its four joins.

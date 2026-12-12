@@ -7,7 +7,9 @@
  *   - the driver's own best from ANOTHER session in the same car on the same
  *     layout ("your best lap on 16 Jul");
  *   - another driver's reference lap, named by the label the driver typed when
- *     adding it ("Alex's lap") — never by the iRacing name in the file.
+ *     adding it ("Alex's lap") — never by the iRacing name in the file;
+ *   - the driver's ideal lap of this session, joined from their own quickest
+ *     corners (lib/proctor/ideal.ts): "your ideal lap", never "your best".
  *
  * Every sentence, key and chip takes its name from here, so no view can call
  * Alex's lap "your best lap". Grades never look at lap A at all (card.ts ranks
@@ -16,7 +18,7 @@
 import type { AgainstOption, Trace } from "@/lib/proctor/types";
 
 export interface LapWho {
-  kind: "best" | "lap" | "reference" | "own-elsewhere";
+  kind: "best" | "lap" | "reference" | "own-elsewhere" | "ideal";
   /** For keys and chips: "lap 6", "Alex", "your best, 16 Jul". */
   short: string;
   /** Starting a sentence: "Your best lap", "Lap 6", "Alex's lap". */
@@ -53,6 +55,15 @@ export function whoForLap(lap: number, bestLap: number | null): LapWho {
 
 /** A lap from outside the session. */
 export function whoForAgainst(o: Pick<AgainstOption, "kind" | "label" | "recorded_at">): LapWho {
+  if (o.kind === "ideal") {
+    return {
+      kind: "ideal",
+      short: "ideal lap",
+      sentence: "Your ideal lap",
+      mid: "your ideal lap",
+      line: "your ideal lap's line",
+    };
+  }
   if (o.kind === "reference") {
     const name = o.label?.trim() || "Reference";
     return {

@@ -76,6 +76,11 @@ export interface Trace {
   lon_gps: number[];
   /** null when the car does not expose the channel. null !== all-zero. */
   abs_active: number[] | null;
+  /** Seconds from the line at the start of each sample, when the lap carries
+   *  its own clock. Only the joined ideal lap does (lib/proctor/ideal.ts): its
+   *  clock is its source laps' own clocks, stretch by stretch. Every driven
+   *  lap's is rebuilt from its speed by ledger.elapsedCurve. */
+  elapsed_s?: number[];
 }
 
 export type MetricPayloads = Record<string, Record<string, unknown>>;
@@ -801,7 +806,9 @@ export interface SessionBundle {
  *  driver's reference lap, or the driver's own best from another session on
  *  the same car and layout (docs/coaching/delta-teardown.md, Phase 2). */
 export interface AgainstOption {
-  kind: "reference" | "own";
+  /** "ideal" is never served: the joined ideal lap is built in the browser
+   *  from this session's own laps (lib/proctor/ideal.ts). */
+  kind: "reference" | "own" | "ideal";
   session_id: string;
   lap_number: number;
   lap_time_s: number;

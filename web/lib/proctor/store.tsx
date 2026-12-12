@@ -30,6 +30,7 @@ import {
 
 import { gridProblem, optionKey, whoForAgainst, whoForLap, type LapWho } from "@/lib/proctor/against";
 import { data } from "@/lib/proctor/data-source";
+import { IDEAL_SESSION, idealAgainstLap, joinIdealLap, type JoinedLap } from "@/lib/proctor/ideal";
 import { buildLedger } from "@/lib/proctor/ledger";
 import { coarserOf, positionResolution, type PositionResolution } from "@/lib/proctor/line";
 import { deriveReadiness, type Readiness } from "@/lib/proctor/readiness";
@@ -217,8 +218,12 @@ interface Ctx {
   againstOptions: AgainstOption[] | null;
   /** Why the options or the picked lap could not be had. */
   againstError: string | null;
-  /** The outside lap now in slot A, once loaded. */
+  /** The outside lap now in slot A, once loaded. The joined ideal lap counts
+   *  as one: it is not any single lap of this session. */
   againstLap: AgainstLap | null;
+  /** This session's ideal lap joined into one lap (lib/proctor/ideal.ts), for
+   *  the picker to offer as lap A. null with fewer than two clean laps. */
+  idealJoined: JoinedLap | null;
   /** True while a picked outside lap is still on its way. */
   againstLoading: boolean;
   /** Ask again for the options, e.g. after a reference lap was added. */
@@ -322,6 +327,20 @@ export function ProctorProvider({
      picked lap loads when picked. Until it lands, slot A keeps showing the
      session's own lap, named as such: every name below follows the lap that
      is actually drawn, never the one that was asked for. */
+  /* The ideal lap as one lap: built from the same clean laps and the same
+     best lap the card adds the ideal time up from, so the two always agree. */
+  const idealJoined = useMemo<JoinedLap | null>(() => {
+    if (!bundle || referenceLap == null) return null;
+    const best = bundle.traces[referenceLap];
+    if (!best) return null;
+    const clean = cleanLaps.map((n) => bundle.traces[n]).filter((t): t is Trace => t != null);
+    return joinIdealLap(bundle.corners, clean, bundle.events, best.lap_time_s);
+  }, [bundle, cleanLaps, referenceLap]);
+  const idealA = useMemo(
+    () => (idealJoined && bundle ? idealAgainstLap(idealJoined, bundle.metrics) : null),
+    [idealJoined, bundle],
+  );
+
   const [againstOptions, setAgainstOptions] = useState<AgainstOption[] | null>(null);
   const [againstLap, setAgainstLap] = useState<AgainstLap | null>(null);
   const [againstError, setAgainstError] = useState<string | null>(null);
@@ -353,6 +372,11 @@ export function ProctorProvider({
       return;
     }
     const want = state.against;
+    // The ideal lap is built here, from this session's own laps: nothing to fetch.
+    if (want.session === IDEAL_SESSION) {
+      setAgainstLap(null);
+      return;
+    }
     let live = true;
     setAgainstError(null);
     data
@@ -380,8 +404,16 @@ export function ProctorProvider({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pickKey, openId]);
 
-  const activeAgainst = againstLap && pickKey === optionKey(againstLap) ? againstLap : null;
-  const againstLoading = state.against != null && activeAgainst == null;
+  const pickedIdeal = state.against?.session === IDEAL_SESSION;
+  // Picked but not buildable (it needs two clean laps): slot A stays the
+  // session's own lap, and is named as that. Nothing is drawn under a name it
+  // does not have.
+  const activeAgainst = pickedIdeal
+    ? idealA
+    : againstLap && pickKey === optionKey(againstLap)
+      ? againstLap
+      : null;
+  const againstLoading = state.against != null && !pickedIdeal && activeAgainst == null;
 
   const ownA = bundle && state.lapA != null ? bundle.traces[state.lapA] ?? null : null;
   const traceA = activeAgainst ? activeAgainst.trace : ownA;
@@ -511,6 +543,7 @@ export function ProctorProvider({
       againstOptions,
       againstError,
       againstLap: activeAgainst,
+      idealJoined,
       againstLoading,
       refreshAgainst,
       whoA,
@@ -533,6 +566,7 @@ export function ProctorProvider({
       againstOptions,
       againstError,
       activeAgainst,
+      idealJoined,
       againstLoading,
       refreshAgainst,
       whoA,

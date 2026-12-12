@@ -64,7 +64,7 @@ Product identity: observations, not verdicts. This constraint lives in the code 
   **69** pedal noise spikes; pace improved 0.213s first-5→last-5 clean laps while ~31 L burned.
 - If you change the parser or a module, RE-RUN `cd parser && python -m pytest tests -q`
   (**147 collected: 141 pass, 6 golden skip** without the .ibt fixtures on the machine) AND
-  `cd web && npx vitest run` (**306 tests**). If you touch /render-service, also
+  `cd web && npx vitest run` (**316 tests**). If you touch /render-service, also
   `cd render-service && PYTHONPATH=../parser python -m pytest tests -q` (**74 pass**; needs
   render-service/requirements.txt installed, psycopg included). If you touch /uploader, also
   `cd uploader && python -m pytest tests -q` (**17 pass**; needs requests and watchdog).
@@ -95,3 +95,6 @@ carries letter grades. A grade is ONLY a rank among the driver's own clean laps 
 Card sentences still describe ("your best lap braked 6 m later"), never advise ("brake later").
 A reference lap from another driver (2026-12-11) is named as theirs ("Alex's lap braked 6 m later"),
 must match car and layout, is never graded, and never feeds the driver's own progress or grades.
+The joined ideal lap (2026-12-12, lib/proctor/ideal.ts) can sit in slot A: the driver's own quickest
+stretch of each corner, copied unchanged and joined halfway between corners. It is "your ideal lap",
+never "your best", is never graded, keeps each stretch's own lap clock, and its joins are marked.

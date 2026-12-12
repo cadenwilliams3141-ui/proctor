@@ -37,6 +37,7 @@ export default function CornerTrace({
   fmt,
   unit,
   markers = [],
+  joins = [],
   step = false,
   ariaLabel,
   cursor = null,
@@ -54,6 +55,10 @@ export default function CornerTrace({
   fmt: (v: number) => string;
   unit: string;
   markers?: TraceMarker[];
+  /** Where lap A, when it is the joined ideal lap (lib/proctor/ideal.ts), hands
+   *  over from one driven lap to the next: unwrapped sample indices. Lap A's
+   *  line breaks there, so a join is never drawn as something the car did. */
+  joins?: number[];
   /** Draw as steps (gears), not a smooth line. */
   step?: boolean;
   ariaLabel: string;
@@ -86,12 +91,12 @@ export default function CornerTrace({
     const span = Math.max(1, to - from);
     const X = (i: number) => L + ((i - from) / span) * (W - L - R);
     const Y = (v: number) => T + (1 - (v - lo) / (hi - lo || 1)) * (H - T - B);
-    const path = (vals: number[]) =>
+    const path = (vals: number[], breaks: number[] = []) =>
       vals
         .map((v, k) => {
           const x = X(from + k).toFixed(1);
           const y = Y(v).toFixed(1);
-          if (k === 0) return `M${x},${y}`;
+          if (k === 0 || breaks.includes(from + k)) return `M${x},${y}`;
           return step ? `H${x}V${y}` : `L${x},${y}`;
         })
         .join("");
@@ -105,8 +110,8 @@ export default function CornerTrace({
         xticks.push({ x: X(from + m / metresPerSample), label: `${Math.round(m)} m` });
       }
     }
-    return { pa: path(va), pb: path(vb), X, Y, ticks, xticks, va, vb };
-  }, [a, b, from, to, domain, metresPerSample, step, W]);
+    return { pa: path(va, joins), pb: path(vb), X, Y, ticks, xticks, va, vb };
+  }, [a, b, from, to, domain, metresPerSample, step, W, joins]);
 
   const emit = useFrameCallback((i: number) => onCursor?.(i));
   const dragging = useRef(false);
@@ -179,6 +184,16 @@ export default function CornerTrace({
           </text>
         </g>
       )}
+      {joins
+        .filter((j) => j >= from && j <= to)
+        .map((j) => (
+          <g key={`join-${j}`}>
+            <line x1={geom.X(j)} x2={geom.X(j)} y1={T} y2={H - B} stroke={CH.a} strokeWidth={1} strokeDasharray="1 3" opacity={0.6} />
+            <text x={geom.X(j) - 4} y={H - B - 6} textAnchor="end" fontSize={9.5} fill={CH.a} opacity={0.8}>
+              join
+            </text>
+          </g>
+        ))}
       <path d={geom.pa} fill="none" stroke={CH.a} strokeWidth={1.9} />
       <path d={geom.pb} fill="none" stroke={CH.b} strokeWidth={1.9} />
       {at != null && (

@@ -45,10 +45,12 @@ type Ctx = {
   /** The shared cursor, unwrapped into the span, or null outside it. */
   cursorAt: number | null;
   onCursor: (i: number) => void;
+  /** Joins in lap A when it is the joined ideal lap, unwrapped into the span. */
+  joins: number[];
 };
 
 export default function PillarTabs({ card, a, b }: { card: Card; a: Trace; b: Trace }) {
-  const { bundle, state, dispatch, selectedCornerId } = useProctor();
+  const { bundle, state, dispatch, selectedCornerId, againstLap, idealJoined } = useProctor();
   const corners = bundle?.corners ?? [];
   const n = a.speed.length;
 
@@ -69,7 +71,13 @@ export default function PillarTabs({ card, a, b }: { card: Card; a: Trace; b: Tr
   if (!bundle) return null;
   const cursorAt = span ? unwrapInto(sampleAt(state.cursor, n), n, span.from, span.to) : null;
   const onCursor = (i: number) => dispatch({ t: "cursor", cursor: pctAt(i, n) });
-  const ctx: Ctx = { bundle, card, a, b, read, span, apex, cursorAt, onCursor };
+  const joins =
+    span && againstLap?.kind === "ideal" && idealJoined
+      ? idealJoined.seams
+          .map((p) => unwrapInto(Math.round(p * (n - 1)), n, span.from, span.to))
+          .filter((k): k is number => k != null)
+      : [];
+  const ctx: Ctx = { bundle, card, a, b, read, span, apex, cursorAt, onCursor, joins };
   const grade = (p: Pillar) => card.lines.find((l) => l.pillar === p)?.grade ?? null;
 
   return (
@@ -419,7 +427,7 @@ function NoCorner() {
 
 // ─── Braking ────────────────────────────────────────────────────────────────
 
-function Braking({ bundle, card, a, b, read, span, apex, cursorAt, onCursor }: Ctx) {
+function Braking({ bundle, card, a, b, read, span, apex, cursorAt, onCursor, joins }: Ctx) {
   const mps = card.metresPerSample;
   const ir = bundle.inputResponse?.brake;
   const style = rec(rec(bundle.metrics.report_card)?.driving_style);
@@ -464,6 +472,7 @@ function Braking({ bundle, card, a, b, read, span, apex, cursorAt, onCursor }: C
             ariaLabel={`Brake pedal through ${cornerName(read.corner)}, ${card.nameA} against lap ${card.lapB}`}
             cursor={cursorAt}
             onCursor={onCursor}
+            joins={joins}
           />
           <LapKey a={card.nameA} b={`lap ${card.lapB}`} />
         </>
@@ -513,7 +522,7 @@ function Braking({ bundle, card, a, b, read, span, apex, cursorAt, onCursor }: C
 
 // ─── Steering ───────────────────────────────────────────────────────────────
 
-function Steering({ bundle, card, a, b, read, span, apex, cursorAt, onCursor }: Ctx) {
+function Steering({ bundle, card, a, b, read, span, apex, cursorAt, onCursor, joins }: Ctx) {
   const deg = (t: Trace) => t.steer.map((r) => (r * 180) / Math.PI);
   const st = bundle.inputResponse?.steering;
   const cp = bundle.contactPatch;
@@ -544,6 +553,7 @@ function Steering({ bundle, card, a, b, read, span, apex, cursorAt, onCursor }: 
             ariaLabel={`Steering angle through ${cornerName(read.corner)}, ${card.nameA} against lap ${card.lapB}`}
             cursor={cursorAt}
             onCursor={onCursor}
+            joins={joins}
           />
           <LapKey a={card.nameA} b={`lap ${card.lapB}`} />
         </>
@@ -600,7 +610,7 @@ function Steering({ bundle, card, a, b, read, span, apex, cursorAt, onCursor }: 
 
 // ─── Throttle (with RPM and gears) ──────────────────────────────────────────
 
-function Throttle({ bundle, card, a, b, read, span, apex, cursorAt, onCursor }: Ctx) {
+function Throttle({ bundle, card, a, b, read, span, apex, cursorAt, onCursor, joins }: Ctx) {
   const { state, dispatch } = useProctor();
   const view = state.throttleView;
   const setView = (v: ThrottleView) => dispatch({ t: "throttleView", view: v });
@@ -663,6 +673,7 @@ function Throttle({ bundle, card, a, b, read, span, apex, cursorAt, onCursor }: 
             ariaLabel={`${view} through ${cornerName(read.corner)}, ${card.nameA} against lap ${card.lapB}`}
             cursor={cursorAt}
             onCursor={onCursor}
+            joins={joins}
           />
           <LapKey a={card.nameA} b={`lap ${card.lapB}`} />
         </>
@@ -729,9 +740,11 @@ function Grip({ bundle, card }: Ctx) {
           sub={
             usedA != null
               ? `${card.nameA}: ${usedA.toFixed(0)}%`
-              : againstLap
-                ? `not compared with ${card.nameA}: each is a share of its own session's grip`
-                : "not scored"
+              : againstLap?.kind === "ideal"
+                ? `not scored for ${card.nameA}: it is joined from several laps, and grip used is scored per driven lap`
+                : againstLap
+                  ? `not compared with ${card.nameA}: each is a share of its own session's grip`
+                  : "not scored"
           }
         />
       </Stats>

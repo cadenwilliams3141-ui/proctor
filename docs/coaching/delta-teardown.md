@@ -105,8 +105,8 @@ because no source we could check gives its turn numbers with confidence; Road Am
 ### Phase 2: references you add
 
 *Built 2026-12-12 (build log, "Phase 2"). Where it differs from the plan below: the name is the one the
-driver types when adding the lap, never the one in the file; and "your ideal lap" is not in the picker yet,
-since it is joined from pieces and is not one trace that can be drawn.*
+driver types when adding the lap, never the one in the file. "Your ideal lap" joined the picker later the
+same day, once it could be drawn as one trace (build log, "The ideal lap as lap A").*
 
 - **"Add a reference lap"** uses the same browser-to-Render upload as today. The file is marked as a reference, and the driver's name is read from the file.
 - It's refused unless the car and layout match a session of yours. The refusal says why.

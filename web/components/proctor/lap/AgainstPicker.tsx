@@ -9,7 +9,9 @@
  *   - one of this session's laps (the default is the driver's best);
  *   - the driver's own best from another session in the same car on the same
  *     layout;
- *   - another driver's lap, added here, named by what the driver typed.
+ *   - another driver's lap, added here, named by what the driver typed;
+ *   - the driver's ideal lap of this session, joined from their own quickest
+ *     corners (lib/proctor/ideal.ts).
  *
  * Nothing picked here is graded. Grades stay a rank among the driver's own
  * clean laps of this session, whatever lap A is (lib/proctor/card.ts). */
@@ -27,6 +29,7 @@ import {
   whoForAgainst,
 } from "@/lib/proctor/against";
 import { fmtLap } from "@/lib/proctor/format";
+import { IDEAL_LAP, IDEAL_SESSION, lapsWords } from "@/lib/proctor/ideal";
 import { useProctor } from "@/lib/proctor/store";
 import type { AgainstOption } from "@/lib/proctor/types";
 import { ingestCaps, ingestUrl, postFile, waitForIngest } from "@/lib/proctor/upload";
@@ -46,6 +49,7 @@ export default function AgainstPicker() {
     againstLoading,
     againstError,
     whoA,
+    idealJoined,
   } = useProctor();
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -79,6 +83,10 @@ export default function AgainstPicker() {
     dispatch({ t: "against", pick: { session: o.session_id, lap: o.lap_number } });
     setOpen(false);
   };
+  const pickIdeal = () => {
+    dispatch({ t: "against", pick: { session: IDEAL_SESSION, lap: IDEAL_LAP } });
+    setOpen(false);
+  };
   const pickOwnLap = (lap: number) => {
     dispatch({ t: "lapA", lap });
     setOpen(false);
@@ -87,7 +95,14 @@ export default function AgainstPicker() {
   // What the button says: the lap that is DRAWN, and where it came from.
   const timeA = againstLap?.lap_time_s ?? bundle.laps.find((l) => l.lap_number === state.lapA)?.lap_time_s ?? null;
   const detail = againstLap
-    ? [timeA != null ? fmtLap(timeA) : null, (againstLap.kind === "own" ? againstLap.session_type : optionWhere(againstLap)) || null]
+    ? [
+        timeA != null ? fmtLap(timeA) : null,
+        (againstLap.kind === "ideal"
+          ? null
+          : againstLap.kind === "own"
+            ? againstLap.session_type
+            : optionWhere(againstLap)) || null,
+      ]
         .filter(Boolean)
         .join(" · ")
     : [state.lapA != null && whoA.kind === "best" ? `lap ${state.lapA}` : null, timeA != null ? fmtLap(timeA) : null]
@@ -131,6 +146,11 @@ export default function AgainstPicker() {
           <ChevronDown size={12} strokeWidth={2} color={dim(50)} />
         )}
       </button>
+      {whoA.kind === "ideal" && idealJoined && (
+        <span style={{ marginLeft: 8, fontSize: 10.5, color: dim(50) }}>
+          joined from {lapsWords(idealJoined.laps)} · not graded
+        </span>
+      )}
       {whoA.kind === "reference" && (
         <span style={{ marginLeft: 8, fontSize: 10.5, letterSpacing: ".04em", color: CH.warn }}>reference · not graded</span>
       )}
@@ -178,6 +198,16 @@ export default function AgainstPicker() {
                 name="Your best lap"
                 right={best.lap_time_s != null ? fmtLap(best.lap_time_s) : null}
                 sub={`lap ${best.lap_number}`}
+              />
+            )}
+            {idealJoined && (
+              <Option
+                selected={state.against?.session === IDEAL_SESSION}
+                onClick={pickIdeal}
+                name="Your ideal lap"
+                right={fmtLap(idealJoined.trace.lap_time_s)}
+                delta={bestTime != null ? idealJoined.trace.lap_time_s - bestTime : null}
+                sub={`your quickest stretch of each corner, joined from ${lapsWords(idealJoined.laps)}`}
               />
             )}
             {otherSessionLap != null && (
@@ -255,7 +285,7 @@ export default function AgainstPicker() {
             )}
           </Group>
 
-          {bestTime != null && (own.length > 0 || refs.length > 0) && (
+          {bestTime != null && (own.length > 0 || refs.length > 0 || idealJoined) && (
             <div style={{ fontSize: 10.5, color: dim(42), padding: "6px 8px 2px", lineHeight: 1.5 }}>
               The ± beside each time is against your best lap of this session.
             </div>

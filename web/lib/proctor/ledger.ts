@@ -28,6 +28,8 @@ import { SECTION_LABEL } from "@/lib/proctor/types";
  *  then exactly the difference of their recorded times, which is what the
  *  headline number on screen claims it is. */
 export function elapsedCurve(trace: Trace): number[] {
+  // A lap that carries its own clock (the joined ideal lap) is read by it.
+  if (trace.elapsed_s && trace.elapsed_s.length === trace.speed.length) return trace.elapsed_s;
   const n = trace.speed.length;
   const raw = new Array<number>(n).fill(0);
   let acc = 0;

@@ -32,7 +32,7 @@ import { useProctor } from "@/lib/proctor/store";
 import { isUsable, type Lap } from "@/lib/proctor/types";
 
 export default function LapRail() {
-  const { bundle, state, dispatch, referenceLap } = useProctor();
+  const { bundle, state, dispatch, referenceLap, againstLap, whoA } = useProctor();
 
   const scale = useMemo(() => {
     if (!bundle) return null;
@@ -112,7 +112,9 @@ export default function LapRail() {
             >
               <span style={{ color: which === "A" ? CH.a : CH.b, fontWeight: 600 }}>{which}</span>
               <span style={{ marginLeft: 5, color: dim(50) }}>
-                {which === "A" ? state.lapA ?? "—" : state.lapB ?? "—"}
+                {/* Lap A from outside the session has no row below: its
+                    name stands in for the number. */}
+                {which === "A" ? (againstLap ? whoA?.short : state.lapA ?? "—") : state.lapB ?? "—"}
               </span>
             </button>
           ))}
@@ -129,7 +131,7 @@ export default function LapRail() {
         {laps.map((lap, i) => {
           const usable = isUsable(lap);
           const hasTrace = bundle.traces[lap.lap_number] != null;
-          const isA = lap.lap_number === state.lapA;
+          const isA = !againstLap && lap.lap_number === state.lapA;
           const isB = lap.lap_number === state.lapB;
           const isReference = lap.lap_number === referenceLap;
           const t = lap.lap_time_s;

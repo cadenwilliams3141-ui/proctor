@@ -66,6 +66,16 @@ export async function GET(
       return NextResponse.json({ error: `session ${id} not found` }, { status: 404 });
     }
     const { pace: _pace, ...session } = summary;
+    if (session.role === "reference") {
+      // Someone else's driving is never opened as one of the driver's sessions:
+      // that would put it in front of their grades and their lap list.
+      return NextResponse.json(
+        {
+          error: `Session ${id} is a reference lap (${session.reference_label ?? "another driver"}), not one of your sessions. Open one of yours in the same car on the same layout and compare against it there.`,
+        },
+        { status: 409 },
+      );
+    }
 
     // The boundary is keyed by TRACK LAYOUT, not by session — it is the one
     // thing in this bundle that outlives the outing being looked at.

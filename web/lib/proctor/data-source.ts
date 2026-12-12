@@ -15,7 +15,15 @@
    ║  numbers produced by one piece of code.                               ║
    ╚═══════════════════════════════════════════════════════════════════════╝ */
 
-import type { Corner, IngestRow, SessionBundle, SessionRow, Trace } from "@/lib/proctor/types";
+import type {
+  AgainstLap,
+  AgainstOption,
+  Corner,
+  IngestRow,
+  SessionBundle,
+  SessionRow,
+  Trace,
+} from "@/lib/proctor/types";
 
 export type SourceKind = "neon";
 
@@ -48,6 +56,13 @@ export interface DataSource {
     corner: { apex_pct: number; dir: Corner["dir"] },
     name: string,
   ): Promise<Corner[]>;
+  /** Laps from outside this session that lap A can be: other drivers'
+   *  reference laps and the driver's own best elsewhere, same car and layout. */
+  compareOptions(sessionId: string | number): Promise<AgainstOption[]>;
+  /** One of those laps, with what the views need to draw it. */
+  loadAgainst(sessionId: string | number, otherId: string, lap: number): Promise<AgainstLap>;
+  /** Reference laps the driver has added, for the Sessions screen. */
+  listReferences(): Promise<SessionRow[]>;
 }
 
 /** A failed read has to reach the screen as a sentence, not as an empty panel —
@@ -98,6 +113,21 @@ const neonSource: DataSource = {
     });
     if (!res.ok) throw await failure(res, "corner name");
     return ((await res.json()) as { corners: Corner[] }).corners ?? [];
+  },
+  async compareOptions(sessionId) {
+    const res = await fetch(`/api/session/${sessionId}/against`);
+    if (!res.ok) throw await failure(res, "laps to compare against");
+    return ((await res.json()) as { options: AgainstOption[] }).options ?? [];
+  },
+  async loadAgainst(sessionId, otherId, lap) {
+    const res = await fetch(`/api/session/${sessionId}/against?session=${encodeURIComponent(otherId)}&lap=${lap}`);
+    if (!res.ok) throw await failure(res, "that lap");
+    return (await res.json()) as AgainstLap;
+  },
+  async listReferences() {
+    const res = await fetch(`/api/references`);
+    if (!res.ok) throw await failure(res, "reference laps");
+    return (await res.json()) as SessionRow[];
   },
 };
 

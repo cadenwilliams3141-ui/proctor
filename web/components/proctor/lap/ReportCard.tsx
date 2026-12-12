@@ -13,6 +13,7 @@
 
 import { ChevronRight } from "lucide-react";
 
+import AgainstPicker from "@/components/proctor/lap/AgainstPicker";
 import Fine from "@/components/proctor/lap/Fine";
 import { cornerName } from "@/lib/proctor/cornerNames";
 import { CH, dim, INK } from "@/lib/proctor/channels";
@@ -131,19 +132,16 @@ export default function ReportCard({
       }}
     >
       <header style={{ display: "flex", alignItems: "flex-end", gap: 14 }}>
-        <div style={{ minWidth: 0 }}>
+        <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ fontSize: 11, letterSpacing: ".08em", textTransform: "uppercase", color: dim(45) }}>
             Report card
           </div>
           <div style={{ font: "500 24px var(--font-heading)", marginTop: 2 }}>
             Lap {card.lapB} <span className="num" style={{ fontSize: 15, color: dim(55) }}>{fmtLap(lapBTime)}</span>
           </div>
-          <div style={{ fontSize: 12, color: dim(55), marginTop: 2 }}>
-            against {nameA}, lap {card.lapA}
-          </div>
+          <AgainstPicker />
         </div>
-        <span style={{ flex: 1 }} />
-        <div style={{ textAlign: "right" }}>
+        <div style={{ textAlign: "right", flex: "none" }}>
           <div className="num" style={{ font: "500 26px var(--font-heading)", color: ahead ? CH.gain : CH.loss }}>
             {signed(card.lapDelta)}
           </div>
@@ -205,7 +203,7 @@ export default function ReportCard({
                 corner this session, joined up.{" "}
                 {card.ideal.underBest > 0.0005 && (
                   <span className="num" style={{ color: dim(60) }}>
-                    {card.ideal.underBest.toFixed(2)} s under your best.
+                    {card.ideal.underBest.toFixed(2)} s under your best lap this session.
                   </span>
                 )}
               </>

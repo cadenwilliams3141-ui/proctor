@@ -28,10 +28,12 @@ import {
   type ReactNode,
 } from "react";
 
+import { gridProblem, optionKey, whoForAgainst, whoForLap, type LapWho } from "@/lib/proctor/against";
 import { data } from "@/lib/proctor/data-source";
 import { buildLedger } from "@/lib/proctor/ledger";
+import { coarserOf, positionResolution, type PositionResolution } from "@/lib/proctor/line";
 import { deriveReadiness, type Readiness } from "@/lib/proctor/readiness";
-import type { Corner, CornerLedger, SessionBundle, Trace } from "@/lib/proctor/types";
+import type { AgainstLap, AgainstOption, Corner, CornerLedger, SessionBundle, Trace } from "@/lib/proctor/types";
 import { isUsable } from "@/lib/proctor/types";
 import { SETUP_COOKIE, SETUP_DONE, SETUP_PARAM, type SetupStep } from "@/lib/setup";
 
@@ -75,6 +77,11 @@ export interface ProctorState {
    *  lap 7 against lap 12 was unreachable when neither was the fastest. Both
    *  slots are selectable now, and this is which one is being set. */
   pick: "A" | "B";
+  /** Lap A from OUTSIDE the session (Phase 2): another driver's reference lap
+   *  or the driver's own best from another session, same car and layout. null:
+   *  lap A is `lapA`, one of this session's. Picking a lap for slot A from the
+   *  rail clears it; so does opening another session. */
+  against: { session: string; lap: number } | null;
 }
 
 type Action =
@@ -92,7 +99,8 @@ type Action =
   | { t: "corner"; id: number | null; at?: number }
   | { t: "setup"; step: SetupStep | null }
   | { t: "pick"; which: "A" | "B" }
-  | { t: "initLaps"; a: number; b: number | null };
+  | { t: "initLaps"; a: number; b: number | null }
+  | { t: "against"; pick: { session: string; lap: number } | null };
 
 /** Select a corner and put the cursor on its apex. */
 export function pickCorner(corners: Corner[], id: number | null): Action {
@@ -115,6 +123,7 @@ function reducer(s: ProctorState, a: Action): ProctorState {
         lapA: null,
         lapB: null,
         selCorner: null,
+        against: null,
       };
     case "screen":
       /* Walking off to another screen in the middle of the rig step is an
@@ -142,6 +151,8 @@ function reducer(s: ProctorState, a: Action): ProctorState {
        putting the same lap on both sides. A lap compared against itself is a
        flat delta trace and an empty ledger, which reads as a bug. */
     case "lapA":
+      // A lap of this session for slot A replaces any lap from outside it.
+      if (s.against) return { ...s, lapA: a.lap === s.lapB ? s.lapA : a.lap, against: null, selCorner: null };
       if (a.lap === s.lapB) return { ...s, lapA: a.lap, lapB: s.lapA, selCorner: null };
       return { ...s, lapA: a.lap, selCorner: null };
     case "lapB":
@@ -161,6 +172,8 @@ function reducer(s: ProctorState, a: Action): ProctorState {
       return { ...s, setup: a.step };
     case "initLaps":
       return { ...s, lapA: a.a, lapB: a.b };
+    case "against":
+      return { ...s, against: a.pick, selCorner: null };
     default:
       return s;
   }
@@ -177,6 +190,7 @@ const INITIAL: ProctorState = {
   selCorner: null,
   setup: null,
   pick: "B",
+  against: null,
 };
 
 interface Ctx {
@@ -198,6 +212,24 @@ interface Ctx {
   /** Name a corner on this layout; an empty name clears the driver's name.
    *  Resolves once saved; throws with a sentence when it could not be. */
   renameCorner: (corner: Corner, name: string) => Promise<void>;
+  /** What lap A can be from outside the session. null while loading. */
+  againstOptions: AgainstOption[] | null;
+  /** Why the options or the picked lap could not be had. */
+  againstError: string | null;
+  /** The outside lap now in slot A, once loaded. */
+  againstLap: AgainstLap | null;
+  /** True while a picked outside lap is still on its way. */
+  againstLoading: boolean;
+  /** Ask again for the options, e.g. after a reference lap was added. */
+  refreshAgainst: () => void;
+  /** Lap A and lap B as every view names them (against.ts). */
+  whoA: LapWho | null;
+  whoB: LapWho | null;
+  /** The driver's own best clean lap of this session: what grades measure
+   *  against whatever lap A is. */
+  traceOwn: Trace | null;
+  /** The coarser of lap A's and lap B's position grids. */
+  lineResolution: PositionResolution | null;
 }
 
 const ProctorCtx = createContext<Ctx | null>(null);
@@ -284,8 +316,92 @@ export function ProctorProvider({
     dispatch({ t: "initLaps", a: referenceLap, b: worst });
   }, [bundle, referenceLap, cleanLaps, state.lapA]);
 
-  const traceA = bundle && state.lapA != null ? bundle.traces[state.lapA] ?? null : null;
+  /* Laps from outside the session. The options load with the session; the
+     picked lap loads when picked. Until it lands, slot A keeps showing the
+     session's own lap, named as such: every name below follows the lap that
+     is actually drawn, never the one that was asked for. */
+  const [againstOptions, setAgainstOptions] = useState<AgainstOption[] | null>(null);
+  const [againstLap, setAgainstLap] = useState<AgainstLap | null>(null);
+  const [againstError, setAgainstError] = useState<string | null>(null);
+  const [optionsTick, setOptionsTick] = useState(0);
+  const refreshAgainst = useCallback(() => setOptionsTick((t) => t + 1), []);
+  const openId = bundle?.session.id ?? null;
+
+  useEffect(() => {
+    setAgainstOptions(null);
+    if (openId == null) return;
+    let live = true;
+    data
+      .compareOptions(openId)
+      .then((o) => live && setAgainstOptions(o))
+      .catch((e) => {
+        if (!live) return;
+        setAgainstOptions([]);
+        setAgainstError(String(e?.message ?? e));
+      });
+    return () => {
+      live = false;
+    };
+  }, [openId, optionsTick]);
+
+  const pickKey = state.against ? `${state.against.session}:${state.against.lap}` : null;
+  useEffect(() => {
+    if (!state.against || openId == null || !bundle) {
+      setAgainstLap(null);
+      return;
+    }
+    const want = state.against;
+    let live = true;
+    setAgainstError(null);
+    data
+      .loadAgainst(openId, want.session, want.lap)
+      .then((lap) => {
+        if (!live) return;
+        const problem = gridProblem(lap.trace, bundle.gridSize);
+        if (problem) {
+          setAgainstError(problem);
+          dispatch({ t: "against", pick: null });
+          return;
+        }
+        setAgainstLap(lap);
+      })
+      .catch((e) => {
+        if (!live) return;
+        // Back to the session's own lap A, with the reason on screen.
+        setAgainstError(String(e?.message ?? e));
+        dispatch({ t: "against", pick: null });
+      });
+    return () => {
+      live = false;
+    };
+    // bundle is read for its grid size only; the pick and the session decide.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pickKey, openId]);
+
+  const activeAgainst = againstLap && pickKey === optionKey(againstLap) ? againstLap : null;
+  const againstLoading = state.against != null && activeAgainst == null;
+
+  const ownA = bundle && state.lapA != null ? bundle.traces[state.lapA] ?? null : null;
+  const traceA = activeAgainst ? activeAgainst.trace : ownA;
   const traceB = bundle && state.lapB != null ? bundle.traces[state.lapB] ?? null : null;
+  const traceOwn = bundle && referenceLap != null ? bundle.traces[referenceLap] ?? null : null;
+
+  const whoA = useMemo<LapWho | null>(
+    () => (activeAgainst ? whoForAgainst(activeAgainst) : state.lapA != null ? whoForLap(state.lapA, referenceLap) : null),
+    [activeAgainst, state.lapA, referenceLap],
+  );
+  const whoB = useMemo<LapWho | null>(
+    () => (state.lapB != null ? whoForLap(state.lapB, referenceLap) : null),
+    [state.lapB, referenceLap],
+  );
+  const lineResolution = useMemo(
+    () =>
+      coarserOf(
+        positionResolution(traceA, activeAgainst ? activeAgainst.position_metrics : bundle?.metrics ?? null),
+        positionResolution(traceB, bundle?.metrics ?? null),
+      ),
+    [traceA, traceB, activeAgainst, bundle],
+  );
 
   /* Memoised on the lap pair. A pointer move changes `cursor`, which re-renders
      consumers — but it must never land here and rebuild the ledger. */
@@ -387,6 +503,15 @@ export function ProctorProvider({
       readiness,
       selectedCornerId,
       renameCorner,
+      againstOptions,
+      againstError,
+      againstLap: activeAgainst,
+      againstLoading,
+      refreshAgainst,
+      whoA,
+      whoB,
+      traceOwn,
+      lineResolution,
     }),
     [
       state,
@@ -400,6 +525,15 @@ export function ProctorProvider({
       readiness,
       selectedCornerId,
       renameCorner,
+      againstOptions,
+      againstError,
+      activeAgainst,
+      againstLoading,
+      refreshAgainst,
+      whoA,
+      whoB,
+      traceOwn,
+      lineResolution,
     ],
   );
 

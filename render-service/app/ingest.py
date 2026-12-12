@@ -18,6 +18,7 @@ from proctor_parser.analysis import compute_all
 from proctor_parser.session import ParsedSession
 
 from app.db import connect
+from app.reference import ReferenceRefused, matching_own_session, refusal
 from app.track_boundary import merge_session
 
 # iRacing filenames end in 'YYYY-MM-DD HH-MM-SS'. This is rig wall-clock
@@ -41,7 +42,14 @@ def recorded_at_from_filename(name: str) -> datetime | None:
     return datetime.fromisoformat(f"{date}T{hh}:{mm}:{ss}").replace(tzinfo=timezone.utc)
 
 
-def _write_session(conn, ingest_id: int, user_id: str, ps: ParsedSession) -> int:
+def _write_session(
+    conn,
+    ingest_id: int,
+    user_id: str,
+    ps: ParsedSession,
+    role: str = "own",
+    label: str | None = None,
+) -> int:
     meta = ps.meta
     session_id = conn.execute(
         """
@@ -49,14 +57,15 @@ def _write_session(conn, ingest_id: int, user_id: str, ps: ParsedSession) -> int
             session_type, session_num, track_length_km, car_redline_rpm,
             wear_masked, tick_rate, recorded_at,
             track_id, track_config, track_code, car_id, car_path,
-            driver_name, driver_user_id)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id
+            driver_name, driver_user_id, role, reference_label)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id
         """,
         (user_id, ingest_id, meta.track_name, meta.car_name, meta.session_type,
          meta.session_num, meta.track_length_km, meta.car_redline_rpm,
          meta.wear_masked, meta.tick_rate, meta.recorded_at,
          meta.track_id, meta.track_config, meta.track_code, meta.car_id,
-         meta.car_path, meta.driver_name, meta.driver_user_id),
+         meta.car_path, meta.driver_name, meta.driver_user_id,
+         role, label if role == "reference" else None),
     ).fetchone()[0]
 
     lap_ids = []
@@ -93,6 +102,11 @@ def _write_session(conn, ingest_id: int, user_id: str, ps: ParsedSession) -> int
             (session_id, key, Jsonb(payload)),
         )
 
+    # A reference is someone else's driving, kept to compare against and for
+    # nothing else: it never widens the driver's own picture of the track.
+    if role == "reference":
+        return session_id
+
     # The one thing this session learned that outlives it: everything else here
     # describes one outing, but the racing surface belongs to the track, so it
     # is merged into a per-track boundary that every future session at the same
@@ -112,13 +126,27 @@ def _write_session(conn, ingest_id: int, user_id: str, ps: ParsedSession) -> int
     return session_id
 
 
-def process_file(ingest_id: int, filename: str, data: bytes, user_id: str) -> None:
+def process_file(
+    ingest_id: int,
+    filename: str,
+    data: bytes,
+    user_id: str,
+    role: str = "own",
+    label: str | None = None,
+) -> None:
     conn = connect()
     try:
         conn.execute(
             "UPDATE ingest_files SET status='parsing' WHERE id=%s", (ingest_id,)
         )
         sessions = parse_ibt(data, recorded_at=recorded_at_from_filename(filename))
+        if role == "reference":
+            # Only the sessions in the file that match one of the driver's own,
+            # same car and same layout. None matching refuses the file.
+            kept = [ps for ps in sessions if matching_own_session(conn, user_id, ps.meta, ingest_id) is not None]
+            if not kept:
+                raise ReferenceRefused(refusal([ps.meta for ps in sessions]))
+            sessions = kept
         # One transaction per file: a failure leaves zero partial telemetry,
         # and re-processing never duplicates sessions.
         with conn.transaction():
@@ -126,13 +154,27 @@ def process_file(ingest_id: int, filename: str, data: bytes, user_id: str) -> No
                 "DELETE FROM sessions WHERE ingest_file_id=%s", (ingest_id,)
             )
             for ps in sessions:
-                _write_session(conn, ingest_id, user_id, ps)
+                _write_session(conn, ingest_id, user_id, ps, role, label)
         conn.execute(
             "UPDATE ingest_files SET status='done', parsed_at=now(), error_detail=NULL WHERE id=%s",
             (ingest_id,),
         )
     except Exception as exc:  # noqa: BLE001 — status must always land somewhere
-        detail = f"{type(exc).__name__}: {exc}"[:2000]
+        # A refusal is written for the driver and lands as it is; anything else
+        # keeps its exception type, which is what a bug report needs.
+        detail = (str(exc) if isinstance(exc, ReferenceRefused) else f"{type(exc).__name__}: {exc}")[:2000]
+        if isinstance(exc, ReferenceRefused):
+            # A refused reference keeps nothing: drop what an earlier run of
+            # the same file stored AS A REFERENCE. Never the driver's own
+            # sessions — the upload route refuses to re-role a file that has
+            # them, and this is the second lock on that door.
+            try:
+                conn.execute(
+                    "DELETE FROM sessions WHERE ingest_file_id=%s AND role='reference'",
+                    (ingest_id,),
+                )
+            except Exception:
+                pass
         try:
             conn.execute(
                 "UPDATE ingest_files SET status='failed', error_detail=%s WHERE id=%s",

@@ -45,6 +45,7 @@ import {
   type FsDirectoryHandle,
 } from "@/lib/proctor/telemetryFolder";
 import type { IngestRow } from "@/lib/proctor/types";
+import { postFile } from "@/lib/proctor/upload";
 
 type Job = {
   name: string;
@@ -64,57 +65,6 @@ export function fmtBytes(n: number): string {
   if (n >= 1e6) return `${(n / 1e6).toFixed(1)} MB`;
   if (n >= 1e3) return `${Math.round(n / 1e3)} kB`;
   return `${n} B`;
-}
-
-/* Send one file straight to the ingest service.
- *
- * XHR rather than fetch, for the one thing fetch still cannot do: report upload
- * progress. These files are tens of megabytes and the queue below cannot show
- * anything until the bytes have landed, so without this the screen is blank for
- * minutes and looks broken — which is how this path was described when it was
- * reported. */
-function postFile(
-  url: string,
-  file: File,
-  onProgress: (fraction: number) => void,
-): Promise<{ ingest_file_id?: number; duplicate?: boolean }> {
-  return new Promise((resolve, reject) => {
-    const form = new FormData();
-    form.set("file", file, file.name);
-    form.set("user_id", "caden");
-
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", url);
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) onProgress(e.loaded / e.total);
-    };
-    xhr.onerror = () =>
-      reject(
-        new Error(
-          "The ingest service could not be reached. Nothing was uploaded, so nothing was lost — it may be asleep; try again in a moment.",
-        ),
-      );
-    xhr.ontimeout = () => reject(new Error("The upload timed out before it finished."));
-    xhr.onload = () => {
-      let body: Record<string, unknown> = {};
-      try {
-        body = JSON.parse(xhr.responseText) as Record<string, unknown>;
-      } catch {
-        // Falls through to the status check, which produces a better message
-        // than a parse error ever did.
-      }
-      if (xhr.status >= 200 && xhr.status < 300) {
-        resolve(body as { ingest_file_id?: number; duplicate?: boolean });
-        return;
-      }
-      const detail =
-        typeof body.detail === "string"
-          ? body.detail
-          : xhr.responseText.slice(0, 300) || `${xhr.status}`;
-      reject(new Error(`The ingest service rejected ${file.name}: ${detail}`));
-    };
-    xhr.send(form);
-  });
 }
 
 /* Lives inside the Sessions screen since the 2026-12 redesign: Upload stopped
@@ -211,7 +161,7 @@ export default function AddSession() {
           );
 
         try {
-          const body = await postFile(target, file, (p) => patch((job) => ({ ...job, progress: p })));
+          const body = await postFile(target, file, (p) => patch((job) => ({ ...job, progress: p })), { role: "own" });
           patch((job) => ({
             ...job,
             state: body.duplicate ? "duplicate" : "queued",
@@ -595,6 +545,11 @@ export default function AddSession() {
                   <tr key={row.id}>
                     <td>
                       <span className="mono" style={{ fontSize: 11 }}>{row.filename}</span>
+                      {row.role === "reference" && (
+                        <span style={{ marginLeft: 8, fontSize: 10.5, color: dim(50) }}>
+                          reference{row.label ? ` · ${row.label}'s lap` : ""}
+                        </span>
+                      )}
                       {row.status === "failed" && row.error_detail && (
                         <div style={{ fontSize: 11, color: CH.loss, lineHeight: 1.5, marginTop: 3 }}>
                           {row.error_detail}

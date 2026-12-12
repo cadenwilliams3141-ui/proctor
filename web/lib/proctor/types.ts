@@ -34,6 +34,12 @@ export interface SessionMeta {
   track_config?: string | null;
   car_id?: number | null;
   car_path?: string | null;
+  /** "own" for the driver's sessions; "reference" for another driver's lap
+   *  added to compare against (migration 006). Absent reads as "own". */
+  role?: "own" | "reference";
+  /** The name the driver typed for whose lap a reference is. Never the name in
+   *  the file: the app has no login, so this is readable by anyone. */
+  reference_label?: string | null;
 }
 
 export interface Lap {
@@ -268,6 +274,10 @@ export interface IngestRow {
    *  no file at all — the user cannot tell whether to retry or to give up. */
   error_detail: string | null;
   uploaded_at: string;
+  /** What the file was added as: one of the driver's sessions, or another
+   *  driver's lap to compare against (with the name the driver typed). */
+  role?: "own" | "reference";
+  label?: string | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -779,3 +789,31 @@ export interface SessionBundle {
   map: { x_m: number[]; y_m: number[] };
   absences: ModuleAbsence[];
 }
+
+/** A lap from outside the open session that lap A can be set to: another
+ *  driver's reference lap, or the driver's own best from another session on
+ *  the same car and layout (docs/coaching/delta-teardown.md, Phase 2). */
+export interface AgainstOption {
+  kind: "reference" | "own";
+  session_id: string;
+  lap_number: number;
+  lap_time_s: number;
+  /** The typed name for a reference; null for the driver's own laps. */
+  label: string | null;
+  recorded_at: string | null;
+  session_type: string | null;
+  /** The upload it came from: how "Add someone's lap" finds the lap it added. */
+  ingest_file_id: number | null;
+}
+
+/** One such lap, loaded: what the views need to put it in slot A. */
+export interface AgainstLap extends AgainstOption {
+  trace: Trace;
+  /** That lap's lockups and wheelspin, as its own session recorded them. */
+  events: TrackEvent[];
+  /** Grip used on that lap, % of ITS driver's own envelope. null: not scored. */
+  traction_used: number | null;
+  /** Its session's track_map position_resolution, for line.ts. */
+  position_metrics: MetricPayloads;
+}
+

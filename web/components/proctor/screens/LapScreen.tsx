@@ -19,19 +19,32 @@ import { excludedReason } from "@/components/proctor/shell/LapRail";
 import NotDrawable from "@/components/proctor/ui/NotDrawable";
 import { buildCard, type Pillar } from "@/lib/proctor/card";
 import { CH, dim } from "@/lib/proctor/channels";
-import { coarsest, positionResolution } from "@/lib/proctor/line";
+import { coarsest } from "@/lib/proctor/line";
 import { adjacentApex, cornerAt, stepCursor } from "@/lib/proctor/scrub";
 import { pickCorner, useProctor } from "@/lib/proctor/store";
 import type { Trace } from "@/lib/proctor/types";
 
 export default function LapScreen() {
-  const { bundle, state, dispatch, traceA, traceB, readiness, referenceLap, cleanLaps, selectedCornerId } =
-    useProctor();
+  const {
+    bundle,
+    state,
+    dispatch,
+    traceA,
+    traceB,
+    traceOwn,
+    readiness,
+    cleanLaps,
+    selectedCornerId,
+    whoA,
+    whoB,
+    againstLap,
+    lineResolution,
+  } = useProctor();
 
-  const nameA = state.lapA === referenceLap ? "your best lap" : `lap ${state.lapA}`;
+  const nameA = whoA?.mid ?? "lap A";
 
   const card = useMemo(() => {
-    if (!bundle || !traceA || !traceB) return null;
+    if (!bundle || !traceA || !traceB || !whoA) return null;
     const clean = cleanLaps.map((n) => bundle.traces[n]).filter((t): t is Trace => t != null);
     return buildCard({
       corners: bundle.corners,
@@ -40,22 +53,26 @@ export default function LapScreen() {
       clean,
       events: bundle.events,
       trackLengthKm: bundle.session.track_length_km,
-      who: state.lapA === referenceLap ? "Your best lap" : `Lap ${traceA.lap_number}`,
-      positionResolutionM: coarsest(positionResolution(traceA, bundle.metrics)),
+      who: whoA,
+      // Grades and the ideal lap stay the driver's own, whatever lap A is.
+      own: traceOwn ?? undefined,
+      eventsA: againstLap ? againstLap.events : undefined,
+      positionResolutionM: coarsest(lineResolution),
     });
-  }, [bundle, traceA, traceB, cleanLaps, referenceLap, state.lapA]);
+  }, [bundle, traceA, traceB, traceOwn, cleanLaps, whoA, againstLap, lineResolution]);
 
   /* Either slot takes any lap with a trace, including ones left out of every
      automatic comparison. A left-out lap in a comparison must never pass for
      a clean one, so it is said above everything else. */
   const flagged = useMemo(() => {
     if (!bundle) return [];
-    return [state.lapA, state.lapB].flatMap((number) => {
+    // Lap A from outside the session is not one of this session's laps.
+    return [againstLap ? null : state.lapA, state.lapB].flatMap((number) => {
       const lap = bundle.laps.find((l) => l.lap_number === number);
       const reason = lap ? excludedReason(lap) : null;
       return reason ? [{ number, reason }] : [];
     });
-  }, [bundle, state.lapA, state.lapB]);
+  }, [bundle, state.lapA, state.lapB, againstLap]);
 
   /* The keyboard moves the shared cursor: arrows by a sample (shift: ten),
      [ and ] to the apex before or after it. Read through a ref so the
@@ -139,7 +156,7 @@ export default function LapScreen() {
             selected={selectedCornerId}
             onPick={(id) => dispatch(pickCorner(bundle.corners, id))}
             nameA={nameA}
-            nameB={`lap ${card.lapB}`}
+            nameB={whoB?.mid ?? `lap ${card.lapB}`}
             cursor={state.cursor}
             onScrub={(pct) => dispatch({ t: "cursor", cursor: pct })}
             /* Letting go inside a corner opens that corner below, so the

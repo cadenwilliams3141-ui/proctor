@@ -98,6 +98,25 @@ export function positionResolution(trace: Trace | null, metrics: MetricPayloads 
   return { northSouthM: g.ns, eastWestM: g.ew, why: "assumed" };
 }
 
+/** The coarser of two laps' grids, direction by direction. Since Phase 2 lap A
+ *  can come from another session, stored at another precision, and a gap
+ *  between two lines is only as fine as the coarser of them. */
+export function coarserOf(
+  a: PositionResolution | null,
+  b: PositionResolution | null,
+): PositionResolution | null {
+  if (!a) return b;
+  if (!b) return a;
+  const ca = Math.max(a.northSouthM, a.eastWestM);
+  const cb = Math.max(b.northSouthM, b.eastWestM);
+  const worse = ca >= cb ? a : b;
+  return {
+    northSouthM: Math.max(a.northSouthM, b.northSouthM),
+    eastWestM: Math.max(a.eastWestM, b.eastWestM),
+    why: worse.why,
+  };
+}
+
 /** The coarser of the two directions, which is what limits a sideways gap. */
 export const coarsest = (r: PositionResolution | null) => (r ? Math.max(r.northSouthM, r.eastWestM) : null);
 

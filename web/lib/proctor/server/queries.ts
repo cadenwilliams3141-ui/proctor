@@ -19,17 +19,27 @@ export interface SessionSummaryRow extends SessionMeta {
   pace: number[] | null;
 }
 
-/** Session summaries, newest first. Pass a session id for just that one.
+/* role and reference_label (migration 006) are read through to_jsonb(s), not
+   as columns: on a database where 006 has not run yet the key is simply absent
+   and every session reads as the driver's own, instead of every query failing
+   for the minute between a web deploy and the ingest service's next boot. */
+
+/** Session summaries, newest first. With no id, only the driver's OWN
+ *  sessions: a reference lap is someone else's driving and is never listed,
+ *  counted or opened as one of theirs. Pass an id for just that one, whatever
+ *  its role (the data route refuses to open a reference).
  *
  *  driver_name and driver_user_id are stored on `sessions` but deliberately NOT
  *  selected: the app has no login, so anything returned here is readable by
  *  anyone with the URL, and nothing on screen needs who drove. A reference lap
- *  from another driver will need a name; add it then, knowingly. */
+ *  is named by the label the driver typed (`reference_label`) instead. */
 export async function sessionSummaries(id: string | null): Promise<SessionSummaryRow[]> {
   const rows = await sql`
     SELECT s.id, s.track_name, s.car_name, s.session_type, s.session_num,
            s.track_length_km, s.wear_masked, s.recorded_at, f.filename,
            s.track_id, s.track_config, s.car_id, s.car_path,
+           coalesce(to_jsonb(s)->>'role', 'own') AS role,
+           to_jsonb(s)->>'reference_label' AS reference_label,
            count(l.id)::int AS lap_count,
            count(l.id) FILTER (
              WHERE l.is_valid AND NOT l.is_out_lap AND NOT l.is_anomalous
@@ -51,17 +61,20 @@ export async function sessionSummaries(id: string | null): Promise<SessionSummar
     FROM sessions s
     LEFT JOIN ingest_files f ON f.id = s.ingest_file_id
     LEFT JOIN laps l ON l.session_id = s.id
-    WHERE (${id}::bigint IS NULL OR s.id = ${id}::bigint)
+    WHERE (${id}::bigint IS NULL AND coalesce(to_jsonb(s)->>'role', 'own') = 'own')
+       OR s.id = ${id}::bigint
     GROUP BY s.id, f.filename
     ORDER BY s.recorded_at DESC NULLS LAST, s.id DESC
   `;
   return rows as unknown as SessionSummaryRow[];
 }
 
-/** The newest session's id, or null when nothing has been ingested yet. */
+/** The newest of the driver's own sessions, or null when there is none. A
+ *  reference added a minute ago is not "the session they just drove". */
 export async function latestSessionId(): Promise<string | null> {
   const rows = await sql`
-    SELECT id FROM sessions
+    SELECT id FROM sessions s
+    WHERE coalesce(to_jsonb(s)->>'role', 'own') = 'own'
     ORDER BY recorded_at DESC NULLS LAST, id DESC
     LIMIT 1
   `;
@@ -257,14 +270,18 @@ export async function savedCornerNames(
   }
 }
 
-/** The session's layout key, for writing a name. */
+/** The session's layout key, for writing a name, and whether it is the
+ *  driver's own (a reference cannot name the driver's corners). */
 export async function sessionLayout(
   sessionId: string,
-): Promise<{ user_id: string; track_id: number | null; track_name: string | null } | null> {
+): Promise<{ user_id: string; track_id: number | null; track_name: string | null; role: string } | null> {
   const rows = await sql`
-    SELECT user_id, track_id, track_name FROM sessions WHERE id = ${sessionId}::bigint
+    SELECT user_id, track_id, track_name, coalesce(to_jsonb(s)->>'role', 'own') AS role
+    FROM sessions s WHERE id = ${sessionId}::bigint
   `;
-  const r = (rows as unknown as { user_id: string; track_id: number | null; track_name: string | null }[])[0];
+  const r = (
+    rows as unknown as { user_id: string; track_id: number | null; track_name: string | null; role: string }[]
+  )[0];
   if (!r) return null;
   return { ...r, track_id: r.track_id == null ? null : Number(r.track_id) };
 }
@@ -323,3 +340,161 @@ export async function cornerMetrics(sessionId: string): Promise<Record<string, u
     (rows as unknown as { metric_key: string; payload: unknown }[]).map((m) => [m.metric_key, m.payload]),
   );
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Laps to compare against (Phase 2): other drivers' reference laps, and the
+// driver's own best from other sessions — only ever in the SAME CAR on the
+// SAME LAYOUT as the open session. The match is the ingest service's
+// (render-service/app/reference.py), repeated here on every read so a lap that
+// does not match can never be put beside one that it does not:
+//   layout: iRacing's track id where both sessions have one; else the display
+//           name AND the lap length within 1%.
+//   car:    iRacing's car id where both have one; else the car's display name.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface AgainstRow {
+  session_id: string;
+  kind: "own" | "reference";
+  label: string | null;
+  recorded_at: string | null;
+  session_type: string | null;
+  lap_number: number;
+  lap_time_s: number;
+  ingest_file_id: number | null;
+}
+
+function againstRow(r: Record<string, unknown>): AgainstRow {
+  return {
+    session_id: String(r.session_id),
+    kind: r.kind === "reference" ? "reference" : "own",
+    label: r.label == null ? null : String(r.label),
+    recorded_at: r.recorded_at == null ? null : String(r.recorded_at),
+    session_type: r.session_type == null ? null : String(r.session_type),
+    lap_number: Number(r.lap_number),
+    lap_time_s: Number(r.lap_time_s),
+    ingest_file_id: r.ingest_file_id == null ? null : Number(r.ingest_file_id),
+  };
+}
+
+/** Each matching session's fastest clean lap that has a stored trace,
+ *  quickest first. Empty when the open session is itself a reference. */
+export async function compareOptions(sessionId: string): Promise<AgainstRow[]> {
+  const rows = await sql`
+    WITH me AS (
+      SELECT id, user_id, track_id, track_name, track_length_km, car_id, car_name
+      FROM sessions m
+      WHERE m.id = ${sessionId}::bigint AND coalesce(to_jsonb(m)->>'role', 'own') = 'own'
+    )
+    SELECT s.id AS session_id,
+           coalesce(to_jsonb(s)->>'role', 'own') AS kind,
+           to_jsonb(s)->>'reference_label' AS label,
+           s.recorded_at, s.session_type, s.ingest_file_id,
+           b.lap_number, b.lap_time_s
+    FROM me
+    JOIN sessions s ON s.user_id = me.user_id AND s.id <> me.id
+    JOIN LATERAL (
+      SELECT l.lap_number, l.lap_time_s
+      FROM laps l
+      WHERE l.session_id = s.id
+        AND l.is_valid AND NOT l.is_out_lap AND NOT l.is_anomalous
+        AND l.lap_time_s IS NOT NULL
+        AND EXISTS (SELECT 1 FROM lap_traces t WHERE t.lap_id = l.id)
+      ORDER BY l.lap_time_s, l.lap_number
+      LIMIT 1
+    ) b ON true
+    WHERE (
+        (me.track_id IS NOT NULL AND s.track_id = me.track_id)
+        OR ((me.track_id IS NULL OR s.track_id IS NULL)
+            AND s.track_name = me.track_name
+            AND me.track_length_km IS NOT NULL AND s.track_length_km IS NOT NULL
+            AND abs(s.track_length_km - me.track_length_km) <= 0.01 * me.track_length_km)
+      )
+      AND (
+        (me.car_id IS NOT NULL AND s.car_id = me.car_id)
+        OR ((me.car_id IS NULL OR s.car_id IS NULL) AND s.car_name = me.car_name)
+      )
+    ORDER BY b.lap_time_s, s.id
+    LIMIT 60
+  `;
+  return (rows as unknown as Record<string, unknown>[]).map(againstRow);
+}
+
+/** One lap of another session, if that session matches the open one (same
+ *  car, same layout, and the open one is the driver's own). null otherwise:
+ *  the route then says why rather than drawing two laps that cannot be
+ *  compared. */
+export async function againstLapRow(
+  sessionId: string,
+  otherId: string,
+  lapNumber: number,
+): Promise<AgainstRow | null> {
+  const rows = await sql`
+    WITH me AS (
+      SELECT id, user_id, track_id, track_name, track_length_km, car_id, car_name
+      FROM sessions m
+      WHERE m.id = ${sessionId}::bigint AND coalesce(to_jsonb(m)->>'role', 'own') = 'own'
+    )
+    SELECT s.id AS session_id,
+           coalesce(to_jsonb(s)->>'role', 'own') AS kind,
+           to_jsonb(s)->>'reference_label' AS label,
+           s.recorded_at, s.session_type, s.ingest_file_id,
+           l.lap_number, l.lap_time_s
+    FROM me
+    JOIN sessions s ON s.user_id = me.user_id AND s.id <> me.id AND s.id = ${otherId}::bigint
+    JOIN laps l ON l.session_id = s.id AND l.lap_number = ${lapNumber}::int AND l.lap_time_s IS NOT NULL
+    WHERE (
+        (me.track_id IS NOT NULL AND s.track_id = me.track_id)
+        OR ((me.track_id IS NULL OR s.track_id IS NULL)
+            AND s.track_name = me.track_name
+            AND me.track_length_km IS NOT NULL AND s.track_length_km IS NOT NULL
+            AND abs(s.track_length_km - me.track_length_km) <= 0.01 * me.track_length_km)
+      )
+      AND (
+        (me.car_id IS NOT NULL AND s.car_id = me.car_id)
+        OR ((me.car_id IS NULL OR s.car_id IS NULL) AND s.car_name = me.car_name)
+      )
+  `;
+  const r = (rows as unknown as Record<string, unknown>[])[0];
+  return r ? againstRow(r) : null;
+}
+
+/** The metric blocks a lap from another session brings with it. */
+export async function againstMetrics(sessionId: string): Promise<Record<string, unknown>> {
+  const rows = await sql`
+    SELECT metric_key, payload FROM session_metrics
+    WHERE session_id = ${sessionId}::bigint
+      AND metric_key IN ('lockup_wheelspin', 'traction_circle', 'track_map')
+  `;
+  return Object.fromEntries(
+    (rows as unknown as { metric_key: string; payload: unknown }[]).map((m) => [m.metric_key, m.payload]),
+  );
+}
+
+/** Reference laps the driver has added, newest first, for the Sessions screen. */
+export async function referenceSummaries(): Promise<SessionSummaryRow[]> {
+  const rows = await sql`
+    SELECT s.id, s.track_name, s.car_name, s.session_type, s.session_num,
+           s.track_length_km, s.wear_masked, s.recorded_at, f.filename,
+           s.track_id, s.track_config, s.car_id, s.car_path,
+           'reference' AS role,
+           to_jsonb(s)->>'reference_label' AS reference_label,
+           count(l.id)::int AS lap_count,
+           count(l.id) FILTER (
+             WHERE l.is_valid AND NOT l.is_out_lap AND NOT l.is_anomalous
+               AND l.lap_time_s IS NOT NULL
+           )::int AS valid_laps,
+           min(l.lap_time_s) FILTER (
+             WHERE l.is_valid AND NOT l.is_out_lap AND NOT l.is_anomalous
+           ) AS best_lap_s,
+           NULL::real[] AS pace
+    FROM sessions s
+    LEFT JOIN ingest_files f ON f.id = s.ingest_file_id
+    LEFT JOIN laps l ON l.session_id = s.id
+    WHERE to_jsonb(s)->>'role' = 'reference'
+    GROUP BY s.id, f.filename
+    ORDER BY s.id DESC
+    LIMIT 100
+  `;
+  return rows as unknown as SessionSummaryRow[];
+}
+

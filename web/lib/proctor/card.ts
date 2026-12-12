@@ -17,6 +17,7 @@ import { cornerName } from "@/lib/proctor/cornerNames";
 import { smoothRing } from "@/lib/proctor/geometry";
 import { cornerBoundaries, cornerWindows, deltaCurve, elapsedCurve } from "@/lib/proctor/ledger";
 import { sidewaysSeries, smoothingWindow } from "@/lib/proctor/line";
+import type { LapWho } from "@/lib/proctor/against";
 import type { Corner, Trace, TrackEvent } from "@/lib/proctor/types";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -100,8 +101,14 @@ export interface PillarLine {
 }
 
 export interface Card {
+  /** Lap A's number IN ITS OWN SESSION, which since Phase 2 may not be this
+   *  one: never look it up in this session's laps. Name it with `nameA`. */
   lapA: number;
   lapB: number;
+  /** Lap A as keys and chips name it: "lap 6", "Alex", "your best, 16 Jul". */
+  nameA: string;
+  /** Lap A's lockups and wheelspin, from its own session's events. */
+  slipsA: { total: number; spin: number; lock: number };
   lapDelta: number;
   split: PhaseSplit;
   corners: CornerRead[];
@@ -404,15 +411,18 @@ export function nearestCorner(corners: Corner[], pct: number): Corner | null {
   return best;
 }
 
+/** `eventsA` are lap A's own session's events: since Phase 2 lap A can come
+ *  from another session, where lap numbers mean something else entirely. */
 export function gripSentence(
+  eventsA: TrackEvent[],
   events: TrackEvent[],
   corners: Corner[],
   lapA: number,
   lapB: number,
 ): { say: string; cornerId: number | null } {
-  const a = slipsOn(events, lapA);
+  const a = slipsOn(eventsA, lapA);
   const b = slipsOn(events, lapB);
-  if (a.total === 0 && b.total === 0) return { say: "No lockups or wheelspin on this lap or your best.", cornerId: null };
+  if (a.total === 0 && b.total === 0) return { say: "No lockups or wheelspin on this lap or on your best lap.", cornerId: null };
   // Where this lap's slips gathered, if they gathered anywhere.
   const counts = new Map<number, number>();
   for (const e of events.filter((x) => x.lap_number === lapB)) {
@@ -493,35 +503,55 @@ export function buildCard(input: {
   trackLengthKm?: number | null;
   /** Who lap A is, as the sentences name it. Lap A is the best lap unless the
    *  driver picked another, and then "Your best lap braked later" would be
-   *  untrue about the lap it describes: it reads "Lap 7 braked later". */
-  who?: string;
+   *  untrue about the lap it describes: it reads "Lap 7 braked later". A bare
+   *  string is the sentence form; a LapWho (against.ts) carries every form. */
+  who?: string | LapWho;
+  /** The driver's own best clean lap of THIS session. Grades and the ideal lap
+   *  are measured against it whatever lap A is: a reference lap from another
+   *  driver must never move the driver's own grades (CLAUDE.md). Omitted, lap A
+   *  is the driver's own and serves. */
+  own?: Trace;
+  /** Lap A's slip events when it comes from another session. Omitted, lap A's
+   *  slips are read from `events`. */
+  eventsA?: TrackEvent[];
   /** The session's position grid in metres (line.ts positionResolution). Sets
    *  how much the sideways gap is averaged; omitted, it is not averaged. */
   positionResolutionM?: number | null;
 }): Card {
   const { corners, a, b, clean, events } = input;
-  const who = input.who ?? "Your best lap";
-  const whoMid = who === "Your best lap" ? "your best lap" : who.replace(/^Lap/, "lap");
+  const whoIn = input.who ?? "Your best lap";
+  const who = typeof whoIn === "string" ? whoIn : whoIn.sentence;
+  const whoMid =
+    typeof whoIn !== "string" ? whoIn.mid : who === "Your best lap" ? "your best lap" : who.replace(/^Lap/, "lap");
+  const whoLine =
+    typeof whoIn !== "string" ? whoIn.line : who === "Your best lap" ? "your best line" : `${whoMid}'s line`;
   const voice = <T extends { say: string | null }>(x: T): T =>
     x.say == null ? x : { ...x, say: x.say.replace(/^Your best lap/, who).replace(/your best lap/g, whoMid) };
+  /* The grading baseline is always the driver's own lap. With lap A one of
+     theirs it is lap A; with lap A from elsewhere it is `own`. */
+  const base = input.own ?? a;
   const mps = (() => {
-    const len = lapLengthM(a, input.trackLengthKm ?? null);
-    return len == null ? null : len / a.speed.length;
+    const len = lapLengthM(base, input.trackLengthKm ?? null);
+    return len == null ? null : len / base.speed.length;
   })();
   const lineWindow = smoothingWindow(input.positionResolutionM ?? null);
   const { reads, split, lapDelta } = readCorners(corners, a, b, mps, lineWindow);
 
-  // Ranks need every clean lap's phases against the same lap A.
+  /* Ranks need every clean lap's phases against the same baseline. A rank does
+     not depend on which lap that is (each phase's time minus the baseline's),
+     but the baseline must be the driver's own so that nothing from outside the
+     session ever enters the pool. */
   const enough = clean.length >= MIN_GRADED_LAPS;
+  const splitBase = base === a ? split : readCorners(corners, base, b, mps).split;
   const pool = enough
     ? clean
         .filter((t) => t.lap_number !== b.lap_number)
-        .map((t) => (t.lap_number === a.lap_number ? { braking: 0, mid: 0, exit: 0, lap: t.lap_number } : { ...readCorners(corners, a, t, mps).split, lap: t.lap_number }))
+        .map((t) => (t.lap_number === base.lap_number ? { braking: 0, mid: 0, exit: 0, lap: t.lap_number } : { ...readCorners(corners, base, t, mps).split, lap: t.lap_number }))
     : [];
   const slipPool = enough
     ? clean.filter((t) => t.lap_number !== b.lap_number).map((t) => slipsOn(events, t.lap_number).total)
     : [];
-  const grade = (k: "braking" | "mid" | "exit") => (enough ? gradeOf(split[k], pool.map((p) => p[k])) : null);
+  const grade = (k: "braking" | "mid" | "exit") => (enough ? gradeOf(splitBase[k], pool.map((p) => p[k])) : null);
   const mark = (v: number): PillarLine["mark"] => ({
     value: `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(2)} s`,
     tone: v > MATCHED_BAND_S ? "loss" : v < -MATCHED_BAND_S ? "gain" : "plain",
@@ -531,7 +561,9 @@ export function buildCard(input: {
   const st = voice(steeringSentence(reads));
   const th = voice(throttleSentence(reads));
   const ln = voice(lineSentence(reads));
-  const gp = voice(gripSentence(events, corners, a.lap_number, b.lap_number));
+  const eventsA = input.eventsA ?? events;
+  const gp = voice(gripSentence(eventsA, events, corners, a.lap_number, b.lap_number));
+  const slipsA = slipsOn(eventsA, a.lap_number);
   const slipsB = slipsOn(events, b.lap_number);
   const lineMeasured = reads.filter((r) => r.apexOffsetM != null);
   const biggestOffset = lineMeasured.length
@@ -550,7 +582,7 @@ export function buildCard(input: {
       mark:
         biggestOffset == null
           ? { value: "—", tone: "plain" }
-          : { value: `${biggestOffset.toFixed(1)} m`, sub: "widest gap to your best line", tone: "plain" },
+          : { value: `${biggestOffset.toFixed(1)} m`, sub: `widest gap to ${whoLine}`, tone: "plain" },
       // Line has no time of its own: the middle of the corner is graded under
       // Steering. A grade here would be one invented for the sake of a column.
       grade: null,
@@ -568,10 +600,14 @@ export function buildCard(input: {
     },
   ];
 
-  const ideal = idealLap(corners, clean, a.lap_time_s);
+  // The ideal lap is the driver's own, under their own best: never under a
+  // reference lap's time.
+  const ideal = idealLap(corners, clean, base.lap_time_s);
   return {
     lapA: a.lap_number,
     lapB: b.lap_number,
+    nameA: typeof whoIn === "string" ? whoMid : whoIn.short,
+    slipsA,
     lapDelta,
     split,
     corners: reads,

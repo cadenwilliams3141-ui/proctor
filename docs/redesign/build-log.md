@@ -298,3 +298,82 @@ disagree. After a re-ingest, `track_map.position_resolution.file_type` answers i
   other screen is unaffected.
 - Phase 2: reference laps the driver adds.
 
+
+## 2026-12-12 — Phase 2: laps to compare against
+
+**Built**
+- **One "against" picker on the report card.** It sets lap A for every view: the card, the delta, the map,
+  the line distance, the traces and the lap rail. It offers:
+  - this session's best lap (the default), or any lap picked in the rail;
+  - the driver's own best from another session in the same car on the same layout ("Your best lap on
+    16 Jul");
+  - other drivers' laps the driver has added ("Alex's lap"), each marked "never graded".
+  - Beside each time, the gap to the driver's best lap of this session.
+- **"Add someone's lap".** Inside the picker: a name, a file, one button.
+  - The file goes from the browser straight to Render, like every upload (`lib/proctor/upload.ts`, now
+    shared with "Add a session"), marked `role=reference` with the typed name.
+  - Render keeps only the sessions in the file that match one of the driver's own sessions: same layout
+    (`track_id`, else track name and length within 1%) and same car (`car_id`, else car name).
+  - Anything else is refused with a sentence naming the car and track it was. Once parsed, the new lap is
+    picked automatically.
+- **Storage:** migration 006 adds `role` ('own' or 'reference') and the label to `ingest_files` and
+  `sessions`.
+  - A reference never widens the track boundary, never seeds or takes corner names, never appears in the
+    session list, and cannot be opened as a session (its data route answers 409).
+  - It is listed apart at `GET /api/references`.
+- **Names.** Every sentence, key and chip takes its name from `lib/proctor/against.ts`, so no view can call
+  Alex's lap "your best lap". The card reads "Alex's lap braked 73 m earlier into Turn 3".
+
+**Decided**
+- **The label is what the driver types, never the iRacing name in the file.** The site has no login and
+  its API is public; a name typed for the purpose is the only one we know the driver meant to show.
+- **Grades and the ideal lap stay the driver's own** whatever lap A is. The ranking pool and the phase
+  split are measured against the driver's best lap of this session, never against a reference.
+- **Grip used is not compared across drivers.** Each number is a share of that session's own envelope, so
+  side by side they would mislead; the Grip tab says so instead of showing them.
+- **Role is read through `to_jsonb(s)->>'role'`**, so the web app works whether or not migration 006 has
+  run yet. Vercel and Render deploy in either order.
+- **The web app asks before sending someone else's file.** Render's `/health` now says
+  `reference_laps: true`. An ingest service from before Phase 2 would ignore the role and store another
+  driver's file as one of the driver's own sessions; if the flag is missing, nothing is sent and the form
+  says why.
+- **A file keeps the role it was stored with.** Re-uploading one of your own sessions as a reference is
+  refused (409), so it can't drop out of your grades. The rig's re-ingest sends no role, so a reference
+  stays a reference.
+- **Alignment by lap fraction holds across sessions.** Measured on production data before relying on it
+  (task 2a). Along-track offset between two sessions' lines:
+
+  | Pair | Median | Max |
+  |---|---|---|
+  | Road Atlanta GT3 R, sessions 43 vs 32 | 0.00 m | 0.81 m |
+  | Navarra, Cadillac vs F4 | 0.00 m | 0.76 m |
+  | Miami, Audi GT3 vs 911 Cup | 0.00 m | 0.80 m |
+  | Two laps of the same session, for scale | — | 1.09 m |
+
+**Broke and fixed**
+- A file refused as a reference could not then be added as the driver's own. A file now keeps its stored
+  role only if it has stored sessions.
+- The upload form stuck at "Sending… 0%" in development: React's double mount cleared its "still on
+  screen" flag for good. Found from the screenshots, not the tests.
+- The card's "No lockups … or your best." and the gap chart's "Alex's lap's line" read wrongly once lap A
+  had a name. Both now take their names from `against.ts`.
+
+**Checked**
+- Web: 283 tests; tsc and next build clean. Render service: 51 tests (needs `requirements.txt`
+  installed). Parser: 141 pass, 6 golden skip.
+- Ingest end to end on a scratch Postgres (migrations 001–006 run twice), 11 cases:
+  - own upload; no label (400); bad role (400);
+  - other car and other layout (refused, with the sentence); matching reference (kept, label cleaned);
+  - own file re-sent as a reference (duplicate, stays own; forced: 409); rig re-ingest of a reference;
+  - refused file then uploaded as own; legacy match by name and length.
+- The web routes against that database: options, one lap, other-car refusal by URL, a reference never
+  opened as a session, the session list without references.
+- Screenshots on Road Atlanta: the picker, own best elsewhere, Alex, adding Sam, a refused F4 file, back
+  to this session's best. The other drivers in them were this session's own laps relabelled.
+
+**Next**
+- Push to main. Render runs migration 006 on its next boot. Until the new service is live, "Add someone's
+  lap" sends nothing and says the service is not updated yet; every other screen is unaffected.
+- Deleting a reference waits for a login.
+- Picking the ideal lap as lap A waits until it can be drawn as one trace.
+- Phase 3: fast after each stint.

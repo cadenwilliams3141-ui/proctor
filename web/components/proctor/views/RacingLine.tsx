@@ -42,7 +42,7 @@ import { fixed, fmtCornerGeometry } from "@/lib/proctor/format";
 import { gpsToLocal, projectAll, smoothRing, wrapIndex } from "@/lib/proctor/geometry";
 import { lapLengthM } from "@/lib/proctor/card";
 import { cornerLabel, cornerName } from "@/lib/proctor/cornerNames";
-import { coarsest, FINE_ENOUGH_M, insideGap, positionResolution, smoothingWindow, type PositionResolution } from "@/lib/proctor/line";
+import { coarsest, FINE_ENOUGH_M, insideGap, smoothingWindow, type PositionResolution } from "@/lib/proctor/line";
 import { pedalRuns, pedalShares, pedalStates, PEDAL_ON, type PedalState } from "@/lib/proctor/pedals";
 import { noteFor } from "@/lib/proctor/provenance";
 import { pctAt, sampleAt, unwrapInto } from "@/lib/proctor/scrub";
@@ -52,7 +52,7 @@ import { usePathScrub } from "@/lib/proctor/useScrub";
 import LineGap from "@/components/proctor/views/LineGap";
 
 export default function RacingLine() {
-  const { bundle, state, dispatch, traceA, traceB, selectedCornerId, ledger, readiness, referenceLap } =
+  const { bundle, state, dispatch, traceA, traceB, selectedCornerId, ledger, readiness, whoA, whoB, lineResolution } =
     useProctor();
   const [exaggeration, setExaggeration] = useState(1);
   const onExaggeration = useCallback((n: number) => setExaggeration(n), []);
@@ -61,12 +61,10 @@ export default function RacingLine() {
   const [colourBy, setColourBy] = useState<"lap" | "pedals">("lap");
   const [pedalLap, setPedalLap] = useState<"A" | "B">("A");
 
-  /* The position grid this session's laps sit on, and the sideways gap read
-     at the same averaging the report card used (line.ts). */
-  const resolution = useMemo(
-    () => positionResolution(traceA, bundle?.metrics ?? null),
-    [traceA, bundle],
-  );
+  /* The position grid the two laps sit on (the coarser of the two, since lap
+     A can come from another session), and the sideways gap read at the same
+     averaging the report card used (line.ts). */
+  const resolution = lineResolution;
   const resM = coarsest(resolution);
   const lineWindow = smoothingWindow(resM);
   const gap = useMemo(
@@ -76,8 +74,9 @@ export default function RacingLine() {
   const pedals = useMemo(() => {
     if (colourBy !== "pedals") return null;
     const t = pedalLap === "A" ? traceA : traceB;
-    return t ? { which: pedalLap, lap: t.lap_number, states: pedalStates(t) } : null;
-  }, [colourBy, pedalLap, traceA, traceB]);
+    const name = pedalLap === "A" ? whoA?.short ?? "lap A" : `lap ${t?.lap_number}`;
+    return t ? { which: pedalLap, name, states: pedalStates(t) } : null;
+  }, [colourBy, pedalLap, traceA, traceB, whoA]);
 
   if (readiness.state === "loading" || readiness.state === "error" || !bundle) {
     return <NotDrawable readiness={bundle ? readiness : { state: "loading" }} />;
@@ -98,8 +97,8 @@ export default function RacingLine() {
   const tb = bundle.trackBoundary;
   const geoBins = tb?.centre_x_m.length ?? tw?.centre_x_m.length ?? 1000;
   const selected = ledger?.corners.find((c) => c.corner.id === selectedCornerId)?.corner ?? bundle.corners[0] ?? null;
-  const nameA = state.lapA === referenceLap ? "your best lap" : `lap ${state.lapA}`;
-  const nameB = `lap ${state.lapB}`;
+  const nameA = whoA?.mid ?? "lap A";
+  const nameB = whoB?.mid ?? `lap ${state.lapB}`;
   const lenM = traceA ? lapLengthM(traceA, bundle.session.track_length_km) : null;
   const onCursor = (pct: number) => dispatch({ t: "cursor", cursor: pct });
 
@@ -115,9 +114,9 @@ export default function RacingLine() {
               <Caveat>
                 {`${cap(nameA)} is the straight line at zero; ${nameB} is the curve. Above zero ${nameB} was nearer the inside of the corner it was in, or the next one on a straight; below, it was wider. The report card's apex figures are read off this same curve. `}
                 {lineWindow > 1
-                  ? `Averaged over ${lineWindow} samples${lenM ? ` (about ${Math.round((lenM / gap.length) * lineWindow)} m of track)` : ""}: ${gridWords(resolution)}. `
+                  ? `Averaged over ${lineWindow} samples${lenM ? ` (about ${Math.round((lenM / gap.length) * lineWindow)} m of track)` : ""}: ${gridWords(resolution, whoA?.kind === "reference" || whoA?.kind === "own-elsewhere")}. `
                   : resolution
-                    ? `${gridWords(resolution)}, so nothing is averaged. `
+                    ? `${gridWords(resolution, whoA?.kind === "reference" || whoA?.kind === "own-elsewhere")}, so nothing is averaged. `
                     : ""}
                 {resolution?.why === "stored" ? "Re-ingesting the session keeps the file's own precision. " : ""}
                 Press and drag along it to move the marker on the map.
@@ -130,7 +129,8 @@ export default function RacingLine() {
               selectedId={selected?.id ?? null}
               cursor={state.cursor}
               onCursor={onCursor}
-              nameA={nameA}
+              lineA={whoA?.line ?? "lap A's line"}
+              lineB={whoB?.line ?? `${nameB}'s line`}
               nameB={nameB}
             />
           </Panel>
@@ -197,11 +197,11 @@ export default function RacingLine() {
           setColourBy={setColourBy}
           pedalLap={pedalLap}
           setPedalLap={setPedalLap}
-          lapA={state.lapA}
+          nameA={whoA?.short ?? "lap A"}
           lapB={state.lapB}
         />
         <span style={{ flex: 1 }} />
-        {pedals ? <PedalKey /> : <WidthKey surface={tb != null} />}
+        {pedals ? <PedalKey /> : <WidthKey surface={tb != null} a={whoA?.short ?? "lap A"} b={whoB?.short ?? "lap B"} />}
       </div>
 
       <div
@@ -243,10 +243,10 @@ export default function RacingLine() {
                 ? `Widths on this map are drawn ${exaggeration}× life size — at true scale a road a few metres wide is thinner than a hairline on a circuit this long. The corner view to the right is at true scale. `
                 : ""}
               {exaggeration > 1 && offsetWindow(exaggeration, resM) > 1
-                ? `Offsets are averaged over ${offsetWindow(exaggeration, resM)} of the lap's ${geoBins} bins before being magnified: ${gridWords(resolution)}, and magnifying that alongside the road would draw the rounding as sawtooth. `
+                ? `Offsets are averaged over ${offsetWindow(exaggeration, resM)} of the lap's ${geoBins} bins before being magnified: ${gridWords(resolution, whoA?.kind === "reference" || whoA?.kind === "own-elsewhere")}, and magnifying that alongside the road would draw the rounding as sawtooth. `
                 : ""}
               {pedals
-                ? `${cap(pedals.which === "A" ? nameA : nameB)} is coloured by pedal: brake or throttle counts once it is past ${Math.round(PEDAL_ON * 100)}% of its travel, and "both" is the two at once. The brake is the pedal under your foot, before the ABS. `
+                ? `${cap(pedals.which === "A" ? nameA : nameB)} is coloured by pedal: brake or throttle counts once it is past ${Math.round(PEDAL_ON * 100)}% of its travel, and "both" is the two at once. The brake is the pedal under the driver's foot, before the ABS. `
                 : ""}
               {tb && surfaceWidth > 0 && surfaceWidth < 8
                 ? `Only ${fixed(surfaceWidth, 1)} m of road has been measured here on average, which is why much of the map is a thin ribbon. The surface is the furthest out the sim still called you on track, so where you took the same line every lap there is nothing wider to find — that is a fact about the driving, not about the circuit. One slow lap down each edge fills it in. `
@@ -285,8 +285,8 @@ export default function RacingLine() {
             foot={
               <Caveat>
                 Metres here are real metres. {tb
-                  ? "The road is where the sim still called the car on track; lap A and lap B are your lines through it."
-                  : "Lap A and lap B are picked out — the spread between them is how much your line moved through this corner."}
+                  ? `The road is where the sim still called the car on track; ${nameA} and ${nameB} are drawn through it.`
+                  : `${whoA?.sentence ?? "Lap A"} and ${nameB} are picked out — the spread between them is how far apart the two lines ran through this corner.`}
               </Caveat>
             }
           >
@@ -341,16 +341,18 @@ const cap = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
 
 /** The position grid in words, for a caveat. Every figure comes from the
  *  session's own coordinates or the parser's reading of the file. */
-function gridWords(r: PositionResolution | null): string {
-  if (!r) return "the position grid for this session is not known";
+function gridWords(r: PositionResolution | null, outside = false): string {
+  if (!r) return "the position grid for these laps is not known";
   const ns = r.northSouthM;
   const ew = r.eastWestM;
   if (Math.max(ns, ew) <= FINE_ENOUGH_M) {
-    return "this file records position to well under a centimetre";
+    return "these files record position to well under a centimetre";
   }
   const size = `${fixed(ns, 2)} m north–south by ${fixed(ew, 2)} m east–west`;
   if (r.why === "stored") {
-    return `this session was stored before positions were kept at full precision, which lands every position on a grid ${size}`;
+    // With lap A from another session, either session may be the old one.
+    const which = outside ? "at least one of these two sessions was" : "this session was";
+    return `${which} stored before positions were kept at full precision, which lands every position on a grid ${size}`;
   }
   if (r.why === "file") return `the .ibt records position on a grid ${size}`;
   return `positions are assumed to sit on a single-precision grid, ${size} here`;
@@ -384,14 +386,14 @@ function ColourBy({
   setColourBy,
   pedalLap,
   setPedalLap,
-  lapA,
+  nameA,
   lapB,
 }: {
   colourBy: "lap" | "pedals";
   setColourBy: (v: "lap" | "pedals") => void;
   pedalLap: "A" | "B";
   setPedalLap: (v: "A" | "B") => void;
-  lapA: number | null;
+  nameA: string;
   lapB: number | null;
 }) {
   const seg = (on: boolean): React.CSSProperties => ({
@@ -418,7 +420,7 @@ function ColourBy({
           setPedalLap("A");
         }}
       >
-        Pedals, lap {lapA}
+        Pedals, {nameA}
       </button>
       <button
         type="button"
@@ -436,14 +438,14 @@ function ColourBy({
   );
 }
 
-function WidthKey({ surface = false }: { surface?: boolean }) {
+function WidthKey({ surface = false, a, b }: { surface?: boolean; a: string; b: string }) {
   return (
     <div style={{ display: "flex", gap: 12, alignItems: "center", fontSize: 10, color: dim(42), whiteSpace: "nowrap" }}>
       <Key color={surface ? "rgba(233,233,237,.14)" : "rgba(145,132,217,.20)"}
            label={surface ? "track" : "every line"} />
       {surface && <Key color="rgba(145,132,217,.26)" label="where you drove" />}
-      <Key color={CH.a} label="lap A" />
-      <Key color={CH.b} label="lap B" />
+      <Key color={CH.a} label={a} />
+      <Key color={CH.b} label={b} />
     </div>
   );
 }
@@ -733,7 +735,7 @@ function FullCircuit({
   onCursor: (pct: number) => void;
   onExaggeration: (n: number) => void;
   resM: number | null;
-  pedals: { which: "A" | "B"; lap: number; states: PedalState[] } | null;
+  pedals: { which: "A" | "B"; name: string; states: PedalState[] } | null;
 }) {
   const geo = useMemo(() => {
     const centre = centreOf(tb, tw);
@@ -947,7 +949,7 @@ function CornerZoom({
   traceB: Trace | null;
   /** The shared cursor, a lap fraction. Dots on both lines while it is here. */
   cursor: number;
-  pedals: { which: "A" | "B"; lap: number; states: PedalState[] } | null;
+  pedals: { which: "A" | "B"; name: string; states: PedalState[] } | null;
 }) {
   const geo = useMemo(() => {
     const centre = centreOf(tb, tw);
@@ -1136,7 +1138,7 @@ function CornerZoom({
         </div>
         {shares && pedals && (
           <div>
-            <Eyebrow size={9}>{`lap ${pedals.lap}, through this stretch`}</Eyebrow>
+            <Eyebrow size={9}>{`${pedals.name}, through this stretch`}</Eyebrow>
             <div className="num" style={{ fontSize: 12, color: dim(62), marginTop: 4, display: "flex", gap: 8 }}>
               {(Object.keys(PEDAL_COLOR) as PedalState[])
                 .filter((k) => shares[k] > 0)

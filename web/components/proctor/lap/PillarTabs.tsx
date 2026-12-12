@@ -445,9 +445,9 @@ function Braking({ bundle, card, a, b, read, span, apex, cursorAt, onCursor }: C
             <Stat
               label="Brake point"
               value={moved(read.brakeAtA, read.brakeAtB) ?? "—"}
-              sub={read.brakeAtB == null ? "no braking found here on this lap" : `this lap, against lap ${card.lapA}`}
+              sub={read.brakeAtB == null ? "no braking found here on this lap" : `this lap, against ${card.nameA}`}
             />
-            <Stat label="Slowest point" value={kmhOf(read.minSpeedB)} sub={`lap ${card.lapA}: ${kmhOf(read.minSpeedA)}`} />
+            <Stat label="Slowest point" value={kmhOf(read.minSpeedB)} sub={`${card.nameA}: ${kmhOf(read.minSpeedA)}`} />
             <Stat label="Braking zone" value={signedS(read.braking)} sub="time lost or gained" tone={toneOf(read.braking)} />
           </Stats>
           <CornerTrace
@@ -461,11 +461,11 @@ function Braking({ bundle, card, a, b, read, span, apex, cursorAt, onCursor }: C
             fmt={(v) => `${Math.round(v)}`}
             unit="brake %"
             markers={markers}
-            ariaLabel={`Brake pedal through ${cornerName(read.corner)}, lap ${card.lapA} against lap ${card.lapB}`}
+            ariaLabel={`Brake pedal through ${cornerName(read.corner)}, ${card.nameA} against lap ${card.lapB}`}
             cursor={cursorAt}
             onCursor={onCursor}
           />
-          <LapKey lapA={card.lapA} lapB={card.lapB} />
+          <LapKey a={card.nameA} b={`lap ${card.lapB}`} />
         </>
       )}
 
@@ -528,8 +528,8 @@ function Steering({ bundle, card, a, b, read, span, apex, cursorAt, onCursor }: 
       ) : (
         <>
           <Stats>
-            <Stat label="Most lock" value={`${Math.round(read.lockB)}°`} sub={`lap ${card.lapA}: ${Math.round(read.lockA)}°`} />
-            <Stat label="Apex speed" value={kmhOf(read.minSpeedB)} sub={`lap ${card.lapA}: ${kmhOf(read.minSpeedA)}`} />
+            <Stat label="Most lock" value={`${Math.round(read.lockB)}°`} sub={`${card.nameA}: ${Math.round(read.lockA)}°`} />
+            <Stat label="Apex speed" value={kmhOf(read.minSpeedB)} sub={`${card.nameA}: ${kmhOf(read.minSpeedA)}`} />
             <Stat label="Mid-corner" value={signedS(read.mid)} sub="time lost or gained" tone={toneOf(read.mid)} />
           </Stats>
           <CornerTrace
@@ -541,11 +541,11 @@ function Steering({ bundle, card, a, b, read, span, apex, cursorAt, onCursor }: 
             metresPerSample={card.metresPerSample}
             fmt={(v) => `${Math.round(v)}°`}
             unit="steering"
-            ariaLabel={`Steering angle through ${cornerName(read.corner)}, lap ${card.lapA} against lap ${card.lapB}`}
+            ariaLabel={`Steering angle through ${cornerName(read.corner)}, ${card.nameA} against lap ${card.lapB}`}
             cursor={cursorAt}
             onCursor={onCursor}
           />
-          <LapKey lapA={card.lapA} lapB={card.lapB} />
+          <LapKey a={card.nameA} b={`lap ${card.lapB}`} />
         </>
       )}
 
@@ -628,10 +628,10 @@ function Throttle({ bundle, card, a, b, read, span, apex, cursorAt, onCursor }: 
             <Stat
               label="Back on the throttle"
               value={moved(read.pickupAtA, read.pickupAtB) ?? "—"}
-              sub={`this lap, against lap ${card.lapA}`}
+              sub={`this lap, against ${card.nameA}`}
             />
-            <Stat label="Flat out" value={moved(read.fullAtA, read.fullAtB) ?? "—"} sub={read.fullAtB == null ? "not flat out before the next corner" : `this lap, against lap ${card.lapA}`} />
-            <Stat label="Exit speed" value={kmhOf(read.exitSpeedB)} sub={`lap ${card.lapA}: ${kmhOf(read.exitSpeedA)}`} />
+            <Stat label="Flat out" value={moved(read.fullAtA, read.fullAtB) ?? "—"} sub={read.fullAtB == null ? "not flat out before the next corner" : `this lap, against ${card.nameA}`} />
+            <Stat label="Exit speed" value={kmhOf(read.exitSpeedB)} sub={`${card.nameA}: ${kmhOf(read.exitSpeedA)}`} />
             <Stat label="Exit" value={signedS(read.exit)} sub="time lost or gained" tone={toneOf(read.exit)} />
           </Stats>
           <div className="seg" style={{ display: "inline-flex", marginBottom: 8 }}>
@@ -660,11 +660,11 @@ function Throttle({ bundle, card, a, b, read, span, apex, cursorAt, onCursor }: 
             unit={view === "throttle" ? "throttle %" : view === "rpm" ? "rpm" : "gear"}
             markers={markers}
             step={view === "gears"}
-            ariaLabel={`${view} through ${cornerName(read.corner)}, lap ${card.lapA} against lap ${card.lapB}`}
+            ariaLabel={`${view} through ${cornerName(read.corner)}, ${card.nameA} against lap ${card.lapB}`}
             cursor={cursorAt}
             onCursor={onCursor}
           />
-          <LapKey lapA={card.lapA} lapB={card.lapB} />
+          <LapKey a={card.nameA} b={`lap ${card.lapB}`} />
         </>
       )}
 
@@ -701,9 +701,15 @@ function Throttle({ bundle, card, a, b, read, span, apex, cursorAt, onCursor }: 
 
 function Grip({ bundle, card }: Ctx) {
   const evB = useMemo(() => bundle.events.filter((e) => e.lap_number === card.lapB), [bundle.events, card.lapB]);
-  const sA = slipsOn(bundle.events, card.lapA);
+  const { againstLap } = useProctor();
+  // Lap A's slips come from its own session (card.ts), which since Phase 2 may
+  // not be this one.
+  const sA = card.slipsA;
   const sB = slipsOn(bundle.events, card.lapB);
-  const usedA = bundle.traction.laps[card.lapA];
+  /* Grip used is a share of a driver's OWN envelope from their own session.
+     For a lap from outside this session that is a different envelope, so the
+     two percentages would not be measuring the same thing. */
+  const usedA = againstLap ? null : bundle.traction.laps[card.lapA];
   const usedB = bundle.traction.laps[card.lapB];
   const grip = bundle.grip;
   const drift = grip?.stint;
@@ -716,11 +722,17 @@ function Grip({ bundle, card }: Ctx) {
     <>
       <Stats>
         <Stat label="Slips this lap" value={`${sB.total}`} sub={`${sB.lock} lockup${sB.lock === 1 ? "" : "s"}, ${sB.spin} wheelspin`} />
-        <Stat label={`Slips on lap ${card.lapA}`} value={`${sA.total}`} sub={`${sA.lock} lockup${sA.lock === 1 ? "" : "s"}, ${sA.spin} wheelspin`} />
+        <Stat label={`Slips on ${card.nameA}`} value={`${sA.total}`} sub={`${sA.lock} lockup${sA.lock === 1 ? "" : "s"}, ${sA.spin} wheelspin`} />
         <Stat
           label="How much of your grip you used"
           value={usedB != null ? `${usedB.toFixed(0)}%` : "—"}
-          sub={usedA != null ? `lap ${card.lapA}: ${usedA.toFixed(0)}%` : "not scored"}
+          sub={
+            usedA != null
+              ? `${card.nameA}: ${usedA.toFixed(0)}%`
+              : againstLap
+                ? `not compared with ${card.nameA}: each is a share of its own session's grip`
+                : "not scored"
+          }
         />
       </Stats>
 

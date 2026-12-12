@@ -33,7 +33,8 @@ export default function LineGap({
   selectedId,
   cursor,
   onCursor,
-  nameA,
+  lineA,
+  lineB,
   nameB,
 }: {
   gap: (number | null)[];
@@ -42,7 +43,10 @@ export default function LineGap({
   /** Lap fraction. */
   cursor: number;
   onCursor: (pct: number) => void;
-  nameA: string;
+  /** Whose line each is: "your best line", "Alex's line", "lap 7's line". */
+  lineA: string;
+  lineB: string;
+  /** Lap B in a sentence: "lap 7". */
   nameB: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -113,7 +117,7 @@ export default function LineGap({
         width={W}
         height={H}
         role="img"
-        aria-label={`How far ${nameB}'s line was from ${nameA}'s, sideways, round the lap`}
+        aria-label={`How far ${lineB} was from ${lineA}, sideways, round the lap`}
         style={{ display: "block", cursor: "crosshair", touchAction: "pan-y", userSelect: "none" }}
         onPointerDown={(e) => {
           if (e.button !== 0) return;
@@ -189,7 +193,7 @@ export default function LineGap({
             <circle cx={cx} cy={geom.Y(here)} r={3.6} fill={CH.b} stroke={INK.bg} strokeWidth={1.2} />
           )}
           <text x={flip ? cx - 6 : cx + 6} y={T + 12} textAnchor={flip ? "end" : "start"} fontSize={10.5} fill={dim(70)}>
-            {gapWords(here ?? null, nameA, nameB)}
+            {gapWords(here ?? null, lineA, nameB)}
           </text>
         </g>
       </svg>
@@ -198,8 +202,8 @@ export default function LineGap({
 }
 
 /** The cursor's reading in words. Describes; never advises. */
-export function gapWords(v: number | null, nameA: string, nameB: string): string {
+export function gapWords(v: number | null, lineA: string, nameB: string): string {
   if (v == null || !Number.isFinite(v)) return "no reading here";
-  if (Math.abs(v) < SAME_LINE_M) return `${nameB} on ${nameA}'s line`;
+  if (Math.abs(v) < SAME_LINE_M) return `${nameB} on ${lineA}`;
   return `${nameB} ${Math.abs(v).toFixed(1)} m ${v > 0 ? "nearer the inside" : "wider"}`;
 }

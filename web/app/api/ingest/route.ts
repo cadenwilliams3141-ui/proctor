@@ -30,15 +30,17 @@ export async function GET() {
   return guarded(async () => {
     const rows = await sql`
       (
-        SELECT id, filename, status, error_detail, uploaded_at
-        FROM ingest_files WHERE status <> 'done'
+        SELECT id, filename, status, error_detail, uploaded_at,
+               coalesce(to_jsonb(f)->>'role', 'own') AS role, to_jsonb(f)->>'label' AS label
+        FROM ingest_files f WHERE status <> 'done'
         ORDER BY uploaded_at DESC
         LIMIT 25
       )
       UNION ALL
       (
-        SELECT id, filename, status, error_detail, uploaded_at
-        FROM ingest_files WHERE status = 'done'
+        SELECT id, filename, status, error_detail, uploaded_at,
+               coalesce(to_jsonb(f)->>'role', 'own') AS role, to_jsonb(f)->>'label' AS label
+        FROM ingest_files f WHERE status = 'done'
         ORDER BY uploaded_at DESC
         LIMIT ${RECENT_DONE}
       )
@@ -54,6 +56,8 @@ export async function GET() {
             ? "This file failed, but the ingest service recorded no reason for it. The file is on the server; the parser's error was lost."
             : f.error_detail,
         uploaded_at: f.uploaded_at,
+        role: f.role === "reference" ? ("reference" as const) : ("own" as const),
+        label: f.label ?? null,
       }))
       // Newest first across both halves of the union. Sorted on the parsed
       // timestamp: the driver treats "pending" as "the file I just drove", and

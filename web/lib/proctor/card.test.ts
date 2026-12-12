@@ -177,6 +177,41 @@ describe("grades", () => {
   });
 });
 
+describe("buildCard against a lap from outside the session", () => {
+  const clean = [0.39, 0.395, 0.385, 0.4].map((b, i) =>
+    lap({ lap: 10 + i, brakeOn: b, vMin: 21, pickup: 0.53, full: 0.61 }),
+  );
+  // Another driver's lap, quicker everywhere, and numbered like one of ours.
+  const alex = lap({ lap: 5, brakeOn: 0.43, vMin: 26, pickup: 0.5, full: 0.56 });
+  const who = { kind: "reference" as const, short: "Alex", sentence: "Alex's lap", mid: "Alex's lap", line: "Alex's line" };
+
+  it("never moves the driver's own grades or ideal lap", () => {
+    const mine = buildCard({ corners: [corner], a: best, b: early, clean: [best, ...clean], events: [] });
+    const vsAlex = buildCard({ corners: [corner], a: alex, b: early, clean: [best, ...clean], events: [], own: best, who });
+    expect(vsAlex.lines.map((l) => l.grade)).toEqual(mine.lines.map((l) => l.grade));
+    expect(vsAlex.ideal).toEqual(mine.ideal);
+    // ...while the gap itself is to Alex's lap.
+    expect(vsAlex.lapDelta).toBeGreaterThan(mine.lapDelta);
+  });
+
+  it("names the other driver's lap in every sentence and never calls it the driver's", () => {
+    const card = buildCard({ corners: [corner], a: alex, b: early, clean: [best, early], events: [], own: best, who });
+    const said = card.lines.map((l) => l.say ?? "").join(" ");
+    expect(said).toMatch(/Alex's lap/);
+    expect(said).not.toMatch(/your best/i);
+    expect(card.lines.find((l) => l.pillar === "line")!.mark.sub).toBe("widest gap to Alex's line");
+    expect(card.nameA).toBe("Alex");
+  });
+
+  it("counts lap A's slips from its own session, not from this one's lap of the same number", () => {
+    const here: TrackEvent[] = [{ kind: "lockup", pct: 0.45, lap_number: 5 }];
+    const theirs: TrackEvent[] = [];
+    const card = buildCard({ corners: [corner], a: alex, b: early, clean: [best, early], events: here, eventsA: theirs, own: best, who });
+    expect(card.slipsA.total).toBe(0);
+    expect(card.lines.find((l) => l.pillar === "grip")!.say).toBe("No lockups or wheelspin on this lap or on Alex's lap.");
+  });
+});
+
 describe("idealLap", () => {
   it("is never slower than the best lap, and is quicker when laps shine in different places", () => {
     const corner2: Corner = { id: 2, start_pct: 0.85, apex_pct: 0.9, end_pct: 0.95, radius_m: 60, dir: "right" };

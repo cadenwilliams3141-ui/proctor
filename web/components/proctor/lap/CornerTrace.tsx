@@ -252,16 +252,16 @@ function niceStep(raw: number): number {
 }
 
 /** The legend under every corner trace: which colour is which lap. */
-export function LapKey({ lapA, lapB }: { lapA: number; lapB: number }) {
+export function LapKey({ a, b }: { a: string; b: string }) {
   return (
     <div style={{ display: "flex", gap: 14, fontSize: 11.5, color: dim(60) }}>
       <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
         <span style={{ width: 14, height: 3, borderRadius: 2, background: CH.a }} />
-        lap {lapA}
+        {a}
       </span>
       <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
         <span style={{ width: 14, height: 3, borderRadius: 2, background: CH.b }} />
-        lap {lapB}
+        {b}
       </span>
     </div>
   );

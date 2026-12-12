@@ -52,6 +52,7 @@ export async function POST(req: Request) {
     const layout = await sessionLayout(sessionId);
     if (!layout) return NextResponse.json({ error: `session ${sessionId} not found` }, { status: 404 });
     if (!layout.track_name && layout.track_id == null) return bad("this session does not say which track it was");
+    if (layout.role !== "own") return bad("corners are named from one of your own sessions, not a reference lap");
 
     let existing;
     try {

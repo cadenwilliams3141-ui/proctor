@@ -1,9 +1,16 @@
 """Chassis, cockpit and powertrain.
 
-A front-mid V8 (block behind the front axle line), a carbon prop shaft down a
-tunnel to a rear transaxle, a fuel cell behind the seat, a steel shell with a
-welded cage. The driver sits on the left. Shapes are simplified: they read as
-the right parts in the right places, not as engineering drawings.
+A 911's layout: a water-cooled flat-six hung behind the rear axle, its
+gearbox ahead of it with the differential on the axle line, so there is no
+prop shaft. The radiator sits in the nose and its pipes run the length of the
+car to the engine; the fuel cell sits ahead of the driver's feet. A steel
+shell with a welded cage. The driver sits on the left. Shapes are simplified:
+they read as the right parts in the right places, not as engineering drawings.
+
+Published (911 GT3 R, 992): rear flat-six, 4.2 L; six-speed sequential
+gearbox; double wishbones at the front, multilink at the rear. Not published,
+and drawn here from 911 practice: where the radiator, the fuel cell, the oil
+tank and the airbox sit.
 """
 
 from __future__ import annotations
@@ -14,125 +21,137 @@ import numpy as np
 
 import body
 import geom as G
-from parts import SIDES, Part, ball, cylinder_x, rod, rounded_box, sided
+from parts import SIDES, Part, cylinder_x, rod, rounded_box, sided
 
+ZF, ZR = body.ZF, body.ZR
 DRIVER_X = 0.36
-CRANK = np.array([0.0, 0.30])          # crank centre, front view (x, y)
-BLOCK_Z = (0.64, 1.24)                 # block's back and front faces
-BANK = math.radians(45)
+CRANK_Y = 0.30
+ENGINE_Z = (-2.06, -1.50)              # engine's back and front faces
+CYL_Z = (-1.63, -1.79, -1.95)          # the three cylinders on each bank
+BULKHEAD_F, BULKHEAD_R = 0.78, -0.80   # the cockpit's front and back walls
 
 
-def _bank_box(sign: float, centre_r: float, half_len: float, half_w: float, z0: float, z1: float) -> G.Mesh:
-    """A box on one cylinder bank's axis, `centre_r` out from the crank."""
-    a = np.array([sign * math.sin(BANK), math.cos(BANK)])
-    b = np.array([a[1], -a[0]])
-    c = CRANK + a * centre_r
-    poly = [c - a * half_len - b * half_w, c - a * half_len + b * half_w, c + a * half_len + b * half_w,
-            c + a * half_len - b * half_w]
-    return G.prism(np.array(poly), "z", z0, z1)
+def _along_z(profile, x: float, y: float, z: float) -> G.Mesh:
+    """A lathe whose axis runs toward the nose from (x, y, z)."""
+    return G.transform(G.lathe(profile, 24, closed=False), rot=G.rot_y(-math.pi / 2), move=(x, y, z))
 
 
 # ── Powertrain ───────────────────────────────────────────────────────────────
 
 
 def engine_block() -> G.Mesh:
-    z0, z1 = BLOCK_Z
-    pan = rounded_box(-0.17, 0.17, 0.125, 0.25, z0 + 0.04, z1 - 0.06, 0.03)
-    case = rounded_box(-0.23, 0.23, 0.22, 0.34, z0, z1, 0.04)
-    banks = [_bank_box(s, 0.16, 0.13, 0.095, z0, z1) for s in (1, -1)]
-    timing = rounded_box(-0.20, 0.20, 0.18, 0.50, z1, z1 + 0.05, 0.06)
-    pulley = G.transform(G.lathe([(0.0, 0.0), (0.075, 0.0), (0.075, 0.035), (0.0, 0.035)], 24, closed=False),
-                         rot=G.rot_y(-math.pi / 2), move=(0, 0.25, z1 + 0.05))
-    return G.merge(pan, case, *banks, timing, pulley)
+    """Crankcase, the six finned barrels (each bank's three a little staggered,
+    as a boxer's are), the sump and the belt drive at the back."""
+    z0, z1 = ENGINE_Z
+    case = rounded_box(-0.17, 0.17, 0.17, 0.43, z0, z1, 0.05)
+    sump = rounded_box(-0.14, 0.14, 0.10, 0.19, z0 + 0.05, z1 - 0.05, 0.03)
+    barrels = []
+    for s in (1, -1):
+        for z in CYL_Z:
+            zc = z + (0.025 if s > 0 else -0.025)
+            barrels.append(G.transform(cylinder_x(0.066, 0.16, 0.33, 20), move=(0, CRANK_Y, zc)) if s > 0 else
+                           G.transform(cylinder_x(0.066, -0.33, -0.16, 20), move=(0, CRANK_Y, zc)))
+            for k in range(3):
+                x = s * (0.20 + 0.045 * k)
+                barrels.append(G.transform(cylinder_x(0.078, x - 0.006, x + 0.006, 20), move=(0, CRANK_Y, zc)))
+    belt_drive = _along_z([(0.0, 0.0), (0.085, 0.0), (0.085, 0.035), (0.0, 0.035)], 0, 0.36, z0 - 0.04)
+    cover = rounded_box(-0.15, 0.15, 0.20, 0.44, z0 - 0.03, z0 + 0.005, 0.05)
+    return G.merge(case, sump, *barrels, belt_drive, cover)
 
 
 def cylinder_head(sign: float) -> G.Mesh:
-    z0, z1 = BLOCK_Z
-    head = _bank_box(sign, 0.285, 0.05, 0.105, z0 + 0.01, z1 - 0.01)
-    cover = _bank_box(sign, 0.345, 0.025, 0.085, z0 + 0.03, z1 - 0.03)
-    return G.merge(head, cover)
+    """One bank's head and cam cover, at the outer ends of its barrels."""
+    z0, z1 = CYL_Z[-1] - 0.10, CYL_Z[0] + 0.10
+    head = rounded_box(0.33, 0.405, 0.20, 0.42, z0, z1, 0.02)
+    cover = rounded_box(0.405, 0.44, 0.23, 0.39, z0 + 0.02, z1 - 0.02, 0.015)
+    m = G.merge(head, cover)
+    return m if sign > 0 else G.mirror_x(m)
 
 
 def intake_plenum() -> G.Mesh:
-    z0, z1 = BLOCK_Z
-    plenum = rounded_box(-0.16, 0.16, 0.50, 0.70, z0 + 0.05, z1 - 0.04, 0.06)
-    throttle = G.transform(G.lathe([(0.0, 0.0), (0.055, 0.0), (0.055, 0.11), (0.0, 0.11)], 24, closed=False),
-                           rot=G.rot_y(-math.pi / 2), move=(0, 0.62, z1 - 0.06))
+    """The plenum over the crankcase, three runners down to the top of each
+    head, and the throttle body at its front."""
+    z0, z1 = CYL_Z[-1] - 0.07, CYL_Z[0] + 0.07
+    plenum = rounded_box(-0.20, 0.20, 0.52, 0.66, z0, z1, 0.05)
     runners = []
     for s in (1, -1):
-        for z in np.linspace(z0 + 0.10, z1 - 0.10, 4):
-            runners.append(rod((s * 0.10, 0.56, z), (s * 0.17, 0.50, z), 0.026, 8))
-    return G.merge(plenum, throttle, *runners)
+        for z in CYL_Z:
+            zc = z + (0.025 if s > 0 else -0.025)
+            path = np.array([(s * 0.16, 0.58, zc), (s * 0.30, 0.55, zc), (s * 0.37, 0.43, zc)])
+            runners.append(G.tube(G.fillet(path, 0.06, 4), 0.028, 10))
+    throttle = _along_z([(0.0, 0.0), (0.055, 0.0), (0.055, 0.10), (0.0, 0.10)], 0, 0.60, z1)
+    return G.merge(plenum, *runners, throttle)
 
 
 def airbox() -> G.Mesh:
-    rings = []
-    for z, hw, y0, y1 in ((1.17, 0.07, 0.57, 0.67), (1.30, 0.17, 0.55, 0.75), (1.62, 0.21, 0.55, 0.78),
-                          (1.86, 0.30, 0.56, 0.70), (1.94, 0.33, 0.57, 0.68)):
-        sec = G.fillet([(-hw, y0), (hw, y0), (hw, y1), (-hw, y1), (-hw, y0), (hw, y0)], 0.04, 3)[1:-1]
-        rings.append(np.column_stack([sec, np.full(len(sec), z)]))
-    return G.loft(rings)
+    """From the plenum up to the louvres in the engine lid, where the engine
+    breathes."""
+    v = body.DECK_VENT
+    lower = rounded_box(-0.20, 0.20, 0.66, 0.78, v["z0"] - 0.38, v["z1"] + 0.02, 0.05)
+    upper = rounded_box(-v["x1"] - 0.01, v["x1"] + 0.01, 0.78, 0.86, v["z0"] - 0.01, v["z1"] + 0.01, 0.04)
+    return G.merge(lower, upper)
 
 
 def exhaust() -> G.Mesh:
-    """Four primaries off the left head into a collector, back along the
-    inside of the sill, and out through the side ahead of the rear wheel."""
-    coll = np.array([0.46, 0.19, 0.66])
+    """Three primaries off the bottom of the left head into a collector behind
+    the engine, then up and out through the mesh in the tail (left side)."""
+    coll = np.array([0.24, 0.14, ENGINE_Z[0] - 0.05])
     out = []
-    for z in np.linspace(0.74, 1.16, 4):
-        port = np.array([0.335, 0.44, z])
-        mid = np.array([0.44, 0.33, z - 0.06])
-        path = np.array([port, port + (mid - port) * 0.5 + np.array([0.02, 0, 0]), mid,
-                         mid + (coll - mid) * 0.5, coll])
-        out.append(G.tube(path, 0.019, 8))
-    main = np.array([coll, [0.54, 0.15, 0.40], [0.60, 0.145, 0.0], [0.64, 0.15, -0.50], [0.72, 0.165, -0.74],
-                     [0.86, 0.18, -0.83]])
-    out.append(G.tube(G.fillet(main, 0.12, 6), 0.042, 12))
-    tip_x = body.surface_x(0.18, -0.86)
-    out.append(G.transform(G.lathe([(0.0, 0.0), (0.052, 0.0), (0.052, tip_x - 0.84), (0.046, tip_x - 0.84),
-                                    (0.046, 0.01), (0.0, 0.01)], 20, closed=False),
-                           move=(0.84, 0.18, -0.86)))
+    for z in CYL_Z:
+        zc = z + 0.025
+        port = np.array([0.37, 0.21, zc])
+        mid = np.array([0.33, 0.13, zc - 0.04])
+        out.append(G.tube(G.fillet(np.array([port, mid, coll]), 0.05, 4), 0.019, 8))
+    tip = np.array([0.17, 0.60])
+    z_tip = body.rear_z(*tip)
+    main = np.array([coll, [0.22, 0.20, ENGINE_Z[0] - 0.08], [0.19, 0.52, ENGINE_Z[0] - 0.08],
+                     [0.17, 0.60, ENGINE_Z[0] - 0.13], [0.17, 0.60, z_tip + 0.12]])
+    out.append(G.tube(G.fillet(main, 0.06, 5), 0.038, 12))
+    out.append(_along_z([(0.0, 0.0), (0.05, 0.0), (0.05, 0.13), (0.044, 0.13), (0.044, 0.01), (0.0, 0.01)],
+                        tip[0], tip[1], z_tip - 0.012))
     return G.merge(*out)
 
 
 def radiator() -> G.Mesh:
-    core = rounded_box(-0.40, 0.40, 0.17, 0.56, -0.04, 0.04, 0.015)
-    tanks = [rounded_box(s * 0.40 - 0.035, s * 0.40 + 0.035, 0.16, 0.57, -0.05, 0.05, 0.02) for s in (1, -1)]
-    return G.transform(G.merge(core, *tanks), rot=G.rot_x(math.radians(-28)), move=(0, 0.0, 2.04))
+    """In the nose behind the central intake, leaning back so its air leaves
+    through the vent in the front lid."""
+    core = rounded_box(-0.40, 0.40, 0.0, 0.30, -0.035, 0.035, 0.015)
+    tanks = [rounded_box(s * 0.40 - 0.035, s * 0.40 + 0.035, -0.01, 0.31, -0.045, 0.045, 0.02) for s in (1, -1)]
+    return G.transform(G.merge(core, *tanks), rot=G.rot_x(math.radians(-38)), move=(0, 0.23, 1.96))
 
 
 def coolant_pipe() -> G.Mesh:
-    path = np.array([(0.37, 0.44, 2.0), (0.34, 0.50, 1.80), (0.22, 0.48, 1.50), (0.12, 0.44, 1.30)])
-    return G.tube(path, 0.024, 10)
+    """From the radiator's side tank, down under the front suspension, back
+    along the sill and in to the front of the engine (left side)."""
+    path = np.array([(0.42, 0.30, 1.93), (0.40, 0.14, 1.80), (0.42, 0.115, 1.50), (0.50, 0.115, 0.98),
+                     (0.62, 0.135, 0.70), (0.62, 0.135, -0.70), (0.46, 0.115, -1.0), (0.29, 0.13, -1.32),
+                     (0.21, 0.26, ENGINE_Z[1] - 0.01)])
+    return G.tube(G.fillet(path, 0.12, 5), 0.021, 10)
 
 
 def oil_tank() -> G.Mesh:
-    tank = G.lathe([(0.0, 0.0), (0.075, 0.0), (0.075, 0.38), (0.06, 0.41), (0.0, 0.41)], 24, closed=False)
-    return G.transform(tank, rot=G.rot_z(math.pi / 2), move=(-0.50, 0.20, 0.74))
+    """The dry sump's tank, upright ahead of the right rear wheel."""
+    tank = G.lathe([(0.0, 0.0), (0.075, 0.0), (0.075, 0.36), (0.06, 0.39), (0.0, 0.39)], 24, closed=False)
+    return G.transform(tank, rot=G.rot_z(math.pi / 2), move=(-0.56, 0.21, BULKHEAD_R - 0.07))
 
 
 def bellhousing() -> G.Mesh:
-    m = G.lathe([(0.0, 0.0), (0.21, 0.0), (0.19, 0.08), (0.11, 0.22), (0.0, 0.22)], 28, closed=False)
-    return G.transform(m, rot=G.rot_y(math.pi / 2), move=(0, 0.28, BLOCK_Z[0] - 0.22))
-
-
-def prop_shaft() -> G.Mesh:
-    shaft = rod((0, 0.27, 0.42), (0, 0.30, -0.98), 0.034, 14)
-    joints = [ball((0, 0.27, 0.42), 0.05), ball((0, 0.30, -0.98), 0.05)]
-    return G.merge(shaft, *joints)
+    """Between the engine's front face and the differential."""
+    return _along_z([(0.0, 0.0), (0.20, 0.0), (0.18, 0.06), (0.12, 0.15), (0.0, 0.15)], 0, CRANK_Y, ENGINE_Z[1])
 
 
 def gearbox() -> G.Mesh:
-    front = rounded_box(-0.12, 0.12, 0.20, 0.40, -1.24, -0.98, 0.04)
-    diff = cylinder_x(0.14, -0.21, 0.21, 28)
-    diff = G.transform(diff, move=(0, 0.355, -1.36))
-    case = rounded_box(-0.16, 0.16, 0.19, 0.46, -1.86, -1.40, 0.05)
-    cover = rounded_box(-0.12, 0.12, 0.23, 0.42, -1.90, -1.86, 0.03)
-    return G.merge(front, diff, case, cover)
+    """The differential on the axle line and the gear case ahead of it, under
+    the cage's rear stays."""
+    diff = G.transform(cylinder_x(0.14, -0.20, 0.20, 28), move=(0, body.RR, ZR))
+    case = rounded_box(-0.15, 0.15, 0.19, 0.45, ZR + 0.08, ZR + 0.40, 0.05)
+    cover = rounded_box(-0.11, 0.11, 0.23, 0.41, ZR + 0.40, ZR + 0.44, 0.03)
+    neck = rounded_box(-0.13, 0.13, 0.20, 0.44, ZR - 0.10, ZR + 0.08, 0.05)
+    return G.merge(diff, case, cover, neck)
 
 
 def driveshaft() -> G.Mesh:
-    y, z = 0.355, -1.36
+    y, z = body.RR, ZR
     shaft = rod((0.20, y, z), (0.70, y, z), 0.022, 12)
     boots = [G.transform(G.lathe([(0.0, -0.05), (0.032, -0.05), (0.05, 0.0), (0.032, 0.05), (0.0, 0.05)], 16,
                                  closed=False), move=(x, y, z)) for x in (0.27, 0.66)]
@@ -140,9 +159,10 @@ def driveshaft() -> G.Mesh:
 
 
 def fuel_cell() -> G.Mesh:
-    outline = G.fillet([(-0.62, 0.12), (-0.17, 0.12), (-0.17, 0.37), (0.17, 0.37), (0.17, 0.12), (0.62, 0.12),
-                        (0.62, 0.55), (-0.62, 0.55), (-0.62, 0.12), (-0.17, 0.12)], 0.05, 3)[1:-1]
-    return G.prism(outline, "z", -1.06, -0.70)
+    """Ahead of the footwell, between the front wheels."""
+    outline = G.fillet([(-0.38, 0.13), (0.38, 0.13), (0.38, 0.46), (-0.38, 0.46), (-0.38, 0.13), (0.38, 0.13)],
+                       0.06, 3)[1:-1]
+    return G.prism(outline, "z", BULKHEAD_F + 0.03, ZF - 0.24)
 
 
 # ── Chassis and cockpit ──────────────────────────────────────────────────────
@@ -151,66 +171,86 @@ def fuel_cell() -> G.Mesh:
 def chassis() -> G.Mesh:
     """The welded steel shell, cut down to what carries load: floor, sills,
     tunnel, bulkheads, rails and the damper towers."""
+    zb, zf = BULKHEAD_R, BULKHEAD_F
     parts = [
-        G.box(-0.80, 0.80, 0.095, 0.11, -1.0, 0.62),                       # floor pan
-        G.prism(np.array([(-0.16, 0.10), (0.16, 0.10), (0.14, 0.38), (-0.14, 0.38)]), "z", -1.0, 0.62),  # tunnel
-        G.prism(np.array([(0.62, 0.11), (0.70, 0.86), (-0.70, 0.86), (-0.62, 0.11)]), "z", 0.60, 0.62),  # firewall
-        G.prism(np.array([(0.74, 0.11), (0.74, 0.80), (-0.74, 0.80), (-0.74, 0.11)]), "z", -1.10, -1.08),
+        G.box(-0.80, 0.80, 0.095, 0.11, zb, zf),                                                       # floor pan
+        G.prism(np.array([(-0.16, 0.10), (0.16, 0.10), (0.14, 0.34), (-0.14, 0.34)]), "z", zb, zf),   # tunnel
+        G.prism(np.array([(0.62, 0.11), (0.70, 0.84), (-0.70, 0.84), (-0.62, 0.11)]), "z", zf - 0.02, zf),
+        G.prism(np.array([(0.74, 0.11), (0.74, 0.84), (-0.74, 0.84), (-0.74, 0.11)]), "z", zb - 0.02, zb),
     ]
+
     def across(s, a, b):
         """The x span a..b on the side s names, low end first."""
         return min(s * a, s * b), max(s * a, s * b)
 
     for s in (1, -1):
         parts += [
-            G.box(*across(s, 0.68, 0.82), 0.10, 0.30, -1.0, 0.70),                    # sill
-            G.box(*across(s, 0.40, 0.48), 0.24, 0.34, 0.62, 2.10),                    # front rail
-            G.box(*across(s, 0.40, 0.48), 0.28, 0.40, -2.18, -1.08),                  # rear rail
-            rounded_box(*across(s, 0.44, 0.58), 0.40, 0.74, 1.30, 1.46, 0.03),        # front tower
-            rounded_box(*across(s, 0.42, 0.56), 0.42, 0.76, -1.47, -1.33, 0.03),      # rear tower
+            G.box(*across(s, 0.68, 0.82), 0.10, 0.30, zb, zf + 0.08),                         # sill
+            G.box(*across(s, 0.40, 0.48), 0.24, 0.34, zf, ZF + 0.62),                         # front rail
+            G.box(*across(s, 0.46, 0.54), 0.30, 0.42, ZR + 0.25, body.Z_TAIL + 0.16),         # rear rail
+            rounded_box(*across(s, 0.44, 0.58), 0.40, 0.74, ZF - 0.08, ZF + 0.08, 0.03),      # front tower
+            rounded_box(*across(s, 0.42, 0.56), 0.42, 0.78, ZR - 0.07, ZR + 0.07, 0.03),      # rear tower
         ]
     return G.merge(*parts)
 
 
+def _under_roof(z: float, x: float, drop: float = 0.065) -> float:
+    """A height just inside the roof at (x, z), for the cage's top tubes."""
+    ytop, _, rr, _, gt = body.green_dims(z)
+    a = gt - rr
+    if abs(x) <= a:
+        return ytop - drop
+    return ytop - rr + math.sqrt(max(rr**2 - (abs(x) - a) ** 2, 0.0)) - drop
+
+
+ZH = -0.62                     # main hoop, behind the seat
+ZA = 0.30                      # the front hoop's header, at the top of the windscreen
+
+
 def roll_cage() -> G.Mesh:
     r = 0.019
-    zh = -0.64                         # main hoop, behind the seat
     tubes = []
 
     def t(*pts):
         tubes.append(G.tube(G.fillet(np.array(pts, float), 0.08, 5), r, 8))
 
+    xh, xa = 0.48, 0.47
+    yh, ya = _under_roof(ZH, xh), _under_roof(ZA, xa)
     # Main hoop and front hoop, each down to the floor on both sides.
-    top = 1.20
-    t((0.70, 0.12, zh), (0.69, 0.94, zh), (0.52, top, zh), (-0.52, top, zh), (-0.69, 0.94, zh), (-0.70, 0.12, zh))
+    t((0.70, 0.12, ZH), (0.70, 0.92, ZH), (xh, yh, ZH), (-xh, yh, ZH), (-0.70, 0.92, ZH), (-0.70, 0.12, ZH))
     for s in (1, -1):
-        t((s * 0.66, 0.12, 0.60), (s * 0.67, 0.86, 0.70), (s * 0.55, top - 0.01, 0.24), (s * 0.52, top, zh))
-        t((s * 0.52, top, zh), (s * 0.50, 0.96, -1.05), (s * 0.48, 0.76, -1.40))          # rear stays
-    t((0.55, top - 0.01, 0.24), (-0.55, top - 0.01, 0.24))                                # header
-    t((0.67, 0.80, 0.68), (-0.67, 0.80, 0.68))                                            # dash bar
-    t((0.69, 0.94, zh), (-0.70, 0.13, zh))                                                # hoop diagonal
-    t((0.52, top, zh), (-0.55, top - 0.01, 0.24))                                         # roof diagonal
+        t((s * 0.66, 0.12, BULKHEAD_F - 0.06), (s * 0.66, 0.84, 0.66), (s * xa, ya, ZA), (s * xh, yh, ZH))
+        # Rear stays, back over the gearbox to the rear towers.
+        t((s * xh, yh, ZH), (s * 0.48, 0.92, -1.00), (s * 0.48, 0.80, ZR - 0.05))
+    t((xa, ya, ZA), (-xa, ya, ZA))                                                           # header
+    t((0.66, 0.80, 0.62), (-0.66, 0.80, 0.62))                                               # dash bar
+    t((0.70, 0.92, ZH), (-0.70, 0.13, ZH))                                                   # hoop diagonal
+    t((xh, yh, ZH), (-xa, ya, ZA))                                                           # roof diagonal
     # Door bars: a cross on the driver's side, a pair on the other.
-    t((0.70, 0.30, 0.58), (0.74, 0.30, -0.10), (0.70, 0.30, zh))
-    t((0.68, 0.76, 0.62), (0.74, 0.50, -0.02), (0.70, 0.14, zh))
-    t((0.68, 0.16, 0.60), (0.74, 0.50, -0.02), (0.69, 0.80, zh))
-    t((-0.70, 0.30, 0.58), (-0.70, 0.30, zh))
-    t((-0.68, 0.70, 0.62), (-0.70, 0.40, zh))
+    zd = (BULKHEAD_F - 0.08 + ZH) / 2
+    t((0.70, 0.30, BULKHEAD_F - 0.10), (0.74, 0.30, zd), (0.70, 0.30, ZH))
+    t((0.67, 0.76, 0.56), (0.74, 0.50, zd), (0.70, 0.14, ZH))
+    t((0.68, 0.16, BULKHEAD_F - 0.10), (0.74, 0.50, zd), (0.70, 0.80, ZH))
+    t((-0.70, 0.30, BULKHEAD_F - 0.10), (-0.70, 0.30, ZH))
+    t((-0.67, 0.70, 0.56), (-0.70, 0.40, ZH))
     return G.merge(*tubes)
 
 
 def dashboard() -> G.Mesh:
-    poly = [(0.80, 0.70), (0.80, 0.77), (0.64, 0.86), (0.48, 0.85), (0.44, 0.78), (0.52, 0.62)]
-    panel = G.prism(np.array(poly), "x", -0.66, 0.66)
-    console = G.box(-0.10, 0.10, 0.40, 0.70, 0.44, 0.60)
+    poly = [(0.70, 0.68), (0.70, 0.76), (0.55, 0.84), (0.40, 0.83), (0.36, 0.76), (0.44, 0.60)]
+    panel = G.prism(np.array(poly), "x", -0.64, 0.64)
+    console = G.box(-0.10, 0.10, 0.36, 0.68, 0.34, 0.52)
     return G.merge(panel, console)
+
+
+SEAT_Z = -0.38                 # the cushion's back edge, where the seat back rises
 
 
 def seat() -> G.Mesh:
     x = DRIVER_X
     out = []
     # Cushion, then the back reclined about 30 degrees, with bolsters and head wings.
-    out.append(rounded_box(x - 0.20, x + 0.20, 0.13, 0.22, -0.30, 0.16, 0.04))
+    out.append(rounded_box(x - 0.20, x + 0.20, 0.13, 0.22, SEAT_Z, SEAT_Z + 0.46, 0.04))
     back = rounded_box(-0.21, 0.21, -0.05, 0.03, 0.0, 0.70, 0.04)    # z here runs up the back
     for s in (1, -1):
         back = G.merge(back, rounded_box(s * 0.17 - 0.04, s * 0.17 + 0.04, 0.0, 0.13, 0.05, 0.62, 0.03))
@@ -221,15 +261,16 @@ def seat() -> G.Mesh:
     v = np.asarray(v, float)
     up = np.array([0.0, math.cos(tilt), -math.sin(tilt)])
     fwd = np.array([0.0, math.sin(tilt), math.cos(tilt)])
-    base = np.array([x, 0.20, -0.30])
+    base = np.array([x, 0.20, SEAT_Z])
     v = base + np.outer(v[:, 0], [1, 0, 0]) + np.outer(v[:, 1], fwd) + np.outer(v[:, 2], up)
     out.append((v, f))
     for s in (1, -1):
-        out.append(rounded_box(x + s * 0.20 - 0.035, x + s * 0.20 + 0.035, 0.18, 0.30, -0.26, 0.12, 0.03))
+        out.append(rounded_box(x + s * 0.20 - 0.035, x + s * 0.20 + 0.035, 0.18, 0.30, SEAT_Z + 0.04,
+                               SEAT_Z + 0.42, 0.03))
     return G.merge(*out)
 
 
-WHEEL_C = np.array([DRIVER_X, 0.72, 0.20])
+WHEEL_C = np.array([DRIVER_X, 0.72, 0.12])
 WHEEL_TILT = math.radians(22)        # rim plane leans back from upright
 
 
@@ -257,9 +298,12 @@ def steering_display() -> G.Mesh:
     return _on_wheel(rounded_box(-0.055, 0.055, -0.005, 0.06, -0.022, -0.012, 0.008))
 
 
+RACK_Z = ZF + 0.15
+
+
 def steering_column() -> G.Mesh:
     hub = WHEEL_C + np.array([0, -0.03 * math.sin(WHEEL_TILT), 0.03])
-    path = np.array([hub, (DRIVER_X, 0.58, 0.55), (0.42, 0.42, 0.95), (0.30, 0.37, 1.46)])
+    path = np.array([hub, (DRIVER_X, 0.58, 0.45), (0.43, 0.44, BULKHEAD_F + 0.08), (0.30, 0.37, RACK_Z - 0.05)])
     return G.tube(path, 0.017, 8)
 
 
@@ -269,23 +313,26 @@ def steering_rack() -> G.Mesh:
                                  closed=False), move=(x, 0, 0)) for x in (0.30, -0.30)]
     pinion = G.transform(G.lathe([(0.0, 0.0), (0.035, 0.0), (0.035, 0.08), (0.0, 0.08)], 14, closed=False),
                          move=(0.26, 0, 0))
-    return G.transform(G.merge(body_, *boots, pinion), move=(0, 0.36, 1.51))
+    return G.transform(G.merge(body_, *boots, pinion), move=(0, 0.36, RACK_Z))
 
 
 def pedal_box() -> G.Mesh:
-    out = [G.box(DRIVER_X - 0.17, DRIVER_X + 0.17, 0.11, 0.13, 0.66, 0.92)]
+    z0 = BULKHEAD_F - 0.28
+    out = [G.box(DRIVER_X - 0.17, DRIVER_X + 0.17, 0.11, 0.13, z0, BULKHEAD_F - 0.02)]
     for dx, wide in ((-0.11, 0.05), (0.0, 0.07), (0.10, 0.05)):
         x = DRIVER_X + dx
-        out.append(rod((x, 0.34, 0.84), (x, 0.19, 0.78), 0.011, 8))
-        out.append(rounded_box(x - wide / 2, x + wide / 2, 0.15, 0.24, 0.755, 0.77, 0.01))
+        out.append(rod((x, 0.34, BULKHEAD_F - 0.06), (x, 0.19, BULKHEAD_F - 0.12), 0.011, 8))
+        out.append(rounded_box(x - wide / 2, x + wide / 2, 0.15, 0.24, BULKHEAD_F - 0.135, BULKHEAD_F - 0.12,
+                               0.01))
     return G.merge(*out)
 
 
 def crash_structures() -> tuple[G.Mesh, G.Mesh]:
-    front = G.merge(rounded_box(-0.80, 0.80, 0.30, 0.42, 2.24, 2.30, 0.02),
-                    *[G.box(s * 0.44 - 0.05, s * 0.44 + 0.05, 0.28, 0.40, 2.08, 2.24) for s in (1, -1)])
-    rear = G.merge(rounded_box(-0.75, 0.75, 0.42, 0.54, -2.26, -2.20, 0.02),
-                   *[G.box(s * 0.44 - 0.05, s * 0.44 + 0.05, 0.30, 0.42, -2.20, -2.06) for s in (1, -1)])
+    zn, zt = body.Z_NOSE, body.Z_TAIL
+    front = G.merge(rounded_box(-0.72, 0.72, 0.12, 0.21, zn - 0.21, zn - 0.15, 0.02),
+                    *[G.box(s * 0.44 - 0.05, s * 0.44 + 0.05, 0.12, 0.21, ZF + 0.62, zn - 0.21) for s in (1, -1)])
+    rear = G.merge(rounded_box(-0.72, 0.72, 0.30, 0.42, zt + 0.08, zt + 0.14, 0.02),
+                   *[G.box(s * 0.50 - 0.04, s * 0.50 + 0.04, 0.30, 0.42, zt + 0.14, zt + 0.26) for s in (1, -1)])
     return front, rear
 
 
@@ -298,7 +345,6 @@ def build() -> list[Part]:
         Part("radiator", radiator(), "radiator", "powertrain"),
         Part("oil_tank", oil_tank(), "metal", "powertrain"),
         Part("bellhousing", bellhousing(), "engine", "powertrain"),
-        Part("prop_shaft", prop_shaft(), "carbon", "powertrain"),
         Part("gearbox", gearbox(), "engine", "powertrain"),
         Part("fuel_cell", fuel_cell(), "fuel", "powertrain"),
         Part("chassis", chassis(), "metal_dark", "chassis", 30),

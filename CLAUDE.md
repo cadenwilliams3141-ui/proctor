@@ -64,7 +64,7 @@ Product identity: observations, not verdicts. This constraint lives in the code 
   **69** pedal noise spikes; pace improved 0.213s first-5→last-5 clean laps while ~31 L burned.
 - If you change the parser or a module, RE-RUN `cd parser && python -m pytest tests -q`
   (**147 collected: 141 pass, 6 golden skip** without the .ibt fixtures on the machine) AND
-  `cd web && npx vitest run` (**356 tests**). If you touch /render-service, also
+  `cd web && npx vitest run` (**373 tests**). If you touch /render-service, also
   `cd render-service && PYTHONPATH=../parser python -m pytest tests -q` (**74 pass**; needs
   render-service/requirements.txt installed, psycopg included). If you touch /uploader, also
   `cd uploader && python -m pytest tests -q` (**17 pass**; needs requests and watchdog).

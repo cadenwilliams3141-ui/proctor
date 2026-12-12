@@ -1,5 +1,5 @@
 """Aero: splitter and canards, flat floor and plank, diffuser, and the rear
-wing on swan-neck pylons, the GT3's most recognisable outline."""
+wing on swan-neck pylons over the engine lid."""
 
 from __future__ import annotations
 
@@ -12,27 +12,31 @@ import geom as G
 from parts import SIDES, Part, plate, sided
 
 # The wing's main plane: leading and trailing edge (z, y), span half-width.
-WING_LE = (-2.075, 1.252)
-WING_TE = (-2.415, 1.312)
+WING_LE = (-2.02, 1.196)
+WING_TE = (-2.40, 1.256)
 WING_HALF = 0.935
-PYLON_X = 0.36
+PYLON_X = 0.33
+# How far the wing (and so the endplates' and pylons' outlines, drawn for the
+# first car this tool built) moved: (z, y).
+_WING_MOVE = (0.055, -0.056)
 
 
 def splitter() -> G.Mesh:
-    outline = G.fillet([(0.97, 1.86), (0.97, 2.30), (0.84, 2.555), (-0.84, 2.555), (-0.97, 2.30), (-0.97, 1.86),
-                        (0.97, 1.86), (0.97, 2.30)], 0.09, 6)[1:-1]
+    zn = body.Z_NOSE + 0.105
+    outline = G.fillet([(0.95, 1.74), (0.95, 2.10), (0.80, zn), (-0.80, zn), (-0.95, 2.10), (-0.95, 1.74),
+                        (0.95, 1.74), (0.95, 2.10)], 0.09, 6)[1:-1]
     blade = plate(outline, 0.066, 0.082)
     # Fences at the outer edges, and a lip that turns the splitter's nose up.
-    fences = [G.prism(np.array([(1.88, 0.08), (2.34, 0.08), (2.30, 0.19), (1.92, 0.23)]), "x", s * 0.955 - 0.006,
-                      s * 0.955 + 0.006) for s in (1, -1)]
-    lip = G.prism(np.array([(2.50, 0.08), (2.555, 0.08), (2.555, 0.094), (2.50, 0.086)]), "x", -0.82, 0.82)
+    fences = [G.prism(np.array([(1.76, 0.08), (2.16, 0.08), (2.12, 0.18), (1.80, 0.22)]), "x", s * 0.935 - 0.006,
+                      s * 0.935 + 0.006) for s in (1, -1)]
+    lip = G.prism(np.array([(zn - 0.055, 0.08), (zn, 0.08), (zn, 0.094), (zn - 0.055, 0.086)]), "x", -0.78, 0.78)
     return G.merge(blade, *fences, lip)
 
 
 def canards() -> G.Mesh:
     """Two dive planes on the bumper's corner, drawn for the left side."""
     out = []
-    for y, z0, z1, reach in ((0.27, 1.95, 2.27, 0.085), (0.43, 1.97, 2.22, 0.065)):
+    for y, z0, z1, reach in ((0.26, 1.84, 2.12, 0.075), (0.42, 1.86, 2.06, 0.055)):
         zs = np.linspace(z0, z1, 9)
         inner = [body.surface_x(y, z) - 0.02 for z in zs]
         pts = [(x, z) for x, z in zip(inner, zs)]
@@ -47,19 +51,23 @@ def canards() -> G.Mesh:
 
 
 def floor() -> tuple[G.Mesh, G.Mesh]:
-    half = [(0.66, 1.84), (0.66, 1.02), (0.90, 0.92), (0.90, -0.92), (0.66, -1.02), (0.66, -1.78)]
+    zf, zr = body.ZF, body.ZR
+    half = [(0.64, zf + 0.48), (0.64, zf - 0.23), (0.88, zf - 0.33), (0.88, zr + 0.33), (0.64, zr + 0.23),
+            (0.64, zr - 0.40)]
     outline = np.array(half + [(-x, z) for x, z in reversed(half)])
     tray = plate(outline[::-1], 0.072, 0.086)
-    plank = plate(np.array([(0.15, 1.55), (0.15, -1.25), (-0.15, -1.25), (-0.15, 1.55)])[::-1], 0.058, 0.072)
+    plank = plate(np.array([(0.15, zf + 0.2), (0.15, zr + 0.1), (-0.15, zr + 0.1), (-0.15, zf + 0.2)])[::-1],
+                  0.058, 0.072)
     return tray, plank
 
 
 def diffuser() -> G.Mesh:
-    ramp = G.prism(np.array([(-1.76, 0.074), (-1.76, 0.088), (-2.47, 0.318), (-2.47, 0.302)]), "x", -0.80, 0.80)
+    z0, z1 = body.ZR - 0.39, body.Z_TAIL - 0.075
+    ramp = G.prism(np.array([(z0, 0.074), (z0, 0.088), (z1, 0.33), (z1, 0.314)]), "x", -0.78, 0.78)
     strakes = []
-    for x in (0.0, 0.26, 0.52, 0.79):
+    for x in (0.0, 0.26, 0.52, 0.77):
         for s in ((1, -1) if x else (1,)):
-            poly = np.array([(-1.80, 0.085), (-2.47, 0.31), (-2.47, 0.115)])
+            poly = np.array([(z0 - 0.04, 0.085), (z1, 0.322), (z1, 0.115)])
             strakes.append(G.prism(poly, "x", s * x - 0.006, s * x + 0.006))
     return G.merge(ramp, *strakes)
 
@@ -94,17 +102,21 @@ def rear_wing() -> G.Mesh:
 
 
 def wing_endplate() -> G.Mesh:
-    poly = G.fillet([(-2.02, 1.21), (-2.11, 1.13), (-2.45, 1.13), (-2.48, 1.18), (-2.48, 1.375), (-2.30, 1.38),
-                     (-2.06, 1.31), (-2.02, 1.21), (-2.11, 1.13)], 0.025, 5)[1:-1]
+    dz, dy = _WING_MOVE
+    pts = [(-2.02, 1.21), (-2.11, 1.13), (-2.45, 1.13), (-2.48, 1.18), (-2.48, 1.375), (-2.30, 1.38), (-2.06, 1.31)]
+    pts = [(z + dz, y + dy) for z, y in pts]
+    poly = G.fillet(pts + pts[:2], 0.025, 5)[1:-1]
     return G.prism(poly[::-1], "x", WING_HALF, WING_HALF + 0.012)
 
 
 def wing_pylon() -> G.Mesh:
     """Swan neck: up from the deck, over the wing, down onto its top face."""
-    y_deck = body.surface_y(PYLON_X, -2.0) - 0.03
-    poly = [(-1.93, y_deck), (-2.06, y_deck), (-2.10, 1.14), (-2.13, 1.235), (-2.16, 1.283), (-2.19, 1.302),
-            (-2.33, 1.325), (-2.33, 1.355), (-2.27, 1.385), (-2.17, 1.375), (-2.10, 1.34), (-2.03, 1.24),
-            (-1.98, 1.12)]
+    dz, dy = _WING_MOVE
+    up = [(-2.10, 1.14), (-2.13, 1.235), (-2.16, 1.283), (-2.19, 1.302), (-2.33, 1.325), (-2.33, 1.355),
+          (-2.27, 1.385), (-2.17, 1.375), (-2.10, 1.34), (-2.03, 1.24), (-1.98, 1.12)]
+    up = [(z + dz, y + dy) for z, y in up]
+    za, zb = up[-1][0] + 0.05, up[0][0]
+    poly = [(za, body.surface_y(PYLON_X, za) - 0.03), (zb, body.surface_y(PYLON_X, zb) - 0.03)] + up
     return G.prism(np.array(poly)[::-1], "x", PYLON_X - 0.007, PYLON_X + 0.007)
 
 

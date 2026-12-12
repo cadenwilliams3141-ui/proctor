@@ -572,3 +572,79 @@ with **Track first** and **Traces first** as the two starting layouts.
 - `npm audit` lists 24 advisories in packages that were already there (next, undici, zod, shadcn and
   others); none in the grid library. Worth a separate, tested upgrade.
 
+
+## 2026-12-12 — Highlight a stretch, fewer words, and a 911-shaped car
+
+**Asked for.** "I want less words, and to allow a user to highlight a section of telemetry and get
+feedback. Also change the mustang to a Porsche 911 GT3."
+
+**Built**
+- **Highlight a stretch** (`lib/proctor/stretch.ts`, `lap/StretchCard.tsx`; commit a592d32).
+  - Drag across the Whole lap traces to highlight any stretch. It shows as a band on the traces and a
+    halo on the map. Click outside it or press Esc to clear it.
+  - A card reads the stretch: its name ("T1 to T2", "Into T1"), its length, the time lap A gained or lost
+    there, and where in the stretch that time went ("quicker at T5, slower at T6").
+  - Up to three notes follow, in road order. The rest sit behind "+N more".
+  - The notes cover braking point, number of brake applications, minimum, entry, exit and top speed,
+    full throttle, pick-up, steering lock, lowest gear and slips.
+  - Each note describes lap A against lap B ("braked 12 m later into T1"). None advises.
+  - Differences under 6 m, 2 km/h or 5° of lock are left out, and the card says so.
+  - A gear has to be held for 3 samples to count. That keeps the neutral pass-through of a shift
+    (4→1→5 on Road Atlanta lap 22) from reading as "down to 1st".
+- **Fewer words** (commit a03ddd5). Long explanations moved behind the (i) next to each panel's title.
+  The panels themselves keep a headline.
+
+  | Screen | Words before | Words after |
+  |---|---|---|
+  | Line tab | 684 | 160 |
+  | Rig | 325 | 162 |
+  | Sessions | 345 | 258 (most of what is left is the sessions table) |
+  | Report card | 146 | 121 |
+- **The car is now drawn after the Porsche 911 GT3 R (992).** It replaces the Mustang GT3 shape from
+  yesterday (`tools/car-model`, `web/public/anatomy/gt3_endurance.glb`).
+  - **Package:** the published figures. Wheelbase 2.507 m, 4.62 m long without aero devices, 2.04 m wide
+    at the front axle and 2.05 m at the rear, 18-inch wheels.
+  - **Shape**, matched by eye:
+    - oval lamps on raised front fenders
+    - the roofline running down into a louvred engine lid
+    - wide round hips
+    - a single light bar across the tail
+    - louvres over the front wheels
+    - a swan-neck wing over the engine lid
+  - **Layout:** a 911's. The flat-six hangs behind the rear axle, the gearbox sits ahead of it, and there
+    is no prop shaft. The radiator is in the nose, with pipes back to the engine, and the fuel cell is
+    ahead of the footwell. Porsche does not publish where the radiator, fuel cell, oil tank and airbox
+    sit, and the README says so.
+  - **No badges, plain blue paint.** The twin stripes are gone. The name check now also bans
+    "porsche", "911" and "crest".
+  - **Explode rules:** the engine now leaves backwards and the gearbox rises.
+  - **Copy:** the Lap picker's labels are "flat-six engine" and "gearbox and driveshafts", and the
+    Anatomy footnote names the 911 GT3 R.
+  - **Model:** 125 components, about 213,000 triangles, 1.1 MB compressed. It builds in about
+    7 seconds, and the same source gives the same bytes.
+
+**Decided**
+- **The Anatomy car follows the 911 GT3 R's shape and layout, still without its marks.** To log in
+  Notion → Decisions: "Anatomy car drawn after the Porsche 911 GT3 R (992), replacing the Mustang GT3
+  shape (2026-12-11). Package from published figures; shape by eye from photos; layout from 911
+  practice where unpublished. No badges or maker names, plain livery. Rationale: the driver asked."
+- **Stretch notes compare lap A with lap B and never advise.** The same rule as the card. The subject is
+  lap A, a reference lap is named as the other driver's, and the ideal lap's joins are marked.
+
+**Checked**
+- Web: 373 tests (+16 stretch reading, +1 distance ticks). The anatomy and picker tests open the new
+  GLB: every component is claimed by a rule, no rule is idle, every tag and label hangs from a component
+  that exists, and no component carries a maker's name. tsc and next build are clean.
+- Screenshots on Road Atlanta (session 43, real data):
+  - a stretch dragged, read, zoomed, then re-read on another lap
+  - word counts per screen
+  - the Anatomy screen, apart and together
+  - the Lap screen's Car panel
+  - none of these had console errors
+- Car renders from the side, front, rear, three-quarter views and top, with and without bodywork.
+- Not touched, so not re-run: parser, render-service, uploader.
+
+**Next**
+- The car's shape could go further with reference photos side by side. The nose and tail are the
+  weakest likenesses.
+- Stretch notes could add the lateral-g and line-distance channels.

@@ -13,9 +13,10 @@ then split into panels by intersecting it with one region per panel. Panels
 cut from one shell fit each other exactly, which is what makes the exploded
 view read as a car that came apart rather than a set of shapes.
 
-Proportions follow the 2024 Mustang GT3 as far as photos show them: wheelbase
-2.72 m (the road car's), about 4.9 m long with splitter and diffuser, about
-2.05 m wide over the arches. No maker's marks.
+Proportions follow the published figures for the 911 GT3 R (992): wheelbase
+2.507 m, 4.62 m long without the aero devices, 2.04 m wide at the front axle
+and 2.05 m at the rear. The rest (heights, the roofline, the lamps) is matched
+by eye to public photos. No maker's marks.
 """
 
 from __future__ import annotations
@@ -29,48 +30,56 @@ import geom as G
 from geom import Table, smoothstep
 
 # ── Package ──────────────────────────────────────────────────────────────────
-WB = 2.72
+WB = 2.507
 ZF, ZR = WB / 2, -WB / 2          # axle lines
 RF, RR = 0.340, 0.355             # tyre radii
-Z_NOSE, Z_TAIL = 2.43, -2.35      # body ends (splitter and diffuser stand out beyond)
+Z_NOSE, Z_TAIL = 2.27, -2.32      # body ends (splitter and diffuser stand out beyond)
 T = 0.022                         # panel thickness
 GAP = 0.0045                      # half a shut-line gap
 
 # ── Lower body: values along the car (z) ────────────────────────────────────
-# Box-flared arches over a narrower door: the GT3's wide-body stance.
-W_ = Table([(-2.35, 0.86), (-2.24, 0.95), (-2.05, 1.01), (-1.85, 1.035), (-1.36, 1.042), (-1.0, 1.025),
-            (-0.82, 0.975), (-0.62, 0.935), (0.45, 0.93), (0.70, 0.955), (0.92, 1.0), (1.36, 1.022),
-            (1.80, 1.012), (2.0, 0.99), (2.2, 0.955), (2.33, 0.91), (2.43, 0.86)])
-S_ = Table([(-2.35, 0.76), (-2.22, 0.84), (-2.0, 0.90), (-1.65, 0.94), (-1.36, 0.945), (-1.0, 0.905),
-            (-0.6, 0.86), (0.2, 0.85), (0.6, 0.862), (0.95, 0.89), (1.36, 0.915), (1.85, 0.90),
-            (2.15, 0.855), (2.43, 0.78)])
-# Height of the top: hood, beltline through the cabin, deck and ducktail.
-YT_ = Table([(-2.35, 0.95), (-2.29, 1.045), (-2.22, 1.068), (-2.08, 1.058), (-1.85, 1.045), (-1.45, 1.03),
-             (-0.9, 0.998), (-0.2, 0.968), (0.5, 0.948), (0.95, 0.935), (1.35, 0.905), (1.85, 0.845),
-             (2.2, 0.795), (2.43, 0.755)])
-YB_ = Table([(-2.35, 0.34), (-2.18, 0.24), (-1.95, 0.13), (-1.7, 0.105), (1.95, 0.105), (2.2, 0.13),
-             (2.43, 0.18)])
-BELLY_ = Table([(-2.35, 0.55), (-2.0, 0.46), (-1.4, 0.42), (1.4, 0.42), (2.1, 0.46), (2.43, 0.52)])
-RT_ = Table([(-2.35, 0.06), (-2.0, 0.085), (-1.36, 0.10), (0.0, 0.075), (1.36, 0.10), (2.1, 0.085),
-             (2.43, 0.07)])
+# Wide hips over the rear wheels, flared front arches, a narrower door, and a
+# nose that rounds off in plan as well as in profile.
+W_ = Table([(-2.32, 0.78), (-2.24, 0.885), (-2.10, 0.96), (-1.90, 1.012), (-1.55, 1.027), (-1.25, 1.028),
+            (-0.95, 1.008), (-0.74, 0.965), (-0.54, 0.93), (0.42, 0.925), (0.62, 0.95), (0.86, 0.995),
+            (1.25, 1.02), (1.62, 1.012), (1.86, 0.985), (2.04, 0.94), (2.17, 0.875), (2.27, 0.78)])
+S_ = Table([(-2.32, 0.68), (-2.20, 0.82), (-2.0, 0.895), (-1.6, 0.925), (-1.25, 0.93), (-0.95, 0.905),
+            (-0.62, 0.86), (0.2, 0.85), (0.6, 0.862), (0.9, 0.90), (1.25, 0.925), (1.7, 0.905),
+            (2.0, 0.86), (2.27, 0.73)])
+# Height of the top at the centre line: the low front lid, the beltline through
+# the cabin rising toward the back, and the engine lid.
+YT_ = Table([(-2.32, 0.905), (-2.27, 0.948), (-2.22, 0.952), (-2.12, 0.928), (-1.95, 0.918), (-1.70, 0.928),
+             (-1.40, 0.935), (-1.10, 0.932), (-0.85, 0.915), (-0.3, 0.882), (0.3, 0.858), (0.7, 0.845),
+             (0.95, 0.825), (1.30, 0.765), (1.65, 0.695), (1.95, 0.628), (2.15, 0.578), (2.27, 0.540)])
+YB_ = Table([(-2.32, 0.36), (-2.18, 0.26), (-1.95, 0.14), (-1.65, 0.10), (1.75, 0.10), (2.05, 0.12),
+             (2.27, 0.155)])
+BELLY_ = Table([(-2.32, 0.55), (-2.0, 0.48), (-1.3, 0.44), (1.3, 0.42), (2.0, 0.44), (2.27, 0.48)])
+RT_ = Table([(-2.32, 0.06), (-2.10, 0.13), (-1.85, 0.18), (-1.25, 0.20), (-0.95, 0.15), (-0.70, 0.10), (0.0, 0.08), (0.8, 0.10),
+             (1.25, 0.14), (1.9, 0.12), (2.27, 0.07)])
 RB = 0.06
-# The hood's power dome: height along the car, and its plateau across it.
-DOME_ = Table([(1.02, 0.0), (1.25, 0.052), (1.95, 0.052), (2.28, 0.0)])
-DOME_HALF, DOME_EDGE = 0.24, 0.15
-CROWN_ = Table([(-2.35, 0.01), (0.8, 0.012), (2.43, 0.008)])
-# The front fenders stand above the hood: a ridge over each wheel, with the
-# hood's vents in the valley between ridge and dome.
-FPEAK_ = Table([(0.55, 0.0), (1.0, 0.022), (1.36, 0.046), (1.9, 0.036), (2.3, 0.0)])
-X_VALLEY0, X_VALLEY1 = 0.44, 0.64
+CROWN_ = Table([(-2.32, 0.008), (-1.4, 0.012), (0.8, 0.012), (1.6, 0.016), (2.27, 0.01)])
+# The fenders stand above the lids: high round ridges at the front, which carry
+# the lamps, and lower ones over the hips. Between ridge and lid is a valley,
+# where the lid's shut line runs.
+FPEAK_ = Table([(-2.30, 0.0), (-2.12, 0.012), (-1.90, 0.028), (-1.55, 0.036), (-1.15, 0.03), (-0.85, 0.012),
+                (-0.62, 0.0), (0.65, 0.0), (0.85, 0.016), (1.25, 0.066), (1.65, 0.112), (1.95, 0.135),
+                (2.12, 0.122), (2.27, 0.04)])
+XV0_ = Table([(-2.3, 0.56), (-0.6, 0.60), (0.6, 0.50), (1.25, 0.52), (2.27, 0.50)])
+XV_WIDTH = 0.17
 
 # ── Greenhouse ───────────────────────────────────────────────────────────────
-GZ0, GZ1 = 1.10, -1.64            # stations, front (inside the hood) to back (inside the deck)
-GY_ = Table([(1.10, 0.90), (1.02, 0.935), (0.80, 1.03), (0.55, 1.136), (0.32, 1.226), (0.10, 1.276),
-             (-0.15, 1.298), (-0.45, 1.29), (-0.75, 1.255), (-1.05, 1.195), (-1.30, 1.13),
-             (-1.45, 1.086), (-1.64, 1.03)])
-GB_ = Table([(1.10, 0.80), (0.80, 0.815), (0.0, 0.835), (-0.8, 0.845), (-1.3, 0.83), (-1.64, 0.78)])
-GT_ = Table([(1.10, 0.66), (0.80, 0.63), (0.35, 0.59), (-0.3, 0.575), (-0.8, 0.59), (-1.2, 0.635),
-             (-1.64, 0.71)])
+# One line from the windscreen's foot over the roof and down the rear window
+# into the engine lid: the flyline. GY_ is the roof's height at its edges (the
+# middle stands GREEN_CROWN higher); GB_ and GT_ are the half-widths at the
+# foot and at the roof's edge, so the side glass leans in.
+GZ0, GZ1 = 0.98, -2.02            # stations, front (inside the lid) to back (inside the engine lid)
+GY_ = Table([(0.98, 0.78), (0.90, 0.828), (0.75, 0.914), (0.60, 1.004), (0.45, 1.088), (0.30, 1.158),
+             (0.15, 1.207), (0.0, 1.235), (-0.15, 1.245), (-0.35, 1.238), (-0.55, 1.214), (-0.75, 1.178),
+             (-0.95, 1.132), (-1.15, 1.078), (-1.35, 1.022), (-1.55, 0.975), (-1.75, 0.944), (-1.92, 0.921),
+             (-2.02, 0.893)])
+GB_ = Table([(0.98, 0.68), (0.6, 0.765), (0.0, 0.79), (-0.6, 0.80), (-0.95, 0.83), (-1.35, 0.84), (-1.70, 0.76), (-2.02, 0.62)])
+GT_ = Table([(0.98, 0.60), (0.6, 0.578), (0.2, 0.56), (-0.3, 0.55), (-0.8, 0.535), (-1.2, 0.52), (-1.70, 0.50), (-2.02, 0.46)])
+GREEN_CROWN = 0.025
 
 # Section sampling: points per stretch of the half-section.
 N_BOTTOM, N_LCORNER, N_SIDE, N_TUMBLE, N_SHOULDER, N_TOP = 8, 6, 8, 14, 9, 18
@@ -106,18 +115,25 @@ def lower_half(z: float, d: float = 0.0) -> np.ndarray:
     shoulder = G.arc(S - rt, ysh, rt, 0, math.pi / 2, N_SHOULDER + 1)[:-1]
     a = S - rt
     x = np.linspace(a, 0, N_TOP)
-    dome = float(DOME_(z)) * (1 - smoothstep(DOME_HALF, DOME_HALF + DOME_EDGE, x))
     crown = float(CROWN_(z)) * (1 - (x / max(a, 1e-6)) ** 2)
-    valley = peak * (1 - smoothstep(X_VALLEY0, X_VALLEY1, x))
-    top = np.stack([x, yt + dome + crown - valley], 1)
+    xv1 = min(float(XV0_(z)) + XV_WIDTH, a)
+    xv0 = min(float(XV0_(z)), xv1 - 0.05)
+    valley = peak * (1 - smoothstep(xv0, xv1, x))
+    top = np.stack([x, yt + crown - valley], 1)
     return np.concatenate([bottom, lcorner, side, tumble, shoulder, top])
 
 
-def green_half(z: float, d: float = 0.0) -> np.ndarray:
+def green_dims(z: float, d: float = 0.0) -> tuple[float, float, float, float, float]:
+    """The greenhouse section's numbers at z: roof-edge height, foot height,
+    roof-corner radius, foot and roof-edge half-widths."""
     ytop = float(GY_(z)) - d
-    gb, gt = float(GB_(z)) - d, float(GT_(z)) - d
-    ybase = 0.86
-    rr = max(min(0.11, 0.45 * (ytop - ybase)) - d, 0.01)
+    ybase = min(float(YT_(z)) - 0.04, float(GY_(z)) - 0.03)
+    rr = max(min(0.09, 0.45 * (ytop - ybase)) - d, 0.01)
+    return ytop, ybase, rr, float(GB_(z)) - d, float(GT_(z)) - d
+
+
+def green_half(z: float, d: float = 0.0) -> np.ndarray:
+    ytop, ybase, rr, gb, gt = green_dims(z, d)
     yside = ytop - rr
     h = yside - ybase
     bottom = np.stack([np.linspace(0, gb, N_BOTTOM, endpoint=False), np.full(N_BOTTOM, ybase)], 1)
@@ -126,7 +142,7 @@ def green_half(z: float, d: float = 0.0) -> np.ndarray:
     corner = G.arc(gt - rr, yside, rr, 0, math.pi / 2, N_SHOULDER + 1)[:-1]
     a = gt - rr
     x = np.linspace(a, 0, N_TOP)
-    top = np.stack([x, ytop + 0.025 * (1 - (x / max(a, 1e-6)) ** 2)], 1)
+    top = np.stack([x, ytop + GREEN_CROWN * (1 - (x / max(a, 1e-6)) ** 2)], 1)
     return np.concatenate([bottom, side, corner, top])
 
 
@@ -148,20 +164,12 @@ def _stations(z0: float, z1: float, step: float, fine_ends: float = 0.0) -> np.n
     return z0 + (z1 - z0) * s
 
 
-def nose_lean(y, z):
-    """The shark nose: the face leans forward toward the hood's lip."""
-    if np.all(np.asarray(z) <= 2.0):
-        return 0.0
-    return 0.075 * smoothstep(0.40, 0.76, y) * smoothstep(2.0, 2.4, z)
-
-
 def lower_loft(d: float = 0.0) -> G.Mesh:
     rings = []
     # The inside stops `d` short of each end, so the shell is closed there.
     for z in _stations(Z_TAIL + d, Z_NOSE - d, 0.022, fine_ends=0.5):
-        e = _end_inset(z, Z_NOSE, 0.11) + _end_inset(z, Z_TAIL, 0.09)
-        half = lower_half(z, d + e)
-        rings.append(_ring_from_half(half, z + nose_lean(half[:, 1], z)))
+        e = _end_inset(z, Z_NOSE, 0.16) + _end_inset(z, Z_TAIL, 0.13)
+        rings.append(_ring_from_half(lower_half(z, d + e), z))
     return G.loft(rings)
 
 
@@ -179,7 +187,7 @@ def belt(z) -> float:
 
 
 def _half_at(z: float) -> list[np.ndarray]:
-    out = [lower_half(z, _end_inset(z, Z_NOSE, 0.11) + _end_inset(z, Z_TAIL, 0.09))]
+    out = [lower_half(z, _end_inset(z, Z_NOSE, 0.16) + _end_inset(z, Z_TAIL, 0.13))]
     if GZ1 <= z <= GZ0:
         out.append(green_half(z))
     return out
@@ -212,7 +220,7 @@ def front_z(x: float, y: float) -> float:
     """Where the nose surface is at (x, y), searching back from the tip."""
     for z in np.arange(Z_NOSE + 0.06, Z_NOSE - 0.8, -0.004):
         if surface_x(y, z) >= abs(x) and surface_y(x, z) >= y:
-            return float(z + nose_lean(y, z))
+            return float(z)
     return Z_NOSE - 0.8
 
 
@@ -224,22 +232,29 @@ def rear_z(x: float, y: float) -> float:
 
 
 # ── Seams ────────────────────────────────────────────────────────────────────
-Z_COWL = 1.04          # hood's back edge
-X_HOOD = 0.66          # hood / fender seam, just inside the fender ridge
-Y_NOSE_SEAM = 0.685    # hood and fenders above, bumper below, at the nose
-Y_CHIN = 0.42          # painted bumper above, carbon valance below
-Z_FB = 1.90            # bumper / fender seam on the side
-Z_DOOR_F, Z_DOOR_R = 0.70, -0.33
-Z_RB = -1.97           # rear bumper / quarter seam on the side
-Y_TAIL_SEAM = 0.80     # deck above, bumper below, at the tail
-Y_REAR_VALANCE = 0.56  # painted bumper above, carbon valance below
-Z_DECK = -1.43         # rear window's foot / deck's front edge
-X_DECK = 0.66
+Z_COWL = 0.92          # front lid's back edge
+X_HOOD = 0.555         # front lid / fender seam, in the valley beside the fender ridge
+Y_NOSE_SEAM = 0.575    # lid and fenders above, bumper below, at the nose
+Y_CHIN = 0.22          # painted bumper above, carbon lip below
+Z_FB = 1.78            # bumper / fender seam on the side, ahead of the front arch
+Z_DOOR_F, Z_DOOR_R = 0.70, -0.42
+Z_RB = -1.80           # rear bumper / quarter seam on the side
+Y_TAIL_SEAM = 0.905    # engine lid above, bumper below, at the tail
+Y_REAR_VALANCE = 0.40  # painted bumper above, carbon valance below
+Z_DECK = -1.50         # rear window's foot / engine lid's front edge
+X_DECK = 0.60
 Y_SILL = 0.27          # doors and fenders stop here; the side skirt is below
+X_ROOF = 0.845         # outboard of this the hips' ridge stays with the quarter panel
 
 
-def _belt_poly(z_from: float, z_to: float, lift: float, n: int = 24) -> list[tuple[float, float]]:
-    return [(z, belt(z) + lift) for z in np.linspace(z_from, z_to, n)]
+def roof_line(z) -> float:
+    """Where the greenhouse rises out of the lower body, seen from the side:
+    the top of the lids at the centre line, not the fender ridge."""
+    return float(YT_(z)) + float(CROWN_(z))
+
+
+def _belt_poly(z_from: float, z_to: float, lift: float, n: int = 24, line=belt) -> list[tuple[float, float]]:
+    return [(z, line(z) + lift) for z in np.linspace(z_from, z_to, n)]
 
 
 def side_region(poly: list[tuple[float, float]], x0: float, x1: float) -> G.Mesh:
@@ -276,10 +291,23 @@ def arch_cutters():
     return out
 
 
-HEADLIGHT = [(0.47, 0.608), (0.79, 0.622), (0.865, 0.652), (0.858, 0.678), (0.50, 0.672)]
-GRILLE = [(-0.43, 0.556), (0.43, 0.556), (0.49, 0.666), (-0.49, 0.666)]
-INTAKE = [(-0.62, 0.17), (0.62, 0.17), (0.56, 0.392), (-0.56, 0.392)]
-TAIL_BAND = [(-0.865, 0.835), (0.865, 0.835), (0.84, 0.952), (-0.84, 0.952)]
+def _ellipse(cx, cy, a, b, n=40, tilt=0.0):
+    t = np.linspace(0, 2 * math.pi, n, endpoint=False)
+    x, y = a * np.cos(t), b * np.sin(t)
+    c, s = math.cos(tilt), math.sin(tilt)
+    return [(cx + c * xi - s * yi, cy + s * xi + c * yi) for xi, yi in zip(x, y)]
+
+
+# Front view (x, y). The lamps are upright ovals on the fronts of the fenders;
+# cut straight back, they open onto the fender's slope as long ovals, which is
+# how they look from above.
+HEADLIGHT = _ellipse(0.700, 0.668, 0.108, 0.070, tilt=math.radians(-6))
+GRILLE = [(-0.40, 0.25), (0.40, 0.25), (0.445, 0.52), (-0.445, 0.52)]
+INTAKE = [(0.52, 0.24), (0.80, 0.27), (0.76, 0.50), (0.51, 0.50)]
+# Rear view: the light bar across the tail under the lid's edge, and the open
+# mesh that fills most of the bumper below it.
+TAIL_BAND = [(-0.88, 0.853), (0.88, 0.853), (0.87, 0.898), (-0.87, 0.898)]
+REAR_GRILLE = [(-0.50, 0.50), (0.50, 0.50), (0.54, 0.76), (-0.54, 0.76)]
 
 
 def _mirror_poly(poly):
@@ -287,40 +315,61 @@ def _mirror_poly(poly):
 
 
 def nose_cutters():
-    polys = [HEADLIGHT, _mirror_poly(HEADLIGHT), GRILLE, INTAKE]
-    out = [B.cutter(G.prism(np.array(p), "z", 1.95, 2.9)) for p in polys]
-    out.append(B.cutter(G.prism(np.array(TAIL_BAND), "z", -2.9, -2.05)))
+    polys = [HEADLIGHT, _mirror_poly(HEADLIGHT), GRILLE, INTAKE, _mirror_poly(INTAKE)]
+    out = [B.cutter(G.prism(np.array(p), "z", 1.90, 2.9)) for p in polys]
+    out += [B.cutter(G.prism(np.array(p), "z", -2.9, -2.05)) for p in (TAIL_BAND, REAR_GRILLE)]
     return out
 
 
-HOOD_VENT = dict(x0=0.37, x1=0.60, z0=1.50, z1=2.02)
-FENDER_VENT = [(0.76, 0.40), (0.90, 0.40), (0.975, 0.80), (0.835, 0.80)]
-QUARTER_VENT = [(-1.795, 0.37), (-1.925, 0.37), (-1.95, 0.665), (-1.82, 0.665)]
+# Vents, from above (x, z) or from the side (z, y).
+HOOD_VENT = {"x0": 0.035, "x1": 0.31, "z0": 1.50, "z1": 1.86}     # the radiator's outlet, either side of a centre bar
+TOP_VENT = {"x0": 0.66, "x1": 0.88, "z0": 0.98, "z1": 1.40}       # over each front wheel
+DECK_VENT = {"x0": 0.035, "x1": 0.27, "z0": -1.98, "z1": -1.56}   # the engine's air, through the engine lid
+FENDER_VENT = [(0.745, 0.36), (0.845, 0.36), (0.905, 0.66), (0.805, 0.66)]
+QUARTER_VENT = [(-0.63, 0.38), (-0.78, 0.38), (-0.81, 0.62), (-0.66, 0.62)]
 
 
 def _rounded_rect(x0, x1, z0, z1, r):
     return G.fillet([(x0, z0), (x1, z0), (x1, z1), (x0, z1), (x0, z0), (x1, z0)], r, 6)[1:-1]
 
 
-def hood_vent_poly(side: int = 1):
-    v = HOOD_VENT
-    p = _rounded_rect(v["x0"], v["x1"], v["z0"], v["z1"], 0.045)
+def vent_poly(v: dict, side: int = 1, r: float = 0.04):
+    p = _rounded_rect(v["x0"], v["x1"], v["z0"], v["z1"], r)
     if side < 0:
         p = p * np.array([-1, 1])
     return p
 
 
+def _glass_edge(z: float, inset: float = 0.015) -> float:
+    """Half-width of the windscreen or rear window at z: inside the roof's corner."""
+    _, _, rr, _, gt = green_dims(z)
+    return gt - rr - inset
+
+
+DLO_DROP = 0.05       # the side glass's top edge, below the roof's edge
+
+
 def window_polys():
     """Windscreen and rear window (top view, x/z); door and quarter glass (side view, z/y)."""
-    ws = G.fillet([(-0.675, 0.985), (0.675, 0.985), (0.565, 0.33), (-0.565, 0.33), (-0.675, 0.985),
-                   (0.675, 0.985)], 0.06, 6)[1:-1]
-    rw = G.fillet([(-0.47, -0.52), (0.47, -0.52), (0.60, -1.39), (-0.60, -1.39), (-0.47, -0.52),
-                   (0.47, -0.52)], 0.05, 6)[1:-1]
-    top = [(z, float(GY_(z)) - 0.08) for z in np.linspace(0.24, -0.62, 14)]
-    top += [(-0.78, float(GY_(-0.78)) - 0.092), (-0.90, float(GY_(-0.90)) - 0.11)]
-    tip = (-1.05, belt(-1.05) + 0.03)
-    bottom = [(z, belt(z) + 0.022) for z in np.linspace(-0.96, 0.86, 18)]
-    dlo = [(0.86, belt(0.86) + 0.022), (0.24, float(GY_(0.24)) - 0.08)] + top[1:] + [tip] + bottom
+    def pane(z_a, z_b, r):
+        zs = np.linspace(z_a, z_b, 12)
+        right = [(-_glass_edge(z), z) for z in zs]
+        left = [(_glass_edge(z), z) for z in zs[::-1]]
+        loop = right + left
+        return G.fillet(loop + loop[:2], r, 6)[1:-1]
+
+    ws = pane(0.86, 0.26, 0.06)
+    rw = pane(-0.62, -1.46, 0.05)
+    # Side glass: under the roof's corner, over the belt, its front end where
+    # the two meet (the A-pillar's foot) and its back end the 911's tapering
+    # point over the hips.
+    z_a = next(z for z in np.linspace(0.8, 0.0, 161) if float(GY_(z)) - DLO_DROP >= belt(z) + 0.03)
+    top = [(z, float(GY_(z)) - DLO_DROP) for z in np.linspace(z_a, -0.66, 18)]
+    top += [(-0.78, float(GY_(-0.78)) - DLO_DROP - 0.014), (-0.90, float(GY_(-0.90)) - DLO_DROP - 0.04),
+            (-0.99, float(GY_(-0.99)) - DLO_DROP - 0.075)]
+    tip = (-1.06, belt(-1.06) + 0.03)
+    bottom = [(z, belt(z) + 0.022) for z in np.linspace(-0.96, z_a + 0.02, 18)]
+    dlo = top + [tip] + bottom
     return ws, rw, dlo
 
 
@@ -354,11 +403,11 @@ def window_cutters(grow: float = 0.0):
         return c + d * (1 + g / np.maximum(n, 1e-6))
 
     out = {
-        "windscreen": B.cutter(G.prism(inflate2(ws), "y", 0.90, 1.7)),
-        "rear_window": B.cutter(G.prism(inflate2(rw), "y", 0.99, 1.7)),
+        "windscreen": B.cutter(G.prism(inflate2(ws), "y", 0.85, 1.7)),
+        "rear_window": B.cutter(G.prism(inflate2(rw), "y", 0.955, 1.7)),
     }
-    door = _clip_z(dlo, -0.26 - g, 2.0)
-    quarter = _clip_z(dlo, -3.0, -0.345 + g)
+    door = _clip_z(dlo, Z_DOOR_R + 0.07 - g, 2.0)
+    quarter = _clip_z(dlo, -3.0, Z_DOOR_R - 0.015 + g)
     for side, (x0, x1) in (("left", (0.35, 1.5)), ("right", (-1.5, -0.35))):
         out[f"door_window_{side}"] = B.cutter(G.prism(inflate2(door), "x", x0, x1))
         out[f"quarter_window_{side}"] = B.cutter(G.prism(inflate2(quarter), "x", x0, x1))
@@ -382,25 +431,33 @@ def panel_regions():
     R["hood"] = [G.box(-X_HOOD + g, X_HOOD - g, Y_NOSE_SEAM + g, 2.0, Z_COWL + g, 3.0)]
     # Ahead of the front axle and behind the rear one the fenders run down to
     # the bottom; between the arches the side skirt takes the bottom strip.
-    fender = [(Z_DOOR_F + g, Y_SILL + g), (ZF, Y_SILL + g), (ZF, -0.3), (Z_FB - g, -0.3),
-              (Z_FB - g, Y_NOSE_SEAM + g), (3.0, Y_NOSE_SEAM + g), (3.0, 2.0), (1.0, 2.0), (Z_DOOR_F + g, 1.0)]
+    fender = ([(Z_DOOR_F + g, Y_SILL + g), (ZF, Y_SILL + g), (ZF, -0.3), (Z_FB - g, -0.3),
+               (Z_FB - g, Y_NOSE_SEAM + g), (3.0, Y_NOSE_SEAM + g), (3.0, 2.0), (Z_COWL + g, 2.0)]
+              + _belt_poly(Z_COWL + g, Z_DOOR_F + g, 0.012))
     door = [(Z_DOOR_R + g, Y_SILL + g), (Z_DOOR_F - g, Y_SILL + g)] + _belt_poly(Z_DOOR_F - g, Z_DOOR_R + g, 0.012)
+    # The quarter panel: below the roof's line from the door back to the
+    # engine lid, plus (outboard of X_ROOF) the hips' ridge above that line,
+    # plus everything behind the engine lid's front edge above the bumper.
     quarter = ([(Z_RB + g, -0.3), (ZR, -0.3), (ZR, Y_SILL + g), (Z_DOOR_R - g, Y_SILL + g)]
-               + _belt_poly(Z_DOOR_R - g, Z_DECK - g, 0.012)
+               + _belt_poly(Z_DOOR_R - g, Z_DECK - g, 0.012, line=roof_line)
                + [(Z_DECK - g, 2.0), (-3.0, 2.0), (-3.0, Y_TAIL_SEAM + g), (Z_RB + g, Y_TAIL_SEAM + g)])
+    hips = _belt_poly(Z_DOOR_R - g, Z_DECK - g, 0.012, line=roof_line) + [(Z_DECK - g, 2.0), (Z_DOOR_R - g, 2.0)]
     skirt = [(ZR, -0.3), (ZF, -0.3), (ZF, Y_SILL - g), (ZR, Y_SILL - g)]
-    for name, poly, x0 in (("front_fender", fender, X_HOOD + g), ("door", door, 0.40), ("rear_fender", quarter, 0.40),
-                           ("side_skirt", skirt, 0.40)):
+    for name, poly, x0 in (("front_fender", fender, X_HOOD + g), ("door", door, 0.40), ("side_skirt", skirt, 0.40)):
         left, right = _side_pair(poly, x0, 1.5)
         R[f"{name}_left"], R[f"{name}_right"] = [left], [right]
-    # The quarter panel's top corners behind the deck seam only outboard of the deck lid.
-    R["rear_fender_left"] = [G.prism(np.array(quarter), "x", 0.40, 1.5)]
-    R["rear_fender_right"] = [G.prism(np.array(quarter), "x", -1.5, -0.40)]
+    q_left, q_right = _side_pair(quarter, 0.40, 1.5)
+    h_left, h_right = _side_pair(hips, X_ROOF + g, 1.5)
+    R["rear_fender_left"], R["rear_fender_right"] = [q_left, h_left], [q_right, h_right]
     R["rear_deck"] = [G.box(-X_DECK + g, X_DECK - g, Y_TAIL_SEAM + g, 2.0, -3.0, Z_DECK - g)]
     R["rear_bumper"] = [G.box(-1.5, 1.5, Y_REAR_VALANCE + g, Y_TAIL_SEAM - g, -3.0, Z_RB - g)]
     R["rear_valance"] = [G.box(-1.5, 1.5, -0.3, Y_REAR_VALANCE - g, -3.0, Z_RB - g)]
-    roof = _belt_poly(Z_DECK + g, Z_COWL - g, 0.012 + 2 * g) + [(Z_COWL - g, 2.0), (Z_DECK + g, 2.0)]
-    R["roof"] = [G.prism(np.array(roof), "x", -1.5, 1.5)]
+    # The roof: above the belt from the cowl to the door's back edge, and above
+    # the roof's line (inboard of the hips) from there to the engine lid.
+    front = _belt_poly(Z_DOOR_R + g, Z_COWL - g, 0.012 + 2 * g) + [(Z_COWL - g, 2.0), (Z_DOOR_R + g, 2.0)]
+    back = (_belt_poly(Z_DECK + g, Z_DOOR_R + g, 0.012 + 2 * g, line=roof_line)
+            + [(Z_DOOR_R + g, 2.0), (Z_DECK + g, 2.0)])
+    R["roof"] = [G.prism(np.array(front), "x", -1.5, 1.5), G.prism(np.array(back), "x", -X_ROOF + g, X_ROOF - g)]
     return R
 
 
@@ -409,16 +466,14 @@ PANEL_MATERIAL = {"side_skirt": "carbon", "front_valance": "carbon", "rear_valan
 
 def build_panels(shell, skin) -> dict:
     """Cut the shell into panels and the skin into glass. Returns name → object."""
-    import bpy
-
     arches = arch_cutters()
     nose = nose_cutters()
     B.boolean(shell, arches + nose, "DIFFERENCE")
     B.boolean(skin, arches + nose, "DIFFERENCE")
     B.drop(arches, nose)
 
-    # Where the quarter panel and the deck lid overlap behind the deck seam,
-    # the lid wins: take the lid's region out of each quarter.
+    # Where the quarter panel and the engine lid overlap behind the lid's
+    # seam, the lid wins: take the lid's region out of each quarter.
     regions = panel_regions()
     deck_box = B.cutter(G.box(-X_DECK - GAP, X_DECK + GAP, Y_TAIL_SEAM - GAP, 2.0, -3.0, Z_DECK + GAP))
     bumper_box = B.cutter(G.box(-1.5, 1.5, -0.3, Y_TAIL_SEAM + GAP, -3.0, Z_RB + GAP))
@@ -431,7 +486,10 @@ def build_panels(shell, skin) -> dict:
             p = B.copy(shell, f"_{name}")
             B.boolean(p, c, "INTERSECT")
             B.drop(c)
-            parts.append(p)
+            if len(p.data.polygons):
+                parts.append(p)
+            else:
+                B.drop(p)
         ob = parts[0] if len(parts) == 1 else B.join(f"_{name}", parts)
         if name.startswith("rear_fender"):
             B.boolean(ob, [deck_box, bumper_box], "DIFFERENCE")
@@ -451,16 +509,18 @@ def build_panels(shell, skin) -> dict:
     B.drop(list(panes.values()))
 
     # Vents.
-    vents = [B.cutter(G.prism(hood_vent_poly(s), "y", 0.6, 1.5)) for s in (1, -1)]
-    B.boolean(panels["hood"], vents, "DIFFERENCE")
-    B.drop(vents)
+    def cut(panel, polys, axis, a0, a1):
+        cs = [B.cutter(G.prism(np.asarray(p, float), axis, a0, a1)) for p in polys]
+        B.boolean(panels[panel], cs, "DIFFERENCE")
+        B.drop(cs)
+
+    cut("hood", [vent_poly(HOOD_VENT, s) for s in (1, -1)], "y", 0.6, 1.5)
+    cut("rear_deck", [vent_poly(DECK_VENT, s) for s in (1, -1)], "y", 0.85, 1.5)
     for side, sgn in (("left", 1), ("right", -1)):
         x0, x1 = (0.55, 1.5) if sgn > 0 else (-1.5, -0.55)
-        fv = B.cutter(G.prism(np.array(FENDER_VENT), "x", x0, x1))
-        B.boolean(panels[f"front_fender_{side}"], fv, "DIFFERENCE")
-        qv = B.cutter(G.prism(np.array(QUARTER_VENT), "x", x0, x1))
-        B.boolean(panels[f"rear_fender_{side}"], qv, "DIFFERENCE")
-        B.drop(fv, qv)
+        cut(f"front_fender_{side}", [vent_poly(TOP_VENT, sgn)], "y", 0.74, 1.5)
+        cut(f"front_fender_{side}", [FENDER_VENT], "x", x0, x1)
+        cut(f"rear_fender_{side}", [QUARTER_VENT], "x", x0, x1)
 
     for ob in panels.values():
         ob.data.name = ob.name
@@ -471,7 +531,6 @@ def build_panels(shell, skin) -> dict:
         B.set_material(ob, "glass" if is_glass else PANEL_MATERIAL.get(ob.name.rsplit("_left")[0].rsplit("_right")[0],
                                                                        "paint"))
         B.shade(ob, 32)
-    _ = bpy
     return panels
 
 
@@ -487,11 +546,16 @@ def _layer(d0: float, d1: float):
     return a
 
 
-def _insert(name, layer, poly, z0, z1, material, smooth=30):
-    c = B.cutter(G.prism(np.array(poly), "z", z0, z1))
-    ob = B.copy(layer, name)
-    B.boolean(ob, c, "INTERSECT")
-    B.drop(c)
+def _insert(name, layer, polys, z0, z1, material, smooth=30):
+    cs = [B.cutter(G.prism(np.array(p), "z", z0, z1)) for p in polys]
+    parts = []
+    for i, c in enumerate(cs):
+        ob = B.copy(layer, f"_{name}_{i}")
+        B.boolean(ob, c, "INTERSECT")
+        parts.append(ob)
+    B.drop(cs)
+    ob = parts[0] if len(parts) == 1 else B.join(name, parts)
+    ob.name = ob.data.name = name
     ob["group"] = "bodywork"
     B.set_material(ob, material)
     B.shade(ob, smooth)
@@ -507,71 +571,25 @@ def _shrink(poly, by):
 
 
 def build_inserts() -> dict:
-    """Headlamp lenses and housings, the grille band, the intake mesh and the
-    black tail panel: each a slice of the body's own volume, so it sits flush
+    """Lamp lenses and housings, the intakes' mesh, the light bar's black band
+    and the rear mesh: each a slice of the body's own volume, so it sits flush
     with (or a set depth inside) the surface it fills."""
     out = {}
     lens = _layer(0.004, 0.010)
-    house = _layer(0.010, 0.070)
+    house = _layer(0.010, 0.075)
     for side, poly in (("left", HEADLIGHT), ("right", _mirror_poly(HEADLIGHT))):
-        out[f"headlight_lens_{side}"] = _insert(f"headlight_lens_{side}", lens, _shrink(poly, 0.002), 1.9, 2.9,
-                                               "light_lens")
-        out[f"headlight_housing_{side}"] = _insert(f"headlight_housing_{side}", house, _shrink(poly, 0.002), 1.9,
-                                                  2.9, "plastic")
+        p = [_shrink(poly, 0.002)]
+        out[f"headlight_lens_{side}"] = _insert(f"headlight_lens_{side}", lens, p, 1.85, 2.9, "light_lens")
+        out[f"headlight_housing_{side}"] = _insert(f"headlight_housing_{side}", house, p, 1.85, 2.9, "plastic")
     B.drop(lens, house)
-    band = _layer(0.030, 0.042)
-    out["front_grille"] = _insert("front_grille", band, _shrink(GRILLE, 0.002), 1.9, 2.9, "mesh")
-    B.drop(band)
     deep = _layer(0.060, 0.072)
-    out["front_intake_mesh"] = _insert("front_intake_mesh", deep, _shrink(INTAKE, 0.002), 1.9, 2.9, "mesh")
+    out["front_grille"] = _insert("front_grille", deep, [_shrink(GRILLE, 0.002)], 1.85, 2.9, "mesh")
+    out["front_intake_mesh"] = _insert("front_intake_mesh", deep,
+                                       [_shrink(INTAKE, 0.002), _shrink(_mirror_poly(INTAKE), 0.002)], 1.85, 2.9,
+                                       "mesh")
+    out["rear_grille"] = _insert("rear_grille", deep, [_shrink(REAR_GRILLE, 0.002)], -2.9, -2.0, "mesh")
     B.drop(deep)
     tail = _layer(0.014, 0.060)
-    out["rear_panel"] = _insert("rear_panel", tail, _shrink(TAIL_BAND, 0.002), -2.9, -2.0, "plastic")
+    out["rear_panel"] = _insert("rear_panel", tail, [_shrink(TAIL_BAND, 0.002)], -2.9, -2.0, "plastic")
     B.drop(tail)
-    return out
-
-
-# ── Stripes: the livery's twin bands over hood, roof and deck ────────────────
-STRIPE_BANDS = ((0.07, 0.235), (-0.235, -0.07))
-STRIPED = ("front_bumper", "hood", "roof", "rear_deck", "rear_bumper")
-STRIPE_LIFT = 0.0012
-
-
-def build_stripes(outer) -> dict:
-    """Twin stripes as a film a little proud of each painted panel they cross,
-    one node per panel so each stripe leaves with its panel when the car comes
-    apart. Openings (glass, lamps, grille, vents) are cut out of the film."""
-    film = B.make("_film", lower_loft(-STRIPE_LIFT), smooth=None)
-    B.boolean(film, B.make("_film_g", green_loft(-STRIPE_LIFT), smooth=None), "UNION")
-    __import__("bpy").data.objects.remove(__import__("bpy").data.objects["_film_g"])
-    B.boolean(film, outer, "DIFFERENCE")
-    holes = arch_cutters() + nose_cutters() + list(window_cutters(GAP).values())
-    holes += [B.cutter(G.prism(hood_vent_poly(s), "y", 0.6, 1.5)) for s in (1, -1)]
-    B.boolean(film, holes, "DIFFERENCE")
-    B.drop(holes)
-    regions = panel_regions()
-    out = {}
-    for name in STRIPED:
-        parts = []
-        for x0, x1 in STRIPE_BANDS:
-            band = B.cutter(G.box(x0, x1, -0.5, 2.5, -3.0, 3.0))
-            for m in regions[name]:
-                c = B.cutter(m)
-                p = B.copy(film, f"_{name}_stripe")
-                B.boolean(p, [c, band], "INTERSECT")
-                B.drop(c)
-                if len(p.data.polygons):
-                    parts.append(p)
-                else:
-                    B.drop(p)
-            B.drop(band)
-        if not parts:
-            continue
-        ob = parts[0] if len(parts) == 1 else B.join(f"{name}_stripe", parts)
-        ob.name = ob.data.name = f"{name}_stripe"
-        ob["group"] = "bodywork"
-        B.set_material(ob, "paint_accent")
-        B.shade(ob, 32)
-        out[ob.name] = ob
-    B.drop(film)
     return out

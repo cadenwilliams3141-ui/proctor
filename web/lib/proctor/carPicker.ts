@@ -45,8 +45,8 @@ export const PICK_TARGETS: readonly PickDef[] = [
   { id: "braking", tab: "braking", label: "Braking", part: "brakes", anchor: "front_left_brake_disc", rig: "pedals", test: /_brake_(disc|caliper)$/ },
   { id: "steering", tab: "steering", label: "Steering", part: "steering wheel, column and rack", anchor: "steering_wheel", rig: "base", test: /^steering_(wheel|display|column|rack)/ },
   { id: "throttle", tab: "throttle", view: "throttle", label: "Throttle", part: "air intake", anchor: "airbox", rig: "pedals", test: /^(intake_plenum|airbox)/ },
-  { id: "rpm", tab: "throttle", view: "rpm", label: "RPM", part: "V8 engine", anchor: "engine_block", rig: "pc", test: /^(engine_block|cylinder_head|exhaust)/ },
-  { id: "gears", tab: "throttle", view: "gears", label: "Gears", part: "transaxle and prop shaft", anchor: "gearbox", rig: "shifter", test: /^(gearbox|bellhousing|prop_shaft|driveshaft)/ },
+  { id: "rpm", tab: "throttle", view: "rpm", label: "RPM", part: "flat-six engine", anchor: "engine_block", rig: "pc", test: /^(engine_block|cylinder_head|exhaust)/ },
+  { id: "gears", tab: "throttle", view: "gears", label: "Gears", part: "gearbox and driveshafts", anchor: "gearbox", rig: "shifter", test: /^(gearbox|bellhousing|driveshaft)/ },
   {
     id: "grip",
     tab: "grip",

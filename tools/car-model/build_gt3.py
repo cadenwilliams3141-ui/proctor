@@ -1,4 +1,4 @@
-"""Build the Anatomy car: a GT3 endurance racer in the Mustang GT3's shape.
+"""Build the Anatomy car: a GT3 endurance racer in the 911 GT3 R's shape.
 
     python build_gt3.py OUT.glb
 
@@ -28,10 +28,9 @@ def build(out: str) -> None:
 
     outer, shell, skin = body.build_shell()
     panels = body.build_panels(shell, skin)
-    stripes = body.build_stripes(outer)
     B.drop(outer, shell, skin)
     inserts = body.build_inserts()
-    print(f"body: {len(panels)} panels, {len(stripes)} stripes, {len(inserts)} inserts ({time.time() - t0:.1f} s)")
+    print(f"body: {len(panels)} panels, {len(inserts)} inserts ({time.time() - t0:.1f} s)")
 
     count = 0
     for module in (trim, aero, wheels, mech):

@@ -10,7 +10,7 @@
  * session. The model is one fixed drawing, and the text beside it is general
  * reference kept in lib/proctor/anatomy.ts. The panel says so at its foot.
  *
- * WHY IT IS IMPERATIVE. 128 components move every frame while the car is
+ * WHY IT IS IMPERATIVE. 125 components move every frame while the car is
  * coming apart, and nine tags are re-placed every frame so they do not sit on
  * each other. None of that goes through React state (see the note at the top
  * of lib/proctor/store.tsx): the scene writes positions and tag transforms
@@ -807,7 +807,7 @@ export default function AnatomyScene() {
             <Eyebrow color={CH.a}>GT3 endurance racer, exploded</Eyebrow>
             {!narrow && (
               <p>
-                The systems of a front-engined GT3 racer, mapped to the rig hardware that recreates each
+                The systems of a rear-engined GT3 racer, mapped to the rig hardware that recreates each
                 one at home. Click any part.
               </p>
             )}
@@ -866,8 +866,8 @@ export default function AnatomyScene() {
               </dl>
               <Caveat style={{ margin: 0, padding: "var(--space-3) var(--space-4)" }}>
                 General reference for this kind of hardware, the same for every driver. Nothing here is
-                read from your rig or from a session. The car is drawn after the Mustang GT3 from public
-                photos, not from the maker&apos;s data, and carries no badges.
+                read from your rig or from a session. The car is drawn after the 911 GT3 R from public
+                photos and published dimensions, not from the maker&apos;s data, and carries no badges.
               </Caveat>
               <footer>
                 <button type="button" className="pk" onClick={() => step(-1)}>

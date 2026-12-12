@@ -67,7 +67,7 @@ describe("the car model and the explode rules agree", () => {
   it("carries no maker's name, badge or emblem in what it calls its parts", () => {
     // The car is drawn in a real car's shape at the user's request; its marks
     // stay off it (docs/anatomy/README.md).
-    expect(nodes.filter((n) => /ford|mustang|pony|badge|emblem|logo/i.test(n.name)).map((n) => n.name)).toEqual([]);
+    expect(nodes.filter((n) => /porsche|911|ford|mustang|pony|badge|emblem|logo|crest/i.test(n.name)).map((n) => n.name)).toEqual([]);
   });
 
   it("draws leaders only from components that exist", () => {
@@ -87,8 +87,8 @@ describe("the car model and the explode rules agree", () => {
   });
 });
 
-/* The model is meshopt-compressed: 4.8 MB from the build became 1.1 MB with the
-   same 128 components and triangles (docs/anatomy/README.md). A loader without the
+/* The model is meshopt-compressed: 4.9 MB from the build became 1.1 MB with the
+   same 125 components and triangles (docs/anatomy/README.md). A loader without the
    decoder cannot read it, and the Lap screen's car strip removes itself when
    the model fails, so a missing decoder would only show as an absence. */
 describe("the car model is compressed and every loader can read it", () => {

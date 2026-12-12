@@ -1,7 +1,8 @@
 # The Anatomy car: how it is built
 
 `web/public/anatomy/gt3_endurance.glb` is the car the Anatomy screen takes apart and the Lap screen uses as its tab
-picker. These scripts build it from scratch. It is a GT3 endurance racer drawn in the shape of the Mustang GT3.
+picker. These scripts build it from scratch. It is a GT3 endurance racer drawn in the shape of the Porsche 911 GT3 R
+(992).
 
 This is a build-time tool. It is not deployed and nothing in the app imports it. It is Python because Blender's API
 is, which is an exception to "Python only in /render-service and /parser" (see `docs/anatomy/README.md`).
@@ -23,7 +24,7 @@ npx @gltf-transform/cli@4.5.1 meshopt /tmp/gt3_raw.glb ../../web/public/anatomy/
 ```
 
 - **Time:** about 10 seconds on a laptop CPU.
-- **Size:** 4.8 MB raw, 1.1 MB after meshopt. The app's loaders already register the meshopt decoder.
+- **Size:** 4.9 MB raw, 1.1 MB after meshopt. The app's loaders already register the meshopt decoder.
 - **Harmless errors:** the glTF exporter prints errors about its own Draco and meshopt libraries. It does not use
   them, because compression is the second step.
 - **Repeatable:** the same source builds the same bytes. If a rebuild changes the GLB, the source changed.
@@ -41,10 +42,10 @@ component is renamed or added without an explode rule, or if a picker target los
 | `blender.py` | Turns meshes into Blender objects, applies booleans (Manifold solver), sets materials and exports the GLB. |
 | `palette.py` | Materials. AnatomyScene reads three names: `glass`, `light_*` and `mirror` (see-through or glowing, no shadow). |
 | `body.py` | The body. See below. |
-| `wheels.py` | Tyres, ten-spoke centre-lock rims, discs and calipers, uprights, double wishbones and coil-over dampers. |
-| `mech.py` | Front-mid V8, airbox, radiator, exhausts that exit at the side, prop shaft, rear transaxle, fuel cell, shell, roll cage and cockpit. |
+| `wheels.py` | Tyres, ten-spoke centre-lock rims, discs and calipers, uprights, wishbones and coil-over dampers. |
+| `mech.py` | Rear flat-six, airbox, gearbox ahead of the engine, radiator in the nose and its pipes, exhausts out through the tail, fuel cell, shell, roll cage and cockpit. |
 | `aero.py` | Splitter, canards, flat floor and plank, diffuser, and the rear wing on swan-neck pylons. |
-| `trim.py` | Louvres in the vents, lamps behind the lenses, three-bar tail lamps, mirrors, wiper and rain light. |
+| `trim.py` | Louvres in the vents, lamps behind the lenses, the light bar across the tail, mirrors, wiper and rain light. |
 | `parts.py` | The `Part` record and small shared shapes. |
 
 ### The body
@@ -59,30 +60,40 @@ The body is one smooth volume: two lofts, the lower body and the greenhouse, joi
   shell, the panels meet exactly along their shut lines. That is what makes the exploded view read as a car that came
   apart.
 - **The glass** is a 6 mm skin of the same volume, cut to each window.
-- **The stripes** are a 1.2 mm film just above the panels, one node per panel they cross, so each stripe leaves with
-  its panel.
 
 ## The look, and where it came from
 
-Shape and proportions come from public photos of the car racing in 2024–2026, mostly Wikimedia Commons, and from the
-[Multimatic overview](https://multimaticmotorsports.com/wp-content/uploads/2024/08/2024_08_05-Mustang-GT3-Overview.pdf).
-None of the photos are in this repo.
+The package uses the published figures for the 911 GT3 R (992), from
+[Porsche Motorsport](https://racing.porsche.com/en-US/cars/911-gt3-r-992) and the
+[stuttcars.com specification sheet](https://www.stuttcars.com/porsche-911-gt3-r-992-1-2023-2025-specifications-performance/):
 
-No dimensions were published, so the package uses the road car's 2.72 m wheelbase. The rest was matched by eye: about
-5.0 m long with the splitter and wing, 2.16 m over the mirrors and 1.39 m to the wing tips.
+- wheelbase 2,507 mm
+- 4,619 mm long without the aero devices
+- 2,039 mm wide at the front axle, 2,050 mm at the rear
+- 18-inch wheels: 12.5J × 18 front, 13J × 18 rear
+- rear flat-six (4.2 L), six-speed sequential gearbox, double wishbones at the front and a multilink at the rear
+
+The height is not published. The roof is drawn at about 1.27 m and the rest of the shape was matched by eye to
+public photos of the car. None of the photos are in this repo.
 
 What was matched:
-- the long hood with a central dome and two louvred vents
-- the shark nose: slim lamps under the hood's lip, a black upper grille band and a large lower intake
-- box-flared arches, with vents behind both wheels
-- the fastback with a pointed rear quarter window, and the ducktail
-- three-bar tail lamps in a black panel
-- the high wing on swan necks
-- the exhaust exiting at the side ahead of the rear wheel
+- oval lamps on the fronts of raised fenders, with the front lid low between them
+- a large central intake and two outer ones, and the radiator's outlet in the front lid
+- louvres over each front wheel and an outlet behind it
+- the roofline running down over the rear window into the engine lid, with louvres in the lid
+- wide, round hips over the rear wheels
+- a single light bar across the tail, under the lid's edge, and open mesh below it
+- the high wing on swan necks over the engine lid
 
-What was left off on purpose: every badge, emblem, wordmark and maker's logo. The livery (blue with twin white stripes)
-is a generic pony-car look, not a team's. `anatomy.test.ts` checks that no component is named after a maker or a badge.
+The mechanical layout is a 911's: the flat-six hangs behind the rear axle, the gearbox sits ahead of it with the
+differential on the axle line, and there is no prop shaft. Porsche does not publish where the radiator, the fuel cell,
+the oil tank and the airbox sit. Here the radiator is in the nose with pipes running back to the engine, the fuel cell
+is ahead of the footwell, the oil tank is ahead of the right rear wheel and the airbox breathes through the engine
+lid, as on other 911 racers. The rear suspension is drawn as two wishbones and a toe link, which is how a multilink
+reads at this size. The shapes are simplified. They show the right parts in the right places, not engineering
+drawings.
 
-The mechanical layout follows the published spec: 5.4 L V8, dry sump, carbon prop shaft, rear six-speed transaxle,
-double wishbones front and rear. The shapes are simplified. They show the right parts in the right places, not
-engineering drawings.
+What was left off on purpose: every badge, emblem, wordmark and maker's logo. The livery is one plain blue, not a
+team's. `anatomy.test.ts` checks that no component is named after a maker or a badge.
+
+This car replaced a Mustang GT3-shaped one on 2026-12-12, at the user's request. Git history has that version.

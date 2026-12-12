@@ -11,13 +11,19 @@ part or a chip, step through with the arrow keys.
 - **The numbers in it are not measurements.** Ranges like "5 Nm entry level to 25 Nm+" describe a class of
   hardware. They live in `web/lib/proctor/anatomy.ts`, not in a screen's source, and the panel says at its
   foot that nothing there comes from a rig or a session.
-- **The car is drawn after the Mustang GT3.** This replaced the original prototype on 2026-12-11, at the
-  user's request.
-  - It follows that car's shape, proportions and layout as public photos show them: front-mid V8, shark nose,
-    box-flared arches, three-bar tail lamps, swan-neck wing.
+- **The car is drawn after the Porsche 911 GT3 R (992).** It replaced a Mustang GT3-shaped car on 2026-12-12,
+  which had replaced the original prototype on 2026-12-11, each at the user's request.
+  - The package uses the published figures: 2.507 m wheelbase, 4.62 m long without the aero devices, 2.04 m
+    wide at the front axle and 2.05 m at the rear, 18-inch wheels.
+  - The shape is matched by eye to public photos: oval lamps on raised front fenders, the roofline running down
+    into the engine lid, wide hips, a light bar across the tail, louvres over the front wheels, a swan-neck
+    wing over the engine lid.
+  - The layout is a 911's: flat-six behind the rear axle, gearbox ahead of it, no prop shaft. The radiator in
+    the nose, the fuel cell ahead of the footwell, the oil tank and the airbox are placed from 911 practice;
+    Porsche does not publish where they sit.
   - It is not the maker's data.
-  - It carries no badge, emblem, wordmark or logo, and the livery is a generic pony-car look (blue, twin white
-    stripes). Keep the marks off it if it is restyled. A test checks that no component is named after them.
+  - It carries no badge, emblem, wordmark or logo, and the livery is one plain blue. Keep the marks off it if
+    it is restyled. A test checks that no component is named after them.
   - The panel's footnote says this.
 
 ## Where it came from
@@ -37,7 +43,7 @@ locally from FreeCAD scripts and finished in Blender. This is that view, moved i
 
 | Path | What it is |
 |---|---|
-| `web/public/anatomy/gt3_endurance.glb` | The car: 128 top-level nodes, one per component, about 213,000 triangles, 1.1 MB meshopt-compressed (4.8 MB before). Y up, metres, nose toward +Z. Also drawn on the Lap screen as the tab picker (`web/components/proctor/lap/CarPicker.tsx`). |
+| `web/public/anatomy/gt3_endurance.glb` | The car: 125 top-level nodes, one per component, about 213,000 triangles, 1.1 MB meshopt-compressed (4.9 MB before). Y up, metres, nose toward +Z. Also drawn on the Lap screen as the tab picker (`web/components/proctor/lap/CarPicker.tsx`). |
 | `tools/car-model/` | The Blender (bpy) scripts that build the car from scratch, about 10 seconds a build. |
 | `web/lib/proctor/anatomy.ts` | The nine parts and their text, the explode rules, and the tag-placement arithmetic. |
 | `web/lib/proctor/anatomy.test.ts` | Opens the GLB and checks every component is claimed by a rule, every tag points at a component that exists, and left and right mirror each other. |
@@ -46,7 +52,7 @@ locally from FreeCAD scripts and finished in Blender. This is that view, moved i
 
 ## How a component knows where to go
 
-Every node in the model is named for what it is (`front_left_brake_disc`, `hood_stripe`, `steering_rack`).
+Every node in the model is named for what it is (`front_left_brake_disc`, `rear_deck_vent_left`, `steering_rack`).
 `EXPLODE_RULES` is a list of name patterns, first match wins. Each rule says which part of the story the
 component belongs to (or none, for bodywork and aero), where it travels to, and in which wave it leaves.
 A `_right` component mirrors its `_left` twin.

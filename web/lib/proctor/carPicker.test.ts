@@ -30,7 +30,7 @@ describe("the car picks the tabs round 2 chose", () => {
     expect(claimed("steering").sort()).toEqual(["steering_column", "steering_display", "steering_rack", "steering_wheel"]);
     expect(claimed("throttle").sort()).toEqual(["airbox", "intake_plenum"]);
     expect(claimed("rpm").sort()).toEqual(["cylinder_head_left", "cylinder_head_right", "engine_block", "exhaust_left", "exhaust_right"]);
-    expect(claimed("gears").sort()).toEqual(["bellhousing", "driveshaft_left", "driveshaft_right", "gearbox", "prop_shaft"]);
+    expect(claimed("gears").sort()).toEqual(["bellhousing", "driveshaft_left", "driveshaft_right", "gearbox"]);
     expect(claimed("line").sort()).toEqual(["floor", "skid_plank", "splitter"]);
     // Four corners, each with its tyre, rim, nut, upright, two wishbones,
     // coil-over damper and steering or toe link. No pushrods or rockers on a GT3.
@@ -38,7 +38,7 @@ describe("the car picks the tabs round 2 chose", () => {
   });
 
   it("leaves the bodywork and aero as see-through context", () => {
-    for (const n of ["front_bumper", "hood", "hood_stripe", "door_left", "roll_cage", "diffuser", "rear_wing", "windscreen", "seat"]) {
+    for (const n of ["front_bumper", "hood", "hood_vent_left", "door_left", "roll_cage", "diffuser", "rear_wing", "windscreen", "seat"]) {
       expect(names, n).toContain(n);
       expect(pickTargetOf(n), n).toBeNull();
     }

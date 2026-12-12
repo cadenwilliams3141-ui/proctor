@@ -7,13 +7,14 @@
  * from telemetry, and the screen that shows it says so. It lives in this
  * module, not in a screen's source, for the reason a catalogue would.
  *
- * WHAT THE CAR IS. A GT3 endurance racer drawn in the shape of the Mustang
- * GT3, at the user's request (2026-12-11): front-mid V8, prop shaft to a rear
- * transaxle, double wishbones all round, swan-neck wing. It is a drawing from
- * public photos, not the maker's data, and it carries no badge, emblem or
- * wordmark. tools/car-model builds it.
+ * WHAT THE CAR IS. A GT3 endurance racer drawn in the shape of the 911 GT3 R
+ * (992), at the user's request (2026-12-12; it was a Mustang GT3 the day
+ * before): flat-six behind the rear axle, gearbox ahead of it, radiator in the
+ * nose, swan-neck wing over the engine lid. It is a drawing from public photos
+ * and published dimensions, not the maker's data, and it carries no badge,
+ * emblem or wordmark. tools/car-model builds it.
  *
- * The model is public/anatomy/gt3_endurance.glb: 128 top-level nodes, one per
+ * The model is public/anatomy/gt3_endurance.glb: 125 top-level nodes, one per
  * component, each named for what it is. EXPLODE_RULES turns those names into
  * "which part of the story is this, and where does it go when the car comes
  * apart". anatomy.test.ts opens the GLB and checks every node is claimed by a
@@ -122,7 +123,7 @@ export const ANATOMY_PARTS: readonly AnatomyPart[] = [
     id: "shifter",
     short: "Shifter",
     name: "Shifter & handbrake",
-    car: "Transaxle, prop shaft & driveshafts",
+    car: "Gearbox & driveshafts",
     anchor: "gearbox",
     anchorAt: [0.5, 1, 0.3],
     desc: "This car shifts on paddles, but plenty of sim cars don’t. Side-mounted sequential or H-pattern shifters cover them, plus a handbrake for rally and drift — both bolt to the rig beside the seat.",
@@ -162,7 +163,7 @@ export const ANATOMY_PARTS: readonly AnatomyPart[] = [
     id: "pc",
     short: "PC",
     name: "Sim PC",
-    car: "V8 engine, cooling & fuel",
+    car: "Flat-six engine, cooling & fuel",
     anchor: "intake_plenum",
     desc: "The engine room. It runs the physics, the tyre model and force feedback many times a second, and renders the view across every screen.",
     specs: [
@@ -207,7 +208,7 @@ export const EXPLODE_RULES: readonly ExplodeRule[] = [
   { test: /^rear_fender/, part: null, offset: [0.5, 2.75, -0.4], order: 0 },
   { test: /^roof/, part: null, offset: [0, 3.05, -0.1], order: 0 },
   { test: /^rear_deck/, part: null, offset: [0, 3.0, -0.55], order: 0 },
-  { test: /^(rear_bumper|rear_panel|tail_light)/, part: null, offset: [0.1, 2.55, -1.0], order: 0 },
+  { test: /^(rear_bumper|rear_panel|rear_grille|tail_light)/, part: null, offset: [0.1, 2.55, -1.0], order: 0 },
   { test: /^rear_valance/, part: null, offset: [0, 0.15, -1.45], order: 1 },
   // Aero: the wing rises with the deck; splitter and diffuser slide out level.
   { test: /^rear_wing_endplate/, part: null, offset: [0.25, 3.3, -1.0], order: 1 },
@@ -222,17 +223,20 @@ export const EXPLODE_RULES: readonly ExplodeRule[] = [
   { test: /^steering_(wheel|display)/, part: "rim", offset: [0, 1.0, 0.55], order: 2 },
   { test: /^steering_(rack|column)/, part: "base", offset: [0, 0.55, 0.45], order: 3 },
   { test: /^pedal_box/, part: "pedals", offset: [0, 0.6, 0.25], order: 3 },
-  { test: /^gearbox/, part: "shifter", offset: [0, 0.35, -0.85], order: 3 },
-  { test: /^(bellhousing|prop_shaft)/, part: "shifter", offset: [0, 0.45, -0.25], order: 3 },
-  { test: /^driveshaft/, part: "shifter", offset: [0.4, 0.35, -0.85], order: 3 },
-  { test: /^engine_block/, part: "pc", offset: [0, 0.35, 0.45], order: 3 },
-  { test: /^cylinder_head/, part: "pc", offset: [0.25, 0.6, 0.45], order: 3 },
-  { test: /^intake_plenum/, part: "pc", offset: [0, 0.85, 0.45], order: 3 },
-  { test: /^airbox/, part: "pc", offset: [0, 1.1, 0.75], order: 3 },
-  { test: /^exhaust/, part: "pc", offset: [0.45, 0.25, 0.1], order: 3 },
-  { test: /^oil_tank/, part: "pc", offset: [-0.35, 0.4, 0.45], order: 3 },
-  { test: /^(radiator|coolant_pipe)/, part: "pc", offset: [0, 0.3, 0.9], order: 3 },
-  { test: /^fuel_cell/, part: "pc", offset: [0, 0.8, -0.2], order: 3 },
+  // The engine hangs behind the rear axle, so it leaves backwards; the gearbox
+  // sits ahead of it and rises clear of the cage.
+  { test: /^gearbox/, part: "shifter", offset: [0, 0.55, 0.3], order: 3 },
+  { test: /^bellhousing/, part: "shifter", offset: [0, 0.5, -0.05], order: 3 },
+  { test: /^driveshaft/, part: "shifter", offset: [0.4, 0.35, 0.1], order: 3 },
+  { test: /^engine_block/, part: "pc", offset: [0, 0.35, -0.6], order: 3 },
+  { test: /^cylinder_head/, part: "pc", offset: [0.3, 0.45, -0.6], order: 3 },
+  { test: /^intake_plenum/, part: "pc", offset: [0, 0.8, -0.6], order: 3 },
+  { test: /^airbox/, part: "pc", offset: [0, 1.1, -0.7], order: 3 },
+  { test: /^exhaust/, part: "pc", offset: [0.25, 0.15, -1.0], order: 3 },
+  { test: /^oil_tank/, part: "pc", offset: [-0.4, 0.4, 0], order: 3 },
+  { test: /^radiator/, part: "pc", offset: [0, 0.35, 0.9], order: 3 },
+  { test: /^coolant_pipe/, part: "pc", offset: [0.25, 0.12, 0], order: 3 },
+  { test: /^fuel_cell/, part: "pc", offset: [0, 0.8, 0.35], order: 3 },
   { test: /_brake_(disc|caliper)$/, part: "pedals", offset: [0.8, 0.08, 0], order: 3 },
   { test: /_(tyre|rim)$/, part: "motion", offset: [1.35, 0.08, 0], order: 2 },
   { test: /_wheel_nut$/, part: "motion", offset: [1.7, 0.08, 0], order: 2 },
@@ -241,7 +245,7 @@ export const EXPLODE_RULES: readonly ExplodeRule[] = [
 ];
 
 /** Components that trail a dashed line back to where they came from. Drawing
- *  one for all 128 would be a net; these are the ones a reader follows. */
+ *  one for all 125 would be a net; these are the ones a reader follows. */
 export const LEADER_NODES: ReadonlySet<string> = new Set([
   "front_bumper", "hood", "front_fender_left", "front_fender_right", "door_left", "door_right",
   "rear_fender_left", "rear_fender_right", "roof", "rear_deck", "rear_bumper",

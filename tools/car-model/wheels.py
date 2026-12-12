@@ -1,10 +1,12 @@
 """Wheels, brakes and suspension: four corners.
 
 Each wheel is drawn once, for the left side, about its own hub with x pointing
-outboard, then moved to its corner (and mirrored for the right). The Mustang
-GT3 runs 18-inch ten-spoke centre-lock wheels, Alcon brakes and double
-wishbones at both ends with the coil-over damper on the lower wishbone, so
-there are no pushrods or rockers here, unlike a prototype.
+outboard, then moved to its corner (and mirrored for the right). The car runs
+18-inch centre-lock wheels (12.5J front, 13J rear, the 911 GT3 R's published
+sizes), with the coil-over damper on the lower arm, so there are no pushrods
+or rockers here, unlike a prototype. The published suspension is double
+wishbones at the front and a multilink at the rear; the rear is drawn as two
+wishbones and a toe link, which is how a multilink reads at this size.
 """
 
 from __future__ import annotations
@@ -13,14 +15,15 @@ import math
 
 import numpy as np
 
+import body
 import geom as G
 from parts import SIDES, Part, ball, cylinder_x, helix, ring_sector, rod, sided
 
 # Per axle: tyre radius and width, wheel centre's distance from the car's
 # centre line, disc radius, damper top mount.
 AXLES = {
-    "front": dict(z=1.36, r=0.340, w=0.300, x=0.842, disc=0.190, top=(0.50, 0.70, 0.02)),
-    "rear": dict(z=-1.36, r=0.355, w=0.320, x=0.848, disc=0.178, top=(0.48, 0.72, -0.05)),
+    "front": dict(z=body.ZF, r=0.340, w=0.300, x=0.842, disc=0.190, top=(0.50, 0.70, 0.02)),
+    "rear": dict(z=body.ZR, r=0.355, w=0.320, x=0.848, disc=0.178, top=(0.48, 0.72, -0.05)),
 }
 RIM_R = 0.229      # 18-inch bead seat
 BARREL_IN = 0.214  # inside of the barrel: what fits within the wheel

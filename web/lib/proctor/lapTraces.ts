@@ -126,6 +126,21 @@ export function ticks(lo: number, hi: number, count: number): number[] {
   return out;
 }
 
+/** Distance ticks along a lap, labelled so no two read the same: kilometres
+ *  to one decimal while the ticks are 100 m or more apart, metres once the
+ *  view is zoomed in closer than that (1.4 km and 1.45 km both read "1.4 km"
+ *  otherwise). */
+export function distanceTicks(loM: number, hiM: number, count: number): { m: number; label: string }[] {
+  const step = niceStep(hiM - loM, count);
+  return ticks(loM, hiM, count).map((m) => ({
+    m,
+    label:
+      m >= 1000 && step >= 100
+        ? `${(m / 1000).toFixed(step >= 1000 ? 0 : 1)} km`
+        : `${Math.round(m)} m`,
+  }));
+}
+
 export interface Band {
   id: number;
   /** Lap fractions; `from` < `to` always. A corner across the line is two bands. */

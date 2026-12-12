@@ -31,6 +31,7 @@ import { CH, dim } from "@/lib/proctor/channels";
 import { coarsest } from "@/lib/proctor/line";
 import { adjacentApex, cornerAt, stepCursor } from "@/lib/proctor/scrub";
 import { pickCorner, useProctor } from "@/lib/proctor/store";
+import { readStretch, type Stretch } from "@/lib/proctor/stretch";
 import type { Trace } from "@/lib/proctor/types";
 import type { PanelId } from "@/lib/proctor/workspace";
 
@@ -82,6 +83,25 @@ export default function LapScreen() {
     });
   }, [bundle, traceA, traceB, traceOwn, cleanLaps, whoA, againstLap, lineResolution]);
 
+  /* The highlighted stretch, read against lap A the card's way. It follows
+     a change of lap: the same stretch, read for the new pair. */
+  const joins = againstLap?.kind === "ideal" && idealJoined ? idealJoined.seams : [];
+  const stretchRead = useMemo(() => {
+    if (!state.stretch || !bundle || !traceA || !traceB || !whoA || !card) return null;
+    return readStretch({
+      stretch: state.stretch,
+      a: traceA,
+      b: traceB,
+      corners: bundle.corners,
+      events: bundle.events,
+      eventsA: againstLap ? againstLap.events : undefined,
+      metresPerSample: card.metresPerSample,
+      who: whoA,
+      joins,
+    });
+    // `joins` is derived from againstLap and idealJoined, both listed.
+  }, [state.stretch, bundle, traceA, traceB, whoA, card, againstLap, idealJoined]);
+
   /* Either slot takes any lap with a trace, including ones left out of every
      automatic comparison. A left-out lap in a comparison must never pass for
      a clean one, so it is said above everything else. */
@@ -98,8 +118,8 @@ export default function LapScreen() {
   /* The keyboard moves the shared cursor: arrows by a sample (shift: ten),
      [ and ] to the apex before or after it. Read through a ref so the
      listener is attached once, not once per cursor move. */
-  const live = useRef({ cursor: state.cursor, corners: bundle?.corners ?? [], n: traceA?.speed.length ?? 0 });
-  live.current = { cursor: state.cursor, corners: bundle?.corners ?? [], n: traceA?.speed.length ?? 0 };
+  const live = useRef({ cursor: state.cursor, corners: bundle?.corners ?? [], n: traceA?.speed.length ?? 0, stretch: state.stretch });
+  live.current = { cursor: state.cursor, corners: bundle?.corners ?? [], n: traceA?.speed.length ?? 0, stretch: state.stretch };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -107,6 +127,11 @@ export default function LapScreen() {
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
       const { cursor, corners, n } = live.current;
       if (n === 0) return;
+      if (e.key === "Escape") {
+        // Only when there is something to let go of: Esc belongs to popovers first.
+        if (live.current.stretch) dispatch({ t: "stretch", stretch: null });
+        return;
+      }
       if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
         const by = (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 1);
         dispatch({ t: "cursor", cursor: stepCursor(cursor, n, by) });
@@ -135,11 +160,11 @@ export default function LapScreen() {
   const lapBTime = bundle.laps.find((l) => l.lap_number === card.lapB)?.lap_time_s ?? traceB.lap_time_s;
   const nameB = whoB?.mid ?? `lap ${card.lapB}`;
   const lapLengthM = card.metresPerSample != null ? card.metresPerSample * traceA.speed.length : null;
-  const joins = againstLap?.kind === "ideal" && idealJoined ? idealJoined.seams : [];
   const pick = (id: number) => dispatch(pickCorner(bundle.corners, id));
   const scrub = (pct: number) => dispatch({ t: "cursor", cursor: pct });
   /* Letting go inside a corner opens that corner in the tabs, so they follow
      where the driver went looking. */
+  const setStretch = (s: Stretch | null) => dispatch({ t: "stretch", stretch: s });
   const scrubEnd = (pct: number) => {
     const c = cornerAt(bundle.corners, pct, traceA.speed.length);
     if (c && c.id !== selectedCornerId) dispatch({ t: "corner", id: c.id });
@@ -164,6 +189,7 @@ export default function LapScreen() {
             onScrub={scrub}
             onScrubEnd={scrubEnd}
             lapLengthM={lapLengthM}
+            stretch={state.stretch}
           />
         );
       case "card":
@@ -194,6 +220,9 @@ export default function LapScreen() {
             metresPerSample={card.metresPerSample}
             nameA={nameA}
             nameB={nameB}
+            stretch={state.stretch}
+            stretchRead={stretchRead}
+            onStretch={setStretch}
           />
         );
       case "laps":

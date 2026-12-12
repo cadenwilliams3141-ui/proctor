@@ -39,8 +39,15 @@ const MIN_LOCK_DEG = 5;
 const MIN_KMH = 1;
 const MIN_OFFSET_M = 0.3;
 
-/** The method's own cut-offs, for the (i) to quote rather than restate. */
-export const CARD_THRESHOLDS = { brakeOn: BRAKE_ON, pickup: PICKUP, full: FULL } as const;
+/** The method's own cut-offs, for the (i) to quote rather than restate, and
+ *  for the stretch read (stretch.ts) to measure the same way the card does. */
+export const CARD_THRESHOLDS = {
+  brakeOn: BRAKE_ON,
+  brakeHold: BRAKE_HOLD,
+  pickup: PICKUP,
+  full: FULL,
+  fullHold: FULL_HOLD,
+} as const;
 
 export const MIN_GRADED_LAPS = 5;
 export const GRADES = ["A", "B", "C", "D", "F"] as const;

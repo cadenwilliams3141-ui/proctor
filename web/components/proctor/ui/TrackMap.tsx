@@ -40,8 +40,10 @@ export interface TrackMapProps {
    *  colour actually behind the map, or the trick shows. */
   drawIn?: boolean;
   eraser?: string;
-  /** Highlight one corner's arc. */
-  highlight?: { from: number; to: number; color: string } | null;
+  /** Highlight one corner's arc. Sample indices of x/y. `soft` lays a wide
+   *  band UNDER the coloured line instead of a stroke over it, so a stretch
+   *  can be marked without hiding what the line says inside it. */
+  highlight?: { from: number; to: number; color: string; soft?: boolean } | null;
   apexes?: Corner[];
   events?: TrackEvent[];
   /** Sample index of the car. May be FRACTIONAL: the Live screen drives the
@@ -213,6 +215,18 @@ export default function TrackMap({
         strokeLinecap="round"
       />
 
+      {highlightPath && highlight?.soft && (
+        <path
+          d={highlightPath.d}
+          fill="none"
+          stroke={highlight.color}
+          strokeWidth={baseWidth + 12}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          opacity={0.3}
+        />
+      )}
+
       {speed || colors ? (
         <g filter={`url(#glow-${uid})`}>
           {segments.map((s, i) => (
@@ -257,7 +271,7 @@ export default function TrackMap({
         />
       )}
 
-      {highlightPath && highlight && (
+      {highlightPath && highlight && !highlight.soft && (
         <>
           <path
             d={highlightPath.d}

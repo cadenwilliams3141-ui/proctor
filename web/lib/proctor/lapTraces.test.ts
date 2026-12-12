@@ -4,6 +4,7 @@ import {
   MIN_VIEW,
   buildLanes,
   cornerBands,
+  distanceTicks,
   extent,
   linePath,
   niceStep,
@@ -146,5 +147,15 @@ describe("line path", () => {
   it("draws only the samples asked for", () => {
     expect(linePath([1, 2, 3, 4], 1, 2, x, y)).toBe("M1.0,2.0L2.0,3.0");
     expect(linePath([1, 2], -5, 9, x, y)).toBe("M0.0,1.0L1.0,2.0");
+  });
+});
+
+describe("distance ticks", () => {
+  it("reads in kilometres when ticks are far apart, metres when close, and never twice the same", () => {
+    expect(distanceTicks(0, 4000, 4).map((t) => t.label)).toEqual(["0 m", "1 km", "2 km", "3 km", "4 km"]);
+    expect(distanceTicks(900, 1700, 4).map((t) => t.label)).toEqual(["1.0 km", "1.2 km", "1.4 km", "1.6 km"]);
+    const close = distanceTicks(1380, 1620, 5).map((t) => t.label);
+    expect(close).toEqual(["1400 m", "1450 m", "1500 m", "1550 m", "1600 m"]);
+    expect(new Set(close).size).toBe(close.length);
   });
 });

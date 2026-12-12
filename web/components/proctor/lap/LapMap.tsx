@@ -34,6 +34,7 @@ export default function LapMap({
   onScrub,
   onScrubEnd,
   lapLengthM,
+  stretch = null,
 }: {
   x: number[];
   y: number[];
@@ -50,11 +51,25 @@ export default function LapMap({
   onScrub: (pct: number) => void;
   onScrubEnd: (pct: number) => void;
   lapLengthM: number | null;
+  /** The stretch highlighted on the Whole lap panel, as lap fractions. */
+  stretch?: { from: number; to: number } | null;
 }) {
   const colors = useMemo(() => timeColors(traceA, traceB), [traceA, traceB]);
   // Built once per lap pair; a cursor move only indexes into it.
   const delta = useMemo(() => deltaCurve(traceA, traceB), [traceA, traceB]);
   const here = readAt(traceA, traceB, delta, cursor, lapLengthM);
+  const highlight = useMemo(
+    () =>
+      stretch
+        ? {
+            from: Math.round(stretch.from * (x.length - 1)),
+            to: Math.round(stretch.to * (x.length - 1)),
+            color: "var(--color-text)",
+            soft: true,
+          }
+        : null,
+    [stretch, x.length],
+  );
 
   /* Ranked by what each corner cost, the same three phases the card adds up,
      so a chip and the card never disagree about a corner. */
@@ -189,6 +204,7 @@ export default function LapMap({
             onApex={onPick}
             selectedApex={selected}
             segWidth={5}
+            highlight={highlight}
             cursor={cursor}
             onScrub={onScrub}
             onScrubEnd={onScrubEnd}

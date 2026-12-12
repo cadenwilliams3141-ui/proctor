@@ -9,6 +9,10 @@
  * it and the map's marker and every corner chart follow, and letting go inside
  * a corner opens that corner in the tabs, as letting go on the map does.
  *
+ * Drag across it to highlight a stretch: the stretch is read against lap A
+ * (lib/proctor/stretch.ts) in a card above the traces, and marked on the map.
+ * A click outside the stretch lets it go; Esc does too.
+ *
  * Scroll over it to zoom about the pointer (shift-scroll to slide along),
  * double-click for the whole lap again. Every line and scale is read off the
  * two traces (lib/proctor/lapTraces.ts); nothing drawn here is a number of its
@@ -19,11 +23,13 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import Fine from "@/components/proctor/lap/Fine";
+import StretchCard from "@/components/proctor/lap/StretchCard";
 import { CH, dim, inkA } from "@/lib/proctor/channels";
 import { cornerLabel } from "@/lib/proctor/cornerNames";
 import {
   buildLanes,
   cornerBands,
+  distanceTicks,
   linePath,
   panView,
   ticks,
@@ -33,6 +39,7 @@ import {
 } from "@/lib/proctor/lapTraces";
 import { deltaCurve } from "@/lib/proctor/ledger";
 import { sampleAt } from "@/lib/proctor/scrub";
+import { toStretch, type Stretch, type StretchRead } from "@/lib/proctor/stretch";
 import { useFrameCallback } from "@/lib/proctor/useScrub";
 import type { Corner, Trace } from "@/lib/proctor/types";
 
@@ -57,6 +64,9 @@ export default function LapTraces({
   metresPerSample,
   nameA,
   nameB,
+  stretch = null,
+  stretchRead = null,
+  onStretch,
 }: {
   a: Trace;
   b: Trace;
@@ -72,6 +82,10 @@ export default function LapTraces({
   metresPerSample: number | null;
   nameA: string;
   nameB: string;
+  /** The highlighted stretch, and its read against lap A. */
+  stretch?: Stretch | null;
+  stretchRead?: StretchRead | null;
+  onStretch?: (s: Stretch | null) => void;
 }) {
   const n = a.speed.length;
   const gap = useMemo(() => deltaCurve(a, b), [a, b]);
@@ -156,9 +170,9 @@ export default function LapTraces({
   const axis = useMemo(() => {
     if (!size) return [];
     if (lapM != null) {
-      return ticks(v0 * lapM, v1 * lapM, Math.max(2, Math.floor(plotW / 90))).map((m) => ({
+      return distanceTicks(v0 * lapM, v1 * lapM, Math.max(2, Math.floor(plotW / 90))).map(({ m, label }) => ({
         p: m / lapM,
-        label: m >= 1000 ? `${(m / 1000).toFixed(m % 1000 === 0 ? 0 : 1)} km` : `${Math.round(m)} m`,
+        label,
       }));
     }
     return ticks(v0 * 100, v1 * 100, Math.max(2, Math.floor(plotW / 90))).map((q) => ({ p: q / 100, label: `${q}%` }));
@@ -172,7 +186,12 @@ export default function LapTraces({
     const p = v0 + ((clientX - r.left - GUTTER) / plotW) * (v1 - v0);
     return Math.min(1, Math.max(0, p));
   };
-  const dragging = useRef(false);
+  /* A press that moves more than a few pixels highlights a stretch; one that
+     does not is a click, which moves the marker. The marker follows the
+     pointer either way. */
+  const drag = useRef<{ p0: number; x0: number; selecting: boolean } | null>(null);
+  const [pending, setPending] = useState<Stretch | null>(null);
+  const shown = pending ?? stretch;
 
   const live = useRef({ view, plotW });
   live.current = { view, plotW };
@@ -200,12 +219,12 @@ export default function LapTraces({
   const cursorX = cursor >= v0 && cursor <= v1 ? xOfPct(cursor) : null;
   const sel = corners.find((k) => k.id === selected) ?? null;
 
-  const zoomToCorner = () => {
-    if (!sel) return;
-    const from = sel.start_pct;
-    const to = sel.end_pct >= sel.start_pct ? sel.end_pct : 1;
+  const zoomTo = (from: number, to: number) => {
     const pad = Math.max(0.01, (to - from) * 0.35);
     setView(zoomView([0, 1], (from + to) / 2, Math.min(1, to - from + 2 * pad)));
+  };
+  const zoomToCorner = () => {
+    if (sel) zoomTo(sel.start_pct, sel.end_pct >= sel.start_pct ? sel.end_pct : 1);
   };
 
   return (
@@ -218,6 +237,7 @@ export default function LapTraces({
         <Key color={CH.b}>{nameB}</Key>
         {joins.length > 0 && <span style={{ color: dim(45) }}>dashed: a join</span>}
         <span style={{ flex: 1 }} />
+        {!stretch && onStretch && <span style={{ color: dim(40), whiteSpace: "nowrap" }}>Drag to highlight</span>}
         {sel && (
           <button type="button" className="pk" onClick={zoomToCorner} style={chip}>
             Zoom to {cornerLabel(sel)}
@@ -232,10 +252,21 @@ export default function LapTraces({
           Both laps from the line round to the line. The gap is how far {nameB} was behind (above the middle line) or ahead
           (below) of {nameA} at each point: the same curve the map is coloured by and the card adds up. Speed and steering
           are scaled to what the two laps did; the pedals use their full travel. The brake is the pedal under the foot,
-          before the ABS. Shaded bands are the corners; click a corner&apos;s number to open it. Drag to move the marker,
-          scroll to zoom, shift-scroll to slide along, double-click for the whole lap.
+          before the ABS. Shaded bands are the corners; click a corner&apos;s number to open it. Click to move the marker,
+          drag to highlight a stretch and read it, scroll to zoom, shift-scroll to slide along, double-click for the whole
+          lap.
         </Fine>
       </div>
+
+      {stretch && stretchRead && (
+        <StretchCard
+          read={stretchRead}
+          nameA={nameA}
+          nameB={nameB}
+          onZoom={() => zoomTo(stretch.from, stretch.to)}
+          onClear={() => onStretch?.(null)}
+        />
+      )}
 
       <div ref={box} style={{ flex: 1, minHeight: 0, position: "relative" }}>
         {size && paths && (
@@ -249,23 +280,37 @@ export default function LapTraces({
               if (e.button !== 0) return;
               const p = pctAtClient(e.clientX);
               if (p == null) return;
-              dragging.current = true;
+              drag.current = { p0: p, x0: e.clientX, selecting: false };
               e.currentTarget.setPointerCapture(e.pointerId);
               emit(p);
             }}
             onPointerMove={(e) => {
-              if (!dragging.current) return;
+              const d = drag.current;
+              if (!d) return;
               const p = pctAtClient(e.clientX);
-              if (p != null) emit(p);
+              if (p == null) return;
+              if (!d.selecting && onStretch && Math.abs(e.clientX - d.x0) > 4) d.selecting = true;
+              if (d.selecting) setPending({ from: Math.min(d.p0, p), to: Math.max(d.p0, p) });
+              emit(p);
             }}
             onPointerUp={(e) => {
-              if (!dragging.current) return;
-              dragging.current = false;
+              const d = drag.current;
+              if (!d) return;
+              drag.current = null;
+              setPending(null);
               const p = pctAtClient(e.clientX);
-              if (p != null) onScrubEnd(p);
+              if (p == null) return;
+              if (d.selecting) {
+                const s = toStretch(d.p0, p, n);
+                if (s) onStretch?.(s);
+                return;
+              }
+              if (stretch && (p < stretch.from || p > stretch.to)) onStretch?.(null);
+              onScrubEnd(p);
             }}
             onPointerCancel={() => {
-              dragging.current = false;
+              drag.current = null;
+              setPending(null);
             }}
             onDoubleClick={() => setView([0, 1])}
           >
@@ -303,6 +348,23 @@ export default function LapTraces({
                 );
               })}
             </g>
+
+            {/* The highlighted stretch, over the bands and under the lines. */}
+            {shown && (
+              <g clipPath={`url(#${plotClip})`} style={{ pointerEvents: "none" }}>
+                <rect
+                  x={xOfPct(shown.from)}
+                  y={plotTop}
+                  width={Math.max(1, xOfPct(shown.to) - xOfPct(shown.from))}
+                  height={plotBottom - plotTop}
+                  fill="var(--color-text)"
+                  opacity={0.07}
+                />
+                {[shown.from, shown.to].map((q, k) => (
+                  <line key={k} x1={xOfPct(q)} x2={xOfPct(q)} y1={plotTop} y2={plotBottom} stroke="var(--color-text)" strokeOpacity={0.35} />
+                ))}
+              </g>
+            )}
 
             {lanes.map((l, k) => {
               const { y, h } = rects[k];
@@ -358,7 +420,7 @@ export default function LapTraces({
               const x = xOfPct(t.p);
               if (x < GUTTER - 0.5 || x > GUTTER + plotW + 0.5) return null;
               return (
-                <g key={t.label}>
+                <g key={t.p}>
                   <line x1={x} x2={x} y1={plotBottom} y2={plotBottom + 3} stroke={dim(25)} />
                   <text x={x} y={plotBottom + 13} fontSize={9} textAnchor="middle" fill={dim(38)} className="num">
                     {t.label}

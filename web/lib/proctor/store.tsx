@@ -84,6 +84,11 @@ export interface ProctorState {
    *  lap A is `lapA`, one of this session's. Picking a lap for slot A from the
    *  rail clears it; so does opening another session. */
   against: { session: string; lap: number } | null;
+  /** A stretch of the lap the driver highlighted on the Whole lap panel, as
+   *  lap fractions (lib/proctor/stretch.ts). It stays put across a change of
+   *  lap, so one stretch can be read against lap after lap; a new session
+   *  clears it. */
+  stretch: { from: number; to: number } | null;
 }
 
 type Action =
@@ -102,7 +107,8 @@ type Action =
   | { t: "setup"; step: SetupStep | null }
   | { t: "pick"; which: "A" | "B" }
   | { t: "initLaps"; a: number; b: number | null }
-  | { t: "against"; pick: { session: string; lap: number } | null };
+  | { t: "against"; pick: { session: string; lap: number } | null }
+  | { t: "stretch"; stretch: { from: number; to: number } | null };
 
 /** Select a corner and put the cursor on its apex. */
 export function pickCorner(corners: Corner[], id: number | null): Action {
@@ -126,6 +132,7 @@ function reducer(s: ProctorState, a: Action): ProctorState {
         lapB: null,
         selCorner: null,
         against: null,
+        stretch: null,
       };
     case "screen":
       /* Walking off to another screen in the middle of the rig step is an
@@ -176,6 +183,8 @@ function reducer(s: ProctorState, a: Action): ProctorState {
       return { ...s, lapA: a.a, lapB: a.b };
     case "against":
       return { ...s, against: a.pick, selCorner: null };
+    case "stretch":
+      return { ...s, stretch: a.stretch };
     default:
       return s;
   }
@@ -193,6 +202,7 @@ const INITIAL: ProctorState = {
   setup: null,
   pick: "B",
   against: null,
+  stretch: null,
 };
 
 interface Ctx {

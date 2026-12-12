@@ -118,25 +118,24 @@ export default function ReportCard({
   });
 
   return (
+    /* The panel round it is the card's frame and carries its title; the card
+       scrolls inside it when the panel is shorter than the card. */
     <section
       aria-label="Report card"
+      className="scrollpane"
       style={{
-        background: "var(--color-surface)",
-        borderRadius: "var(--radius-lg)",
-        boxShadow: "var(--shadow-sm)",
-        padding: "18px 20px 14px",
+        flex: 1,
+        minHeight: 0,
+        padding: "12px 16px 14px",
         display: "flex",
         flexDirection: "column",
         gap: 14,
         minWidth: 0,
       }}
     >
-      <header style={{ display: "flex", alignItems: "flex-end", gap: 14 }}>
+      <header style={{ display: "flex", alignItems: "flex-end", gap: 14, flex: "none" }}>
         <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={{ fontSize: 11, letterSpacing: ".08em", textTransform: "uppercase", color: dim(45) }}>
-            Report card
-          </div>
-          <div style={{ font: "500 24px var(--font-heading)", marginTop: 2 }}>
+          <div style={{ font: "500 22px var(--font-heading)" }}>
             Lap {card.lapB} <span className="num" style={{ fontSize: 15, color: dim(55) }}>{fmtLap(lapBTime)}</span>
           </div>
           <AgainstPicker />

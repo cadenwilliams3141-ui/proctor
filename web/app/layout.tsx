@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 
+import "react-grid-layout/css/styles.css";
 import "./globals.css";
 
 /* Inter throughout — headings and body are the same family; hierarchy comes

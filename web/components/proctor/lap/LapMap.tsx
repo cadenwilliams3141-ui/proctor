@@ -1,11 +1,12 @@
 "use client";
 
-/* The map beside the card: the circuit coloured by where this lap lost (red)
- * and gained (green) time on the lap it is compared with, with the corners
- * ranked underneath. Apex numbers and chips both pick the corner the tabs
- * below look at. */
+/* The "Where time went" panel: the circuit coloured by where this lap lost
+ * (red) and gained (green) time on the lap it is compared with, with the
+ * corners ranked underneath. Apex numbers and chips both pick the corner the
+ * tabs look at. The circuit is drawn at the size of the room the panel leaves
+ * it, so a bigger panel is a bigger map, not a letterboxed one. */
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import TrackMap from "@/components/proctor/ui/TrackMap";
 import Fine from "@/components/proctor/lap/Fine";
@@ -71,92 +72,142 @@ export default function LapMap({
   );
   const costly = ranked.filter((r) => r.v > MATCHED_BAND_S).slice(0, 6);
 
+  /* A wide panel puts the key, the readout and the chips in a column beside
+     the circuit; a tall one stacks them under it. Either way the circuit gets
+     the room that is left, measured, and is drawn at that size. */
+  const outer = useRef<HTMLElement>(null);
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const el = outer.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => {
+      const { width, height } = e.contentRect;
+      setWide(width >= 560 && width > height * 1.45);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const room = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  useEffect(() => {
+    const el = room.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => {
+      const w = Math.max(1, Math.floor(e.contentRect.width));
+      const h = Math.max(1, Math.floor(e.contentRect.height));
+      setSize((s) => (s && s.w === w && s.h === h ? s : { w, h }));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const key = (
+    <div style={{ flex: "none", display: "flex", alignItems: "center", gap: 12, fontSize: 11.5, color: dim(60) }}>
+      <Swatch color={CH.loss}>lost</Swatch>
+      <Swatch color={CH.gain}>gained</Swatch>
+      <Swatch color={INK.neutral700}>even</Swatch>
+      <span style={{ flex: 1 }} />
+      <Fine>
+        Each stretch of track is coloured by how fast this lap was losing or
+        gaining time on {nameA} there. The colour shows where; the card&apos;s
+        numbers say how much. Click a corner number to open it in the tabs.
+        Drag along the track to move the marker; every chart on this screen
+        follows it. The arrow keys step it (hold shift for bigger steps), and
+        [ and ] jump to the corner before or after.
+      </Fine>
+    </div>
+  );
+
+  const chips = (
+    <div style={{ flex: "none" }}>
+      <div style={{ fontSize: 11, color: dim(45), marginBottom: 6 }}>
+        {costly.length > 0 ? "Corners that cost the most" : `No corner cost time against ${nameA}.`}
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+        {costly.map((r) => {
+          const on = r.id === selected;
+          return (
+            <button
+              key={r.id}
+              type="button"
+              className="pk"
+              aria-pressed={on}
+              onClick={() => onPick(r.id)}
+              style={{
+                display: "inline-flex",
+                alignItems: "baseline",
+                gap: 6,
+                padding: "4px 9px",
+                borderRadius: 7,
+                border: 0,
+                font: "500 12px var(--font-heading)",
+                color: on ? INK.bg : "var(--color-text)",
+                background: on ? INK.text : dim(6),
+              }}
+            >
+              {r.label}
+              {r.name && (
+                <span style={{ fontWeight: 400, fontSize: 11.5, color: on ? INK.bg : dim(55) }}>{r.name}</span>
+              )}
+              <span className="num" style={{ fontSize: 11.5, color: on ? INK.bg : CH.loss }}>
+                +{r.v.toFixed(2)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  const readout = here && <Readout here={here} nameA={nameA} nameB={nameB} stacked={wide} />;
+
   return (
     <section
+      ref={outer}
       aria-label="Where time went, on the map"
       style={{
-        background: "var(--color-surface)",
-        borderRadius: "var(--radius-lg)",
-        boxShadow: "var(--shadow-sm)",
-        padding: "14px 16px",
+        flex: 1,
+        minHeight: 0,
+        padding: "8px 14px 12px",
         display: "flex",
-        flexDirection: "column",
-        gap: 10,
+        flexDirection: wide ? "row" : "column",
+        gap: wide ? 16 : 8,
         minWidth: 0,
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 12, fontSize: 11.5, color: dim(60) }}>
-        <span style={{ font: "500 12.5px var(--font-heading)", color: "var(--color-text)" }}>Where time went</span>
-        <Swatch color={CH.loss}>lost</Swatch>
-        <Swatch color={CH.gain}>gained</Swatch>
-        <Swatch color={INK.neutral700}>even</Swatch>
-        <span style={{ flex: 1 }} />
-        <Fine>
-          Each stretch of track is coloured by how fast this lap was losing or
-          gaining time on {nameA} there. The colour shows where; the card&apos;s
-          numbers say how much. Click a corner number to look at it below.
-          Drag along the track to move the marker; every chart on this screen
-          follows it. The arrow keys step it (hold shift for bigger steps), and
-          [ and ] jump to the corner before or after.
-        </Fine>
+      {!wide && key}
+      <div ref={room} style={{ flex: 1, minHeight: 0, minWidth: 0, position: "relative" }}>
+        {size && (
+          <TrackMap
+            x={x}
+            y={y}
+            w={size.w}
+            h={size.h}
+            colors={colors}
+            apexes={corners}
+            onApex={onPick}
+            selectedApex={selected}
+            segWidth={5}
+            cursor={cursor}
+            onScrub={onScrub}
+            onScrubEnd={onScrubEnd}
+            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", touchAction: "pinch-zoom" }}
+          />
+        )}
       </div>
-
-      <TrackMap
-        x={x}
-        y={y}
-        w={560}
-        h={400}
-        colors={colors}
-        apexes={corners}
-        onApex={onPick}
-        selectedApex={selected}
-        segWidth={5}
-        cursor={cursor}
-        onScrub={onScrub}
-        onScrubEnd={onScrubEnd}
-        style={{ width: "100%", height: "auto", display: "block", touchAction: "pinch-zoom" }}
-      />
-
-      {here && <Readout here={here} nameA={nameA} nameB={nameB} />}
-
-      <div>
-        <div style={{ fontSize: 11, color: dim(45), marginBottom: 6 }}>
-          {costly.length > 0 ? "Corners that cost the most" : `No corner cost time against ${nameA}.`}
+      {wide ? (
+        <div className="scrollpane" style={{ flex: "none", width: 250, display: "flex", flexDirection: "column", gap: 14 }}>
+          {key}
+          {readout}
+          {chips}
         </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-          {costly.map((r) => {
-            const on = r.id === selected;
-            return (
-              <button
-                key={r.id}
-                type="button"
-                className="pk"
-                aria-pressed={on}
-                onClick={() => onPick(r.id)}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "baseline",
-                  gap: 6,
-                  padding: "4px 9px",
-                  borderRadius: 7,
-                  border: 0,
-                  font: "500 12px var(--font-heading)",
-                  color: on ? INK.bg : "var(--color-text)",
-                  background: on ? INK.text : dim(6),
-                }}
-              >
-                {r.label}
-                {r.name && (
-                  <span style={{ fontWeight: 400, fontSize: 11.5, color: on ? INK.bg : dim(55) }}>{r.name}</span>
-                )}
-                <span className="num" style={{ fontSize: 11.5, color: on ? INK.bg : CH.loss }}>
-                  +{r.v.toFixed(2)}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      ) : (
+        <>
+          {readout}
+          {chips}
+        </>
+      )}
     </section>
   );
 }
@@ -167,10 +218,13 @@ function Readout({
   here,
   nameA,
   nameB,
+  stacked = false,
 }: {
   here: NonNullable<ReturnType<typeof readAt>>;
   nameA: string;
   nameB: string;
+  /** One reading per line, for the narrow column beside a wide map. */
+  stacked?: boolean;
 }) {
   const d = here.delta;
   const level = Math.abs(d) < MATCHED_BAND_S;
@@ -178,7 +232,16 @@ function Readout({
     <div
       aria-live="polite"
       className="num"
-      style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "4px 14px", fontSize: 11.5, color: dim(60) }}
+      style={{
+        flex: "none",
+        display: "flex",
+        flexDirection: stacked ? "column" : "row",
+        flexWrap: "wrap",
+        alignItems: stacked ? "flex-start" : "baseline",
+        gap: stacked ? 5 : "4px 14px",
+        fontSize: 11.5,
+        color: dim(60),
+      }}
     >
       <span style={{ color: dim(45) }}>
         {here.metres != null ? `${Math.round(here.metres)} m from the line` : "position on the lap"}

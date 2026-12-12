@@ -19,6 +19,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Loader2, Plus, X } from "lucide-react";
 
+import Floating from "@/components/proctor/ui/Floating";
 import { CH, dim } from "@/lib/proctor/channels";
 import {
   LABEL_MAX,
@@ -54,12 +55,16 @@ export default function AgainstPicker() {
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
   const id = useId();
 
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => {
-      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (box.current?.contains(t) || pop.current?.contains(t)) return;
+      setOpen(false);
     };
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     document.addEventListener("mousedown", away);
@@ -112,6 +117,7 @@ export default function AgainstPicker() {
   return (
     <div ref={box} style={{ position: "relative", marginTop: 2 }}>
       <button
+        ref={anchor}
         type="button"
         className="pk"
         aria-haspopup="dialog"
@@ -171,15 +177,14 @@ export default function AgainstPicker() {
       )}
 
       {open && (
-        <div
+        <Floating
+          ref={pop}
+          anchor={anchor}
           id={id}
           role="dialog"
           aria-label="Compare against"
           style={{
-            position: "absolute",
-            top: "calc(100% + 6px)",
-            left: -8,
-            zIndex: 30,
+            zIndex: 60,
             width: 360,
             maxHeight: "min(640px, calc(100vh - 180px))",
             overflowY: "auto",
@@ -290,7 +295,7 @@ export default function AgainstPicker() {
               The ± beside each time is against your best lap of this session.
             </div>
           )}
-        </div>
+        </Floating>
       )}
     </div>
   );

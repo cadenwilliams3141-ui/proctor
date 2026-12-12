@@ -1,6 +1,9 @@
 "use client";
 
-/* The five tabs under the card: Braking, Steering, Throttle, Line, Grip.
+/* The five tabs, Braking, Steering, Throttle, Line, Grip: the "Corner by
+ * corner" panel of the Lap screen's workspace (components/proctor/shell/
+ * Workspace.tsx). It fills its panel: the tab row stays put and the tab
+ * scrolls under it.
  *
  * Each tab is the same shape, per round 1 of the redesign: two to four numbers
  * for the selected corner, ONE picture of the two laps through it, and a More
@@ -8,7 +11,6 @@
  * deeper than that (round 2: "more depth = one level"). */
 
 import { useMemo, useState } from "react";
-import dynamic from "next/dynamic";
 import { ChevronLeft, ChevronRight, Pencil } from "lucide-react";
 
 import CornerTrace, { LapKey, type TraceMarker } from "@/components/proctor/lap/CornerTrace";
@@ -19,20 +21,17 @@ import RacingLine from "@/components/proctor/views/RacingLine";
 import TractionCircle, { SLIP_COLOR } from "@/components/proctor/views/TractionCircle";
 import { CH, dim, INK, MATCHED_BAND_S } from "@/lib/proctor/channels";
 import { nearestCorner, pedal, slipsOn, type Card, type CornerRead, type Pillar } from "@/lib/proctor/card";
-import { PICKER_HEIGHT, activeTarget, type PickTarget } from "@/lib/proctor/carPicker";
+import { activeTarget, type PickTarget } from "@/lib/proctor/carPicker";
 import { cornerSpan } from "@/lib/proctor/lapView";
 import { cornerLabel, cornerName, MAX_NAME } from "@/lib/proctor/cornerNames";
 import { pctAt, sampleAt, unwrapInto } from "@/lib/proctor/scrub";
 import { LAP_TABS, pickCorner, useProctor, type ThrottleView } from "@/lib/proctor/store";
 import type { Corner, SessionBundle, Trace } from "@/lib/proctor/types";
 
-/* The car above the tabs. three.js comes with it, so it loads only on the
-   client and only into a bundle of its own. The strip keeps its height while
-   it loads, so the tabs under it do not jump. */
-const CarPicker = dynamic(() => import("@/components/proctor/lap/CarPicker"), {
-  ssr: false,
-  loading: () => <div style={{ height: PICKER_HEIGHT }} />,
-});
+/* The line view lays out a map, a to-scale corner and two charts in whatever
+   height it gets; below this it would squash them, so the panel scrolls
+   instead. Filling the screen with the panel gives it the room. */
+const LINE_MIN_HEIGHT = 900;
 
 type Ctx = {
   bundle: SessionBundle;
@@ -49,7 +48,18 @@ type Ctx = {
   joins: number[];
 };
 
-export default function PillarTabs({ card, a, b }: { card: Card; a: Trace; b: Trace }) {
+export default function PillarTabs({
+  card,
+  a,
+  b,
+  onHint,
+}: {
+  card: Card;
+  a: Trace;
+  b: Trace;
+  /** A tab button pointed at, so the Car panel can light its part. */
+  onHint?: (target: PickTarget | null) => void;
+}) {
   const { bundle, state, dispatch, selectedCornerId, againstLap, idealJoined } = useProctor();
   const corners = bundle?.corners ?? [];
   const n = a.speed.length;
@@ -64,10 +74,6 @@ export default function PillarTabs({ card, a, b }: { card: Card; a: Trace; b: Tr
     return null;
   }, [read, span, n]);
 
-  // A tab button pointed at lights its part on the car. For Throttle that is
-  // the part for the view the tab would open on.
-  const [hint, setHint] = useState<PickTarget | null>(null);
-
   if (!bundle) return null;
   const cursorAt = span ? unwrapInto(sampleAt(state.cursor, n), n, span.from, span.to) : null;
   const onCursor = (i: number) => dispatch({ t: "cursor", cursor: pctAt(i, n) });
@@ -79,21 +85,19 @@ export default function PillarTabs({ card, a, b }: { card: Card; a: Trace; b: Tr
       : [];
   const ctx: Ctx = { bundle, card, a, b, read, span, apex, cursorAt, onCursor, joins };
   const grade = (p: Pillar) => card.lines.find((l) => l.pillar === p)?.grade ?? null;
+  const line = state.tab === "line";
+  const lineFills = line && (bundle.trackBoundary != null || bundle.trackWidth != null);
 
   return (
     <section
       aria-label="Pillars"
-      style={{
-        background: "var(--color-surface)",
-        borderRadius: "var(--radius-lg)",
-        boxShadow: "var(--shadow-sm)",
-        display: "flex",
-        flexDirection: "column",
-        minWidth: 0,
-      }}
+      style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", minWidth: 0 }}
     >
-      <CarPicker card={card} hint={hint} />
-      <div role="tablist" style={{ display: "flex", gap: 2, padding: "8px 10px 0", boxShadow: `inset 0 -1px 0 ${dim(8)}` }}>
+      <div
+        role="tablist"
+        className="scrollpane-x"
+        style={{ flex: "none", display: "flex", gap: 2, padding: "4px 8px 0", boxShadow: `inset 0 -1px 0 ${dim(8)}` }}
+      >
         {LAP_TABS.map((t) => {
           const on = state.tab === t;
           return (
@@ -104,13 +108,16 @@ export default function PillarTabs({ card, a, b }: { card: Card; a: Trace; b: Tr
               aria-selected={on}
               className="pk"
               onClick={() => dispatch({ t: "tab", tab: t })}
-              onMouseEnter={() => setHint(activeTarget(t, state.throttleView))}
-              onMouseLeave={() => setHint(null)}
+              // Lights the tab's part on the car, if the Car panel is open. For
+              // Throttle that is the part for the view the tab would open on.
+              onMouseEnter={() => onHint?.(activeTarget(t, state.throttleView))}
+              onMouseLeave={() => onHint?.(null)}
               style={{
                 display: "flex",
                 alignItems: "center",
                 gap: 8,
-                padding: "8px 14px 10px",
+                padding: "7px 12px 9px",
+                flex: "none",
                 border: 0,
                 background: "transparent",
                 font: "500 13px var(--font-heading)",
@@ -125,31 +132,36 @@ export default function PillarTabs({ card, a, b }: { card: Card; a: Trace; b: Tr
         })}
       </div>
 
-      <div style={{ padding: "14px 18px 16px" }}>
-        {state.tab !== "line" && state.tab !== "grip" && (
+      <div
+        className="scrollpane"
+        style={{
+          flex: 1,
+          minHeight: 0,
+          display: "flex",
+          flexDirection: "column",
+          padding: line ? 0 : "12px 16px 14px",
+        }}
+      >
+        {!line && state.tab !== "grip" && (
           <CornerPicker
             corners={corners}
             selected={selectedCornerId}
             onPick={(id) => dispatch(pickCorner(corners, id))}
           />
         )}
-        <div key={state.tab} style={{ animation: "fadeIn .2s both" }}>
+        <div
+          key={state.tab}
+          style={{
+            animation: "fadeIn .2s both",
+            // The line view lays itself out to fill a height; when the session
+            // has no road to draw it is one paragraph and needs none.
+            ...(line ? { flex: "1 0 auto", display: "flex", minHeight: lineFills ? LINE_MIN_HEIGHT : undefined } : {}),
+          }}
+        >
           {state.tab === "braking" && <Braking {...ctx} />}
           {state.tab === "steering" && <Steering {...ctx} />}
           {state.tab === "throttle" && <Throttle {...ctx} />}
-          {state.tab === "line" && (
-            /* The line view lays itself out to fill a height; when the
-               session has no road to draw it is one paragraph and needs none. */
-            <div
-              style={{
-                height: bundle.trackBoundary || bundle.trackWidth ? 1030 : undefined,
-                display: "flex",
-                margin: "0 -18px -16px",
-              }}
-            >
-              <RacingLine />
-            </div>
-          )}
+          {line && <RacingLine />}
           {state.tab === "grip" && <Grip {...ctx} />}
         </div>
       </div>

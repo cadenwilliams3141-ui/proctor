@@ -72,7 +72,7 @@ export interface ProctorState {
    *  driver through it, so there is one rig builder and not a second copy of
    *  it that only exists during setup. */
   setup: SetupStep | null;
-  /** Which slot the lap rail assigns to on the next click.
+  /** Which slot the Laps panel assigns to on the next click.
    *
    *  Lap A used to be pinned to the reference lap with no way to move it, so
    *  two thirds of the comparisons a driver might want could not be asked for:

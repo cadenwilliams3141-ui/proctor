@@ -1,9 +1,12 @@
 "use client";
 
-/* The car as the Lap screen's tab picker (round 2 of the 2026-12 redesign).
+/* The car as a picker for the Lap screen's tabs (round 2 of the 2026-12
+ * redesign). Since the 2026-12-12 workspace it is the optional Car panel, off
+ * in both preset layouts, and fills whatever panel it is given (`fill`); as a
+ * fixed strip it is PICKER_HEIGHT tall.
  *
- * A strip across the top of the tabs: the same GT3 car the Anatomy
- * screen takes apart, with its bodywork drawn see-through so the systems show.
+ * The same GT3 car the Anatomy screen takes apart, with its bodywork drawn
+ * see-through so the systems show.
  * Each system opens a tab — the brakes Braking, the engine the Throttle tab's
  * RPM view, and so on (lib/proctor/carPicker.ts). The part for the tab on
  * screen is lit in the accent; the rest wait in a muted grey.
@@ -12,15 +15,15 @@
  * session except the grade beside each label, which is the report card's own.
  * The (i) says so.
  *
- * The tab buttons under it do the same job with a keyboard and a screen
- * reader, so the car and its labels are a pointer shortcut and stay out of the
- * tab order.
+ * The tab buttons in the Corner by corner panel do the same job with a
+ * keyboard and a screen reader, so the car and its labels are a pointer
+ * shortcut and stay out of the tab order.
  *
  * WHY IT IS IMPERATIVE, and why it draws only when something moves: it sits on
  * a screen a driver reads for minutes at a time. The scene renders when the
  * view, the pointer or the tab changes, eases for a moment, and stops. It loads
- * when the strip comes near the viewport, and if WebGL or the model fails, the
- * strip goes away and the tab buttons are all there is. */
+ * when it comes near the viewport, and if WebGL or the model fails, the panel
+ * says so and the tab buttons are all there is. */
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
@@ -461,7 +464,16 @@ type Status = "idle" | "loading" | "ready" | "failed";
 
 const GRADED: Partial<Record<PickTarget, Pillar>> = { braking: "braking", steering: "steering", throttle: "throttle", grip: "grip" };
 
-export default function CarPicker({ card, hint }: { card: Card; hint: PickTarget | null }) {
+export default function CarPicker({
+  card,
+  hint,
+  fill = false,
+}: {
+  card: Card;
+  hint: PickTarget | null;
+  /** Fill the panel it sits in rather than draw a strip of PICKER_HEIGHT. */
+  fill?: boolean;
+}) {
   const { state, dispatch } = useProctor();
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -530,10 +542,23 @@ export default function CarPicker({ card, hint }: { card: Card; hint: PickTarget
     };
   }, [started, open]);
 
-  if (status === "failed") return null;
+  if (status === "failed") {
+    // As a strip it simply goes; as a panel it says why the panel is empty.
+    return fill ? (
+      <div style={{ padding: "14px 16px", fontSize: 12, lineHeight: 1.55, color: dim(55) }}>
+        The car could not be drawn in this browser (no WebGL, or the model did not load). The tab buttons in Corner by
+        corner do the same job.
+      </div>
+    ) : null;
+  }
 
   return (
-    <div ref={root} className="cp-root" data-state={status} style={{ height: PICKER_HEIGHT }}>
+    <div
+      ref={root}
+      className="cp-root"
+      data-state={status}
+      style={fill ? { flex: 1, minHeight: 0, boxShadow: "none" } : { height: PICKER_HEIGHT }}
+    >
       <canvas ref={canvas} aria-hidden="true" />
       <div className="ana-tags" aria-hidden="true">
         {PICK_TARGETS.map((t) => {

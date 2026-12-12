@@ -1,28 +1,45 @@
 "use client";
 
-/* The Lap screen: the report card beside the map, the five tabs below.
+/* The Lap screen: panels the driver arranges (2026-12-12).
  *
- * This is the 2026-12 redesign's one analysis screen (docs/redesign). It reads
- * top to bottom as a coach would talk: how far off the lap was and where the
- * gap went (card), where on the track (map), then each pillar in turn (tabs).
+ * This is the 2026-12 redesign's one analysis screen (docs/redesign). Its parts
+ * are the report card (how far off the lap was and where the gap went), the map
+ * (where on the track), the five tabs (each pillar, one corner at a time), the
+ * whole lap as traces, the lap list and, if wanted, the 3D car. They used to be
+ * one fixed page that scrolled; now each is a panel on a grid
+ * (components/proctor/shell/Workspace.tsx), with "Track first" and "Traces
+ * first" as the two starting layouts.
+ *
  * The card is computed here, once per lap pair, and handed down: the card, the
  * map's corner chips and the tabs all read the same corner phases, so no two
  * of them can disagree about a corner. */
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { Info } from "lucide-react";
 
+import LapList, { excludedReason } from "@/components/proctor/lap/LapList";
 import LapMap from "@/components/proctor/lap/LapMap";
+import LapTraces from "@/components/proctor/lap/LapTraces";
 import PillarTabs from "@/components/proctor/lap/PillarTabs";
 import ReportCard from "@/components/proctor/lap/ReportCard";
-import { excludedReason } from "@/components/proctor/shell/LapRail";
+import Workspace, { useWorkspace } from "@/components/proctor/shell/Workspace";
 import NotDrawable from "@/components/proctor/ui/NotDrawable";
 import { buildCard, type Pillar } from "@/lib/proctor/card";
+import type { PickTarget } from "@/lib/proctor/carPicker";
 import { CH, dim } from "@/lib/proctor/channels";
 import { coarsest } from "@/lib/proctor/line";
 import { adjacentApex, cornerAt, stepCursor } from "@/lib/proctor/scrub";
 import { pickCorner, useProctor } from "@/lib/proctor/store";
 import type { Trace } from "@/lib/proctor/types";
+import type { PanelId } from "@/lib/proctor/workspace";
+
+/* The car. three.js comes with it, so it loads only on the client, only into
+   a bundle of its own, and only when its panel is open. */
+const CarPicker = dynamic(() => import("@/components/proctor/lap/CarPicker"), {
+  ssr: false,
+  loading: () => <div style={{ flex: 1 }} />,
+});
 
 export default function LapScreen() {
   const {
@@ -39,7 +56,11 @@ export default function LapScreen() {
     whoB,
     againstLap,
     lineResolution,
+    idealJoined,
   } = useProctor();
+  const { reveal } = useWorkspace();
+  // A tab button pointed at, lit on the car when the Car panel is open.
+  const [hint, setHint] = useState<PickTarget | null>(null);
 
   const nameA = whoA?.mid ?? "lap A";
 
@@ -104,48 +125,30 @@ export default function LapScreen() {
     return <NotDrawable readiness={bundle ? readiness : { state: "loading" }} />;
   }
 
+  /* A card line opens its tab on its corner. The tabs may be closed or
+     behind a panel filling the screen, so they are brought back first. */
   const onLine = (pillar: Pillar, cornerId: number | null) => {
     const at = bundle.corners.find((c) => c.id === cornerId)?.apex_pct;
     dispatch({ t: "tab", tab: pillar, corner: cornerId ?? undefined, at });
-    document.getElementById("pillars")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    reveal("tabs");
   };
   const lapBTime = bundle.laps.find((l) => l.lap_number === card.lapB)?.lap_time_s ?? traceB.lap_time_s;
+  const nameB = whoB?.mid ?? `lap ${card.lapB}`;
+  const lapLengthM = card.metresPerSample != null ? card.metresPerSample * traceA.speed.length : null;
+  const joins = againstLap?.kind === "ideal" && idealJoined ? idealJoined.seams : [];
+  const pick = (id: number) => dispatch(pickCorner(bundle.corners, id));
+  const scrub = (pct: number) => dispatch({ t: "cursor", cursor: pct });
+  /* Letting go inside a corner opens that corner in the tabs, so they follow
+     where the driver went looking. */
+  const scrubEnd = (pct: number) => {
+    const c = cornerAt(bundle.corners, pct, traceA.speed.length);
+    if (c && c.id !== selectedCornerId) dispatch({ t: "corner", id: c.id });
+  };
 
-  return (
-    <div className="scrollpane" style={{ flex: 1, minHeight: 0 }}>
-      <div style={{ maxWidth: 1360, margin: "0 auto", padding: "16px var(--space-6) 28px", display: "flex", flexDirection: "column", gap: 14 }}>
-        {flagged.map((f) => (
-          <div
-            key={f.number}
-            style={{
-              display: "flex",
-              gap: 9,
-              alignItems: "center",
-              padding: "8px 11px",
-              borderRadius: "var(--radius-sm)",
-              background: "rgba(224,183,106,.09)",
-              boxShadow: "inset 0 0 0 1px rgba(224,183,106,.26)",
-              fontSize: 12,
-              color: dim(72),
-            }}
-          >
-            <Info size={13} strokeWidth={2} color={CH.warn} style={{ flex: "none" }} />
-            <span>
-              <strong style={{ fontWeight: 500, color: CH.warn }}>Lap {f.number} is a left-out lap</strong>: {f.reason}.
-              It is compared because you picked it, and stays out of your best lap and grades.
-            </span>
-          </div>
-        ))}
-
-        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.08fr) minmax(0, 1fr)", gap: 14, alignItems: "start" }}>
-          <ReportCard
-            card={card}
-            lapBTime={lapBTime}
-            nameA={nameA}
-            cleanCount={cleanLaps.length}
-            onLine={onLine}
-            activePillar={state.tab}
-          />
+  const panel = (id: PanelId): React.ReactNode => {
+    switch (id) {
+      case "map":
+        return (
           <LapMap
             x={bundle.map.x_m}
             y={bundle.map.y_m}
@@ -154,25 +157,79 @@ export default function LapScreen() {
             traceA={traceA}
             traceB={traceB}
             selected={selectedCornerId}
-            onPick={(id) => dispatch(pickCorner(bundle.corners, id))}
+            onPick={pick}
             nameA={nameA}
-            nameB={whoB?.mid ?? `lap ${card.lapB}`}
+            nameB={nameB}
             cursor={state.cursor}
-            onScrub={(pct) => dispatch({ t: "cursor", cursor: pct })}
-            /* Letting go inside a corner opens that corner below, so the
-               traces follow where the driver went looking. */
-            onScrubEnd={(pct) => {
-              const c = cornerAt(bundle.corners, pct, traceA.speed.length);
-              if (c && c.id !== selectedCornerId) dispatch({ t: "corner", id: c.id });
-            }}
-            lapLengthM={card.metresPerSample != null ? card.metresPerSample * traceA.speed.length : null}
+            onScrub={scrub}
+            onScrubEnd={scrubEnd}
+            lapLengthM={lapLengthM}
           />
-        </div>
+        );
+      case "card":
+        return (
+          <ReportCard
+            card={card}
+            lapBTime={lapBTime}
+            nameA={nameA}
+            cleanCount={cleanLaps.length}
+            onLine={onLine}
+            activePillar={state.tab}
+          />
+        );
+      case "tabs":
+        return <PillarTabs card={card} a={traceA} b={traceB} onHint={setHint} />;
+      case "traces":
+        return (
+          <LapTraces
+            a={traceA}
+            b={traceB}
+            corners={bundle.corners}
+            selected={selectedCornerId}
+            onPick={pick}
+            cursor={state.cursor}
+            onScrub={scrub}
+            onScrubEnd={scrubEnd}
+            joins={joins}
+            metresPerSample={card.metresPerSample}
+            nameA={nameA}
+            nameB={nameB}
+          />
+        );
+      case "laps":
+        return <LapList />;
+      case "car":
+        return <CarPicker card={card} hint={hint} fill />;
+    }
+  };
 
-        <div id="pillars" style={{ scrollMarginTop: 12 }}>
-          <PillarTabs card={card} a={traceA} b={traceB} />
+  return (
+    <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+      {flagged.map((f) => (
+        <div
+          key={f.number}
+          style={{
+            flex: "none",
+            display: "flex",
+            gap: 9,
+            alignItems: "center",
+            margin: "10px 10px 0",
+            padding: "7px 11px",
+            borderRadius: "var(--radius-sm)",
+            background: "rgba(224,183,106,.09)",
+            boxShadow: "inset 0 0 0 1px rgba(224,183,106,.26)",
+            fontSize: 12,
+            color: dim(72),
+          }}
+        >
+          <Info size={13} strokeWidth={2} color={CH.warn} style={{ flex: "none" }} />
+          <span>
+            <strong style={{ fontWeight: 500, color: CH.warn }}>Lap {f.number} is a left-out lap</strong>: {f.reason}.
+            It is compared because you picked it, and stays out of your best lap and grades.
+          </span>
         </div>
-      </div>
+      ))}
+      <Workspace render={panel} />
     </div>
   );
 }

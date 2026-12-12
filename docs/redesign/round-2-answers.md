@@ -11,7 +11,7 @@ Source: the "Proctor redesign, round two" artifact. All 29 answered.
 | What went well | Yes, one line |
 | Earlier sessions | One line on the card ("your best here is 0.3 s quicker than last session") |
 | Who writes it | Proctor, automatically, after every session |
-| Where | Beside the map, on the first screen |
+| Where | Beside the map, on the first screen *(superseded 2026-12-12: the Lap screen is a panel workspace the driver arranges; see build-log.md)* |
 
 ## Second looks
 | Question | Answer |
@@ -19,7 +19,7 @@ Source: the "Proctor redesign, round two" artifact. All 29 answered.
 | g-per-g keepers | Keep grip vs speed, grip change over the run, force vs load in Grip's More, reworded without "g per g" |
 | Wheelspin on the G-circle | Marks on the rim, outside the oval, placed by direction |
 | Line's part on the car | The floor and splitter. Note: "can we take engine RPM and make the engine the button for that, gear changes as the transmission and the throttle for the throttle" |
-| Where the car sits | On the Lap screen as the tab picker; the full exploded view stays its own screen |
+| Where the car sits | On the Lap screen as the tab picker; the full exploded view stays its own screen *(superseded 2026-12-12: an optional panel, off by default)* |
 | Rig tags on the car | Keep |
 | Phone app code | Delete (git keeps the history) |
 | How deep More goes | One level: sentence → More with numbers and one chart; the traces view is the deep end |

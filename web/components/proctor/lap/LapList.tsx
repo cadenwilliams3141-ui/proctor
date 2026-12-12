@@ -1,8 +1,12 @@
 "use client";
 
-/* 248px lap rail. Replaces the two <select> elements the old LapAnalysis used
- * to pick laps with — the comparison is the primary act on this screen, so it
- * gets persistent chrome rather than a dropdown.
+/* The Laps panel. It was a fixed 248px column down the left of the Lap screen
+ * until the 2026-12-12 workspace; the session's name, car and tags moved to
+ * the top bar, and the list became a panel the driver can put anywhere.
+ *
+ * It replaced the two <select> elements the old LapAnalysis used to pick laps
+ * with — the comparison is the primary act on this screen, so it gets
+ * persistent chrome rather than a dropdown.
  *
  * ┌ WHY EVERY LAP IS SELECTABLE NOW ────────────────────────────────────────┐
  * │ Lap A used to be pinned to the reference lap, and only clean laps could │
@@ -26,12 +30,13 @@
 
 import { useMemo } from "react";
 
+import Fine from "@/components/proctor/lap/Fine";
 import { CH, dim } from "@/lib/proctor/channels";
-import { fmtLap, trackLabel } from "@/lib/proctor/format";
+import { fmtLap } from "@/lib/proctor/format";
 import { useProctor } from "@/lib/proctor/store";
 import { isUsable, type Lap } from "@/lib/proctor/types";
 
-export default function LapRail() {
+export default function LapList() {
   const { bundle, state, dispatch, referenceLap, againstLap, whoA } = useProctor();
 
   const scale = useMemo(() => {
@@ -41,51 +46,20 @@ export default function LapRail() {
     return { best: Math.min(...times), worst: Math.max(...times) };
   }, [bundle]);
 
-  if (!bundle) return <aside className="lap-rail" style={RAIL} aria-label="Laps" />;
+  if (!bundle) return null;
 
-  const { session, laps } = bundle;
+  const { laps } = bundle;
 
   return (
-    <aside className="lap-rail" style={RAIL} aria-label="Laps">
-      {/* Session header */}
-      <div style={{ padding: "var(--space-4) var(--space-4) var(--space-3)" }}>
-        <div
-          style={{
-            font: "500 10px var(--font-heading)",
-            letterSpacing: ".1em",
-            textTransform: "uppercase",
-            color: "var(--color-accent-300)",
-          }}
-        >
-          session
-        </div>
-        <div style={{ font: "500 15px/1.3 var(--font-heading)", marginTop: 4 }}>
-          {trackLabel(session)}
-        </div>
-        <div style={{ fontSize: 11.5, color: dim(48), marginTop: 3 }}>
-          {[session.car_name, session.session_type].filter(Boolean).join(" · ")}
-        </div>
-        <div style={{ display: "flex", gap: 5, marginTop: 9, flexWrap: "wrap" }}>
-          <span className="tag tag-neutral" style={{ fontSize: 10, padding: "2px 8px" }}>
-            {session.lap_count} {session.lap_count === 1 ? "lap" : "laps"}
-          </span>
-          {/* Wear masked travels with the session onto every view of it. */}
-          {session.wear_masked && (
-            <span
-              className="tag-warn"
-              title="iRacing froze tire wear for this session, so nothing about wear is claimed from it."
-            >
-              tire wear frozen
-            </span>
-          )}
-        </div>
-      </div>
-
+    <section style={LIST} aria-label="Laps">
       {/* Which slot a click fills. Two buttons rather than a modifier key,
           because a modifier key is a thing you have to already know. */}
-      <div style={{ padding: "0 var(--space-4) var(--space-3)" }}>
+      <div style={{ flex: "none", padding: "8px 10px 8px" }}>
         <div
           style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
             font: "500 9.5px var(--font-heading)",
             letterSpacing: ".1em",
             textTransform: "uppercase",
@@ -93,7 +67,11 @@ export default function LapRail() {
             marginBottom: 5,
           }}
         >
-          clicking a lap sets
+          <span style={{ flex: 1 }}>clicking a lap sets</span>
+          <Fine label="About this list">
+            Any lap with a stored trace can go in either slot — including out, in and flagged laps, which stay marked
+            wherever they appear. Bars are the gap to your own best valid lap.
+          </Fine>
         </div>
         <div className="seg" style={{ width: "100%" }}>
           {(["A", "B"] as const).map((which) => (
@@ -121,12 +99,12 @@ export default function LapRail() {
         </div>
       </div>
 
-      <div className="rule" style={{ "--fade": "40px" } as React.CSSProperties} />
+      <div className="rule" style={{ "--fade": "40px", flex: "none" } as React.CSSProperties} />
 
       {/* Lap list */}
       <div
         className="scrollpane"
-        style={{ flex: 1, minHeight: 0, padding: "0 var(--space-2) var(--space-2)" }}
+        style={{ flex: 1, minHeight: 0, padding: "4px var(--space-2) var(--space-2)" }}
       >
         {laps.map((lap, i) => {
           const usable = isUsable(lap);
@@ -272,21 +250,7 @@ export default function LapRail() {
           );
         })}
       </div>
-
-      <div
-        style={{
-          padding: "9px var(--space-4)",
-          fontSize: 10.5,
-          lineHeight: 1.45,
-          color: dim(36),
-          boxShadow: `inset 0 1px 0 ${dim(8)}`,
-        }}
-      >
-        Any lap with a stored trace can go in either slot — including out, in and
-        flagged laps, which stay marked wherever they appear. Bars are the gap to
-        your own best valid lap.
-      </div>
-    </aside>
+    </section>
   );
 }
 
@@ -310,12 +274,9 @@ function shortTag(lap: Lap): string {
   return "excl";
 }
 
-const RAIL: React.CSSProperties = {
-  width: 248,
-  flex: "none",
+const LIST: React.CSSProperties = {
+  flex: 1,
   display: "flex",
   flexDirection: "column",
   minHeight: 0,
-  background: "var(--color-bg)",
-  boxShadow: `inset -1px 0 0 ${dim(8)}`,
 };

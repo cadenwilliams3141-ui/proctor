@@ -10,7 +10,7 @@
 
 import { useMemo, useState } from "react";
 
-import { excludedReason } from "@/components/proctor/shell/LapRail";
+import { excludedReason } from "@/components/proctor/lap/LapList";
 import { CH, INK, dim, inkA } from "@/lib/proctor/channels";
 import { fmtLap } from "@/lib/proctor/format";
 import { useProctor } from "@/lib/proctor/store";

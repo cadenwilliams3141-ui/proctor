@@ -495,3 +495,80 @@ disagree. After a re-ingest, `track_map.position_resolution.file_type` answers i
   scales, slips, joins, missing ABS, grids, names). tsc and next build clean.
 - Screenshots on Road Atlanta (session 43, real data): the picker, the card, the Braking tab, the
   Grip tab, and the line-distance chart with its four joins.
+
+## 2026-12-12 — The Lap screen as panels you arrange
+
+**Asked for.** The driver did not like the layout ("too much scrolling, the 3D car takes room, the map
+is too small", for the whole app frame) and asked: "Is there a way to allow the user to drag and drop?
+If not, I like the track first or the traces first." Both: a workspace of panels the driver arranges,
+with **Track first** and **Traces first** as the two starting layouts.
+
+**Built**
+- **Panels.** The Lap screen is six panels on a 12 × 24 grid (react-grid-layout 2.4):
+  Where time went (the map), Report card, Corner by corner (the five tabs), **Whole lap** (new),
+  Laps, and Car (the 3D car, off in both presets).
+  - Drag a panel by its header. Drag its right or bottom edge, or the corner, to resize it.
+  - Each panel has two buttons: fill the screen, and close. Closed panels come back from **Panels** in
+    the top bar, which also says what each one is.
+  - The layout is kept per browser (localStorage `proctor-lap-layout-v1`), so the rig monitor and a
+    laptop can each keep their own. A stored layout that does not read, names no known panel or has
+    two panels on top of each other falls back to Track first.
+- **Rows are sized from the screen**, so a preset fills it exactly: no page scroll at 1440 × 900 or
+  1920 × 1080. Below a 16 px row the workspace scrolls instead of squashing the panels.
+- **Moving and resizing keep the screen tiled** (`lib/proctor/workspace.ts`, a custom compactor).
+  The grid's own rule pushed the panel under a drop down, off the bottom of a full screen; in the first
+  test the dropped Laps panel simply vanished below the fold.
+  - Dropped onto another panel (its middle over it), the two swap places and sizes.
+  - Dropped onto empty cells, it moves there. A nudge that lands mostly on itself never swaps.
+  - Dragging an edge moves the edge it shares; the panel beside it gives or takes the room, like a
+    splitter, and stops at that panel's smallest size.
+  - The preview while dragging is the layout you get on letting go.
+- **Whole lap** (`components/proctor/lap/LapTraces.tsx`, `lib/proctor/lapTraces.ts`): both laps from
+  line to line in five lanes: the gap, speed, throttle, brake (the pedal before the ABS, as the Braking
+  tab draws it) and steering. Corners are shaded bands with their numbers.
+  - It shares the screen's cursor: drag across it and the map and the corner charts follow. Letting go
+    in a corner opens it in the tabs, as on the map.
+  - Scroll to zoom about the pointer, shift-scroll to slide along, double-click for the whole lap,
+    "Zoom to T3" for the selected corner. The zoomed stretch slides to follow the cursor.
+  - The gap lane is `deltaCurve`, the curve the map is coloured by and the card adds up. Speed and
+    steering are scaled to what the two laps did; the pedals use full travel. With the ideal lap as A,
+    its line breaks at each join and the joins are dashed.
+- **The map fills its panel.** It is drawn at the size of the room it gets. When the panel is wide, the
+  key, readout and chips sit in a column beside the circuit instead of under it.
+- **The frame.** The 248 px lap column is gone. The open session (circuit, car, session type, laps,
+  "tire wear frozen") is named in the top bar on Lap and Rig, which also holds the two presets and
+  Panels on the Lap screen. The lap list is the Laps panel.
+- **Popovers float above the panels** (`components/proctor/ui/Floating.tsx`). An absolutely placed
+  popover was cut off at a panel's edge, and `position: fixed` does not escape the grid's CSS transforms,
+  so the (i) notes, "compare against" and Panels are portalled to the page and placed against their
+  button.
+
+**Decided**
+- **Round two's "card beside the map" and "car as the tab picker" are replaced** at the driver's
+  request. The car is still there as an optional panel, and its parts still open their tabs; it is
+  just not on screen unless asked for. (Notion Decisions entry to copy: "Lap screen layout is the
+  driver's: a panel workspace with Track first / Traces first presets; supersedes round two's fixed
+  card-beside-map and car-as-tab-picker. Rationale: the driver asked; the fixed page scrolled, the map
+  was a third of the width and the car took 300 px of every visit.")
+- **Per browser, not per account.** There are no accounts, and a rig monitor and a laptop want
+  different layouts anyway.
+- **Swap on drop, splitter on resize**, not the grid's push-down: on a screen the panels fill, any
+  push goes off screen.
+
+**Checked**
+- Web: 356 tests (+28 layout: presets tile the screen exactly, saved layouts round-trip and fall back,
+  swap, move, nudge, minimum sizes, splitter resize; +12 whole lap: lanes, the brake channel, scales,
+  ticks, corner bands across the line, zoom and pan limits, the line breaking at joins). tsc and
+  next build clean.
+- Screenshots on Road Atlanta (session 43, real data) at 1440 × 900 and 1920 × 1080: both presets,
+  a scrub and a zoom on Whole lap, the Panels menu, the car added (scrolled into view), a drag in
+  flight and after the drop, the layout after a reload, the Line tab filling the screen, and the
+  Sessions, Rig and Anatomy screens in the new frame. No console errors.
+
+**Next**
+- Corner charts that fill their panel's height (they are a fixed 220 px, so a tall tabs panel leaves
+  room under them).
+- More presets, or saving named layouts, if two are not enough.
+- `npm audit` lists 24 advisories in packages that were already there (next, undici, zod, shadcn and
+  others); none in the grid library. Worth a separate, tested upgrade.
+

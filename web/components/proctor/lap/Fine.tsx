@@ -7,6 +7,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 
+import Floating from "@/components/proctor/ui/Floating";
 import { dim } from "@/lib/proctor/channels";
 
 export default function Fine({
@@ -20,12 +21,15 @@ export default function Fine({
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
   const id = useId();
 
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => {
-      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (box.current?.contains(t) || pop.current?.contains(t)) return;
+      setOpen(false);
     };
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     document.addEventListener("mousedown", away);
@@ -66,15 +70,16 @@ export default function Fine({
         i
       </button>
       {open && (
-        <span
+        <Floating
+          ref={pop}
+          anchor={box}
+          align={align}
+          gap={5}
           id={id}
           role="note"
           onClick={(e) => e.stopPropagation()}
           style={{
-            position: "absolute",
-            top: 22,
-            [align]: 0,
-            zIndex: 20,
+            zIndex: 60,
             width: 300,
             padding: "9px 11px",
             borderRadius: "var(--radius-md)",
@@ -90,7 +95,7 @@ export default function Fine({
           }}
         >
           {children}
-        </span>
+        </Floating>
       )}
     </span>
   );

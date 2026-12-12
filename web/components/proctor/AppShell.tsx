@@ -1,12 +1,16 @@
 "use client";
 
-/* The shell. One ground, three columns, four screens.
+/* The shell. One ground, the icon rail and a main column, four screens.
  *
  * What this replaces: web/app/layout.tsx plus the four routes under
  * web/app/session/[id]/. Those were separate pages you navigated between and
  * lost state in — lap selection, cursor position and scroll all reset on every
- * move. Here the lap rail and workspace are siblings under one state, so
- * switching screen or view keeps your place.
+ * move. Here every screen sits under one state, so switching screen or view
+ * keeps your place.
+ *
+ * There was a third column, the 248px lap rail, on the Lap screen. Since
+ * 2026-12-12 the lap list is a panel in that screen's workspace and the open
+ * session is named in the top bar, so the main column gets the whole width.
  *
  * Designed for >= 1440x900, and desktop only since the 2026-12 redesign: the
  * phone app went (docs/redesign/round-2-answers.md). */
@@ -14,9 +18,9 @@
 import { CH, dim } from "@/lib/proctor/channels";
 import { useProctor } from "@/lib/proctor/store";
 
-import LapRail from "@/components/proctor/shell/LapRail";
 import IconRail from "@/components/proctor/shell/IconRail";
 import TopBar from "@/components/proctor/shell/TopBar";
+import { WorkspaceProvider } from "@/components/proctor/shell/Workspace";
 
 import AnatomyScreen from "@/components/proctor/screens/AnatomyScreen";
 import HardwareScreen from "@/components/proctor/screens/HardwareScreen";
@@ -40,11 +44,10 @@ const SCREENS_WITHOUT_A_SESSION = new Set(["sessions", "rig", "anatomy"]);
 export default function AppShell() {
   const { state, error } = useProctor();
 
-  // The lap rail is only meaningful where a lap is being chosen.
-  const showLapRail = state.screen === "lap";
   const needsSession = !SCREENS_WITHOUT_A_SESSION.has(state.screen);
 
   return (
+    <WorkspaceProvider>
     <div
       className="app-shell"
       style={{
@@ -59,7 +62,6 @@ export default function AppShell() {
       }}
     >
       <IconRail />
-      {showLapRail && <LapRail />}
 
       <main style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
         <TopBar />
@@ -141,5 +143,6 @@ export default function AppShell() {
         )}
       </main>
     </div>
+    </WorkspaceProvider>
   );
 }

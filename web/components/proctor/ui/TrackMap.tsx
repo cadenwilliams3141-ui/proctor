@@ -16,6 +16,7 @@ import { useId, useMemo } from "react";
 import { CH, INK, inkA } from "@/lib/proctor/channels";
 import { pathFor, pathLength, project, wrapIndex } from "@/lib/proctor/geometry";
 import { norm, speedRamp } from "@/lib/proctor/ramps";
+import { cornerLabel } from "@/lib/proctor/cornerNames";
 import { indexAt, pctAt } from "@/lib/proctor/scrub";
 import { usePathScrub } from "@/lib/proctor/useScrub";
 import type { Corner, TrackEvent } from "@/lib/proctor/types";
@@ -289,6 +290,9 @@ export default function TrackMap({
         const k = wrapIndex(Math.round(c.apex_pct * n), n);
         const cx = geo.p.X(x[k]);
         const cy = geo.p.Y(y[k]);
+        const text = cornerLabel(c);
+        // A turn number like "10a" needs a wider disc than "T3".
+        const grow = Math.max(0, text.length - 3) * 2.2;
         return (
           <g
             key={c.id}
@@ -305,7 +309,7 @@ export default function TrackMap({
             <circle
               cx={cx}
               cy={cy}
-              r={selectedApex === c.id ? 11 : 9}
+              r={(selectedApex === c.id ? 11 : 9) + grow}
               fill={selectedApex === c.id ? INK.text : INK.bg}
               opacity={selectedApex === c.id ? 0.95 : 0.72}
             />
@@ -317,8 +321,9 @@ export default function TrackMap({
               fontWeight={500}
               textAnchor="middle"
             >
-              T{c.id}
+              {text}
             </text>
+            {c.name && <title>{c.name}</title>}
           </g>
         );
       })}

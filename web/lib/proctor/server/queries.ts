@@ -208,3 +208,118 @@ export interface TrackBoundaryRow {
   laps_contributed: number;
   updated_at: string | null;
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Corner names (migration 005). The driver's own names for corners on a
+// layout; seeds and the matching onto a session's corners live in
+// lib/proctor/cornerNames.ts.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface SavedNameRow {
+  id: number;
+  track_id: number | null;
+  apex_pct: number;
+  dir: "left" | "right" | null;
+  name: string;
+}
+
+/** Names saved for this session's layout: by track id when the session has
+ *  one, plus any saved under its display name before layouts were recorded,
+ *  which a name saved for the layout itself overrides (see the route).
+ *
+ *  Never throws: a name is a nicety, and a session must still open on a
+ *  database where migration 005 has not run yet. The reason is returned. */
+export async function savedCornerNames(
+  sessionId: string,
+): Promise<{ rows: SavedNameRow[]; error: string | null }> {
+  try {
+    const rows = await sql`
+      SELECT cn.id, cn.track_id, cn.apex_pct, cn.dir, cn.name
+      FROM sessions s
+      JOIN corner_names cn
+        ON cn.user_id = s.user_id
+       AND ((s.track_id IS NOT NULL AND cn.track_id = s.track_id)
+         OR (cn.track_id IS NULL AND cn.track_name = s.track_name))
+      WHERE s.id = ${sessionId}::bigint
+      ORDER BY cn.updated_at DESC
+    `;
+    return {
+      rows: (rows as unknown as SavedNameRow[]).map((r) => ({
+        ...r,
+        id: Number(r.id),
+        track_id: r.track_id == null ? null : Number(r.track_id),
+        apex_pct: Number(r.apex_pct),
+      })),
+      error: null,
+    };
+  } catch (e) {
+    return { rows: [], error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** The session's layout key, for writing a name. */
+export async function sessionLayout(
+  sessionId: string,
+): Promise<{ user_id: string; track_id: number | null; track_name: string | null } | null> {
+  const rows = await sql`
+    SELECT user_id, track_id, track_name FROM sessions WHERE id = ${sessionId}::bigint
+  `;
+  const r = (rows as unknown as { user_id: string; track_id: number | null; track_name: string | null }[])[0];
+  if (!r) return null;
+  return { ...r, track_id: r.track_id == null ? null : Number(r.track_id) };
+}
+
+/** Rows already saved for exactly this layout key (not the legacy fallback):
+ *  the ones a new name may replace. */
+export async function layoutNameRows(layout: {
+  user_id: string;
+  track_id: number | null;
+  track_name: string | null;
+}): Promise<SavedNameRow[]> {
+  const rows =
+    layout.track_id != null
+      ? await sql`
+          SELECT id, track_id, apex_pct, dir, name FROM corner_names
+          WHERE user_id = ${layout.user_id} AND track_id = ${layout.track_id}::int
+        `
+      : await sql`
+          SELECT id, track_id, apex_pct, dir, name FROM corner_names
+          WHERE user_id = ${layout.user_id} AND track_name = ${layout.track_name} AND track_id IS NULL
+        `;
+  return (rows as unknown as SavedNameRow[]).map((r) => ({ ...r, id: Number(r.id), apex_pct: Number(r.apex_pct) }));
+}
+
+export async function updateCornerName(id: number, apexPct: number, dir: string | null, name: string) {
+  await sql`
+    UPDATE corner_names SET apex_pct = ${apexPct}, dir = ${dir}, name = ${name}, updated_at = now()
+    WHERE id = ${id}::bigint
+  `;
+}
+
+export async function deleteCornerName(id: number) {
+  await sql`DELETE FROM corner_names WHERE id = ${id}::bigint`;
+}
+
+export async function insertCornerName(
+  layout: { user_id: string; track_id: number | null; track_name: string | null },
+  apexPct: number,
+  dir: string | null,
+  name: string,
+) {
+  await sql`
+    INSERT INTO corner_names (user_id, track_id, track_name, apex_pct, dir, name)
+    VALUES (${layout.user_id}, ${layout.track_id}, ${layout.track_name ?? ""}, ${apexPct}, ${dir}, ${name})
+  `;
+}
+
+/** Corner rows and the map for one session, enough to name its corners again
+ *  after a rename without sending the whole bundle back. */
+export async function cornerMetrics(sessionId: string): Promise<Record<string, unknown>> {
+  const rows = await sql`
+    SELECT metric_key, payload FROM session_metrics
+    WHERE session_id = ${sessionId}::bigint AND metric_key IN ('corner_sections', 'track_map')
+  `;
+  return Object.fromEntries(
+    (rows as unknown as { metric_key: string; payload: unknown }[]).map((m) => [m.metric_key, m.payload]),
+  );
+}

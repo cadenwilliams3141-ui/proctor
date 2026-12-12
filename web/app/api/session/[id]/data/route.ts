@@ -18,6 +18,7 @@ import {
   trackWidthFrom,
   tractionFrom,
 } from "@/lib/proctor/server/shape";
+import { nameSessionCorners } from "@/lib/proctor/server/cornerNaming";
 import { guarded } from "@/lib/proctor/server/respond";
 import {
   latestSessionId,
@@ -97,13 +98,15 @@ export async function GET(
     const gridSize = traceList[0]?.grid_pct.length ?? 0;
 
     const map = mapFrom(metrics, gridSize);
+    // Seeded and driver-given names, matched onto this session's own corners.
+    const corners = await nameSessionCorners(id, session.track_name, cornersFrom(metrics, map), map);
 
     const bundle: SessionBundle = {
       session,
       laps,
       traces: traceMap,
       metrics,
-      corners: cornersFrom(metrics, map),
+      corners,
       traction: tractionFrom(metrics),
       tire: tireFrom(metrics, gridSize),
       events: eventsFrom(metrics),

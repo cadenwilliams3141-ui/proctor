@@ -238,3 +238,63 @@ disagree. After a re-ingest, `track_map.position_resolution.file_type` answers i
 - Push Phase 0 to main. Render then runs migrations 003 and 004 against production Neon on boot.
 - Run `uploader/reingest.bat` on the rig, so old sessions get exact positions and a layout.
 - Then Phase 1: scrub-and-jump, the line coloured by pedals, the line-distance chart, corner names.
+
+## 2026-12-12 — Phase 1: the line view
+
+**Built**
+- **One cursor for the whole lap.** It is a lap fraction held in the store.
+  - Drag along the map, a corner trace or the line-distance chart and everything moves together: the car
+    marker, every trace's cursor line and the readout under the map.
+  - The readout gives metres from the line, both laps' speed and gear, and how far behind or ahead lap B
+    is there.
+  - ← / → step one grid sample (shift: ten); [ and ] jump to the previous or next apex.
+- **The line coloured by pedals.** Brake, throttle, both at once and coasting each have a colour, on the full
+  circuit and in the corner zoom. The zoom also gives the share of each.
+- **The line-distance chart.** Lap B's sideways offset from lap A, all the way round, signed toward the
+  inside of the current or next corner.
+  - Old sessions stored positions as float32, about 0.4–0.7 m steps. Detected from the values themselves;
+    the curve is smoothed over just enough samples to average that out, and the chart says so.
+  - The card's "ran wider at the apex" uses the same smoothed series, so the two cannot disagree.
+- **Real corner names.**
+  - Seeded from public track guides, in `web/lib/proctor/cornerSeeds.ts`, only where the order, direction and
+    place could all be checked against our own laps:
+    - Mugello: all 15.
+    - Road America: 11 numbered, three named.
+    - Road Atlanta: 10 numbered. Turn 11 is left out, because the laps don't show it where the guides
+      describe it. So is the right-hander the laps show between 6 and 7.
+    - VIR: four names, no numbers.
+  - Not seeded: Long Beach, Okayama, Hungaroring, Miami and Navarra.
+  - A seed applies only when the session's track name matches and its lap is within 3% of the seeded
+    layout's length.
+  - The driver can rename any corner from the corner picker. Names are saved per layout in a new
+    `corner_names` table (migration 005) and always beat a seed. Clearing a name brings the seed back.
+  - Labels: "T7" is the circuit's Turn 7. Where the layout is seeded, or the driver has typed a turn number,
+    a corner without a circuit number is "C4", so the parser's numbering never passes for the circuit's.
+
+**Decided**
+- **Merging corners means giving them one name.** Two corners the detector split then read "Esses a" and
+  "Esses b", and a shared turn number splits as "T10a" and "T10b". The analysis underneath is untouched.
+- **First write route in the web app:** `POST /api/corner-names`. The app has no login, so it is as open as
+  the Render ingest endpoint already is. It accepts one name of at most 40 characters, at one place on one
+  session's layout, capped at 120 names per layout. The layout comes from the session row, never from the
+  request. If migration 005 hasn't run, it answers 503 with a sentence.
+
+**Broke and fixed**
+- Joining San Donato and Luco under one name labelled them "T1a" and "T2b". Now only a turn number the
+  corners share gets a letter. This was found by the end-to-end run, not the unit tests.
+
+**Checked**
+- Web: 264 tests; tsc and next build clean.
+- Migrations 001–005, run twice on a scratch Postgres 16: the second run was a no-op, and the checks refuse
+  bad rows.
+- The route and the naming queries, against that database with three Mugello sessions:
+  - seed, then rename, then rename in place, then merge, then clear;
+  - a layout name overrides a legacy name only on that layout;
+  - bad input gets 400; an unknown session gets 404.
+- Screenshots of Mugello and VIR: labels on the map and chips, names in the card, rename and save.
+
+**Next**
+- Push to main. Render runs migration 005 on its next boot; until then renaming answers 503 and every
+  other screen is unaffected.
+- Phase 2: reference laps the driver adds.
+

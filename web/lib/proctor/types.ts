@@ -92,6 +92,17 @@ export interface Corner {
    *  is no sentinel for it: a radius of 0 would read as a measurement. */
   radius_m: number | null;
   dir: "left" | "right" | null;
+  /** Short label for drawings, e.g. "T7" or "T10a". Set server-side by
+   *  cornerNames.ts; absent, drawings use `T${id}`. */
+  label?: string;
+  /** The corner's name for sentences, e.g. "Canada Corner" or "Turn 7".
+   *  null when nobody has named it: sentences then use the label. */
+  name?: string | null;
+  /** Where the name came from: a public track guide (seeded), or the driver. */
+  name_source?: "seed" | "driver" | null;
+  /** When two or more corners share a name, the name before its a/b letter:
+   *  "Esses" for "Esses b". Absent for a corner whose name is its own. */
+  name_base?: string | null;
 }
 
 /** The four sub-sections a corner's delta is split across, in order. */

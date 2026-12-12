@@ -15,7 +15,7 @@
    ║  numbers produced by one piece of code.                               ║
    ╚═══════════════════════════════════════════════════════════════════════╝ */
 
-import type { IngestRow, SessionBundle, SessionRow, Trace } from "@/lib/proctor/types";
+import type { Corner, IngestRow, SessionBundle, SessionRow, Trace } from "@/lib/proctor/types";
 
 export type SourceKind = "neon";
 
@@ -41,6 +41,13 @@ export interface DataSource {
   listSessions(): Promise<SessionRow[]>;
   /** Files the watcher has sent that are not yet a readable session. */
   listIngest(): Promise<IngestRow[]>;
+  /** Name a corner on this session's layout (empty clears the driver's name).
+   *  Answers with the session's corners, named as a reload would name them. */
+  saveCornerName(
+    sessionId: string | number,
+    corner: { apex_pct: number; dir: Corner["dir"] },
+    name: string,
+  ): Promise<Corner[]>;
 }
 
 /** A failed read has to reach the screen as a sentence, not as an empty panel —
@@ -82,6 +89,15 @@ const neonSource: DataSource = {
     const res = await fetch(`/api/ingest`);
     if (!res.ok) throw await failure(res, "ingest queue");
     return (await res.json()) as IngestRow[];
+  },
+  async saveCornerName(sessionId, corner, name) {
+    const res = await fetch(`/api/corner-names`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ session_id: sessionId, apex_pct: corner.apex_pct, dir: corner.dir, name }),
+    });
+    if (!res.ok) throw await failure(res, "corner name");
+    return ((await res.json()) as { corners: Corner[] }).corners ?? [];
   },
 };
 

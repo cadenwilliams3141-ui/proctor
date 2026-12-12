@@ -86,6 +86,9 @@ So the line on screen, the band of road used, and "0.8 m nearer the inside" are 
 
 ### Phase 1: the line view
 
+*Built 2026-12-12 (build log, "Phase 1"). Where it differs from the plan below: Long Beach is not seeded,
+because no source we could check gives its turn numbers with confidence; Road America and VIR are.*
+
 1. **Scrub and jump.**
    - One shared cursor, a fraction of the lap, drives the car marker on the map, every trace and the corner chart.
    - Drag along any of them, click a trace, or use the arrow keys; everything moves together.

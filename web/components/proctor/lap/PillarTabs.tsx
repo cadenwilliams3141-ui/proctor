@@ -9,7 +9,7 @@
 
 import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pencil } from "lucide-react";
 
 import CornerTrace, { LapKey, type TraceMarker } from "@/components/proctor/lap/CornerTrace";
 import Fine, { More } from "@/components/proctor/lap/Fine";
@@ -21,6 +21,7 @@ import { CH, dim, INK, MATCHED_BAND_S } from "@/lib/proctor/channels";
 import { nearestCorner, pedal, slipsOn, type Card, type CornerRead, type Pillar } from "@/lib/proctor/card";
 import { PICKER_HEIGHT, activeTarget, type PickTarget } from "@/lib/proctor/carPicker";
 import { cornerSpan } from "@/lib/proctor/lapView";
+import { cornerLabel, cornerName, MAX_NAME } from "@/lib/proctor/cornerNames";
 import { pctAt, sampleAt, unwrapInto } from "@/lib/proctor/scrub";
 import { LAP_TABS, pickCorner, useProctor, type ThrottleView } from "@/lib/proctor/store";
 import type { Corner, SessionBundle, Trace } from "@/lib/proctor/types";
@@ -167,16 +168,17 @@ function CornerPicker({
     onPick(corners[k].id);
   };
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
       <button type="button" className="pk" aria-label="Previous corner" onClick={() => step(-1)} style={arrow}>
         <ChevronLeft size={15} />
       </button>
       <span style={{ font: "500 15px var(--font-heading)", minWidth: 44, textAlign: "center" }}>
-        {c ? `T${c.id}` : "No corner"}
+        {c ? cornerLabel(c) : "No corner"}
       </span>
       <button type="button" className="pk" aria-label="Next corner" onClick={() => step(1)} style={arrow}>
         <ChevronRight size={15} />
       </button>
+      {c && <CornerNameEditor key={c.id} corner={c} before={i > 0 ? corners[i - 1] : corners[corners.length - 1]} />}
       {c && (
         <span style={{ fontSize: 11.5, color: dim(45) }}>
           {c.radius_m != null && c.dir != null ? `${c.dir} turn, ${c.radius_m} m radius` : "radius not fitted"}
@@ -185,6 +187,124 @@ function CornerPicker({
     </div>
   );
 }
+
+/* The corner's name, and the way to change it.
+ *
+ * A name is saved for the layout, so it comes back on every session driven
+ * there. "Same name as …" is how two corners the detector split become one:
+ * they then read "Esses a" and "Esses b". Clearing a name the driver gave
+ * brings back the seeded one, if the circuit has one. */
+function CornerNameEditor({ corner, before }: { corner: Corner; before: Corner | null }) {
+  const { renameCorner } = useProctor();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const save = async (name: string) => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await renameCorner(corner, name);
+      setEditing(false);
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  // The name to share, without the a/b a shared name is shown with.
+  const baseOf = (c: Corner) => c.name_base ?? c.name ?? cornerLabel(c);
+  const where = corner.name_source === "seed" ? "from a public track guide" : corner.name_source === "driver" ? "named by you" : null;
+
+  if (!editing) {
+    return (
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5 }}>
+        <span style={{ color: corner.name ? "var(--color-text)" : dim(45) }}>{corner.name ?? "unnamed"}</span>
+        {where && <span style={{ fontSize: 10.5, color: dim(38) }}>{where}</span>}
+        <button
+          type="button"
+          className="pk"
+          aria-label={`Rename ${cornerName(corner)}`}
+          title="Name this corner for this track"
+          onClick={() => {
+            setDraft(corner.name_source === "driver" && corner.name ? baseOf(corner) : "");
+            setEditing(true);
+          }}
+          style={{ ...arrow, width: 24, height: 24 }}
+        >
+          <Pencil size={12} />
+        </button>
+      </span>
+    );
+  }
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save(draft);
+      }}
+      style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}
+    >
+      <input
+        autoFocus
+        value={draft}
+        maxLength={MAX_NAME}
+        placeholder={corner.name ?? "e.g. Turn 7, Hairpin"}
+        aria-label="Corner name"
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setEditing(false);
+        }}
+        style={{
+          width: 170,
+          padding: "4px 8px",
+          borderRadius: 6,
+          border: 0,
+          font: "500 12.5px var(--font-body)",
+          color: "var(--color-text)",
+          background: dim(8),
+        }}
+      />
+      <button type="submit" className="pk" disabled={busy} style={pill(true)}>
+        Save
+      </button>
+      {/* Only a named corner can be joined: sharing an unnamed corner's
+          "T5" would pass the parser's number off as the circuit's. */}
+      {before && before.id !== corner.id && before.name && (
+        <button
+          type="button"
+          className="pk"
+          disabled={busy}
+          onClick={() => void save(baseOf(before))}
+          style={pill(false)}
+          title={`One corner with two apexes: both read "${baseOf(before)}", as a and b`}
+        >
+          Same as {cornerLabel(before)}
+        </button>
+      )}
+      {corner.name_source === "driver" && (
+        <button type="button" className="pk" disabled={busy} onClick={() => void save("")} style={pill(false)}>
+          Clear my name
+        </button>
+      )}
+      <button type="button" className="pk" disabled={busy} onClick={() => setEditing(false)} style={pill(false)}>
+        Cancel
+      </button>
+      {problem && <span style={{ fontSize: 11.5, color: CH.loss, flexBasis: "100%" }}>{problem}</span>}
+    </form>
+  );
+}
+
+const pill = (primary: boolean): React.CSSProperties => ({
+  padding: "4px 10px",
+  borderRadius: 6,
+  border: 0,
+  font: "500 11.5px var(--font-heading)",
+  color: primary ? INK.bg : dim(70),
+  background: primary ? INK.text : dim(7),
+});
 
 const arrow: React.CSSProperties = {
   width: 26,
@@ -341,7 +461,7 @@ function Braking({ bundle, card, a, b, read, span, apex, cursorAt, onCursor }: C
             fmt={(v) => `${Math.round(v)}`}
             unit="brake %"
             markers={markers}
-            ariaLabel={`Brake pedal through T${read.corner.id}, lap ${card.lapA} against lap ${card.lapB}`}
+            ariaLabel={`Brake pedal through ${cornerName(read.corner)}, lap ${card.lapA} against lap ${card.lapB}`}
             cursor={cursorAt}
             onCursor={onCursor}
           />
@@ -421,7 +541,7 @@ function Steering({ bundle, card, a, b, read, span, apex, cursorAt, onCursor }: 
             metresPerSample={card.metresPerSample}
             fmt={(v) => `${Math.round(v)}°`}
             unit="steering"
-            ariaLabel={`Steering angle through T${read.corner.id}, lap ${card.lapA} against lap ${card.lapB}`}
+            ariaLabel={`Steering angle through ${cornerName(read.corner)}, lap ${card.lapA} against lap ${card.lapB}`}
             cursor={cursorAt}
             onCursor={onCursor}
           />
@@ -540,7 +660,7 @@ function Throttle({ bundle, card, a, b, read, span, apex, cursorAt, onCursor }: 
             unit={view === "throttle" ? "throttle %" : view === "rpm" ? "rpm" : "gear"}
             markers={markers}
             step={view === "gears"}
-            ariaLabel={`${view} through T${read.corner.id}, lap ${card.lapA} against lap ${card.lapB}`}
+            ariaLabel={`${view} through ${cornerName(read.corner)}, lap ${card.lapA} against lap ${card.lapB}`}
             cursor={cursorAt}
             onCursor={onCursor}
           />
@@ -682,7 +802,7 @@ function SlipList({ events, corners }: { events: SessionBundle["events"]; corner
                   <td style={{ padding: "6px 8px 6px 0", color: SLIP_COLOR[e.kind], fontFamily: "var(--font-body)" }}>
                     {e.kind === "lockup" ? "lockup" : "wheelspin"}
                   </td>
-                  <td>{c ? `T${c.id}` : "—"}</td>
+                  <td>{c ? cornerName(c) : "—"}</td>
                   <td>{v(x?.speed_kmh, " km/h")}</td>
                   <td>{x?.gear ?? "—"}</td>
                   <td>{v(x?.throttle_pct, "%")}</td>

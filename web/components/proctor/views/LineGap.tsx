@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { CH, INK, dim, inkA } from "@/lib/proctor/channels";
+import { cornerLabel } from "@/lib/proctor/cornerNames";
 import { insideSide } from "@/lib/proctor/line";
 import { pctAt, sampleAt } from "@/lib/proctor/scrub";
 import { useFrameCallback } from "@/lib/proctor/useScrub";
@@ -149,7 +150,7 @@ export default function LineGap({
                 textAnchor="middle"
                 fill={on ? CH.a : inkA(0.34)}
               >
-                T{c.id}
+                {cornerLabel(c)}
               </text>
             </g>
           );

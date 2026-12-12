@@ -13,6 +13,7 @@
  * traces already in the session bundle. */
 
 import { MATCHED_BAND_S } from "@/lib/proctor/channels";
+import { cornerName } from "@/lib/proctor/cornerNames";
 import { smoothRing } from "@/lib/proctor/geometry";
 import { cornerBoundaries, cornerWindows, deltaCurve, elapsedCurve } from "@/lib/proctor/ledger";
 import { sidewaysSeries, smoothingWindow } from "@/lib/proctor/line";
@@ -303,7 +304,8 @@ export function readCorners(
 // Sentences. Every one is about what lap A (your best) did. Short on purpose.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const T = (c: Corner) => `T${c.id}`;
+/** A corner as a sentence names it: the circuit's name for it where known. */
+const T = (c: Corner) => cornerName(c);
 const ms = (s: number) => `${Math.round(Math.abs(s) * 1000)} ms`;
 const metres = (v: number) => `${Math.round(Math.abs(v))} m`;
 const kmhDiff = (a: number, b: number) => Math.round(Math.abs(a - b) * 3.6);
@@ -420,7 +422,8 @@ export function gripSentence(
   let where: number | null = null;
   for (const [id, k] of counts) if (where == null || k > (counts.get(where) ?? 0)) where = id;
   const plural = (k: number) => (k === 0 ? "no slips" : k === 1 ? "1 slip" : `${k} slips`);
-  const at = where != null && (counts.get(where) ?? 0) >= 2 ? `, mostly at T${where}` : "";
+  const whereCorner = where != null ? corners.find((c) => c.id === where) ?? null : null;
+  const at = whereCorner && (counts.get(whereCorner.id) ?? 0) >= 2 ? `, mostly at ${T(whereCorner)}` : "";
   return { say: `Your best lap had ${plural(a.total)}; this lap had ${b.total}${at}.`, cornerId: where };
 }
 

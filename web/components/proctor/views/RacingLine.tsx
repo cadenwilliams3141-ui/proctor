@@ -41,6 +41,7 @@ import { explainRoad } from "@/lib/proctor/explain";
 import { fixed, fmtCornerGeometry } from "@/lib/proctor/format";
 import { gpsToLocal, projectAll, smoothRing, wrapIndex } from "@/lib/proctor/geometry";
 import { lapLengthM } from "@/lib/proctor/card";
+import { cornerLabel, cornerName } from "@/lib/proctor/cornerNames";
 import { coarsest, FINE_ENOUGH_M, insideGap, positionResolution, smoothingWindow, type PositionResolution } from "@/lib/proctor/line";
 import { pedalRuns, pedalShares, pedalStates, PEDAL_ON, type PedalState } from "@/lib/proctor/pedals";
 import { noteFor } from "@/lib/proctor/provenance";
@@ -277,7 +278,7 @@ export default function RacingLine() {
 
         <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)", minHeight: 0 }}>
           <Panel
-            title={selected ? `Turn ${selected.id}, to scale` : "No corner selected"}
+            title={selected ? `${cap(cornerName(selected))}, to scale` : "No corner selected"}
             sub={selected ? fmtCornerGeometry(selected.radius_m, selected.dir) : undefined}
             padding="var(--space-3)"
             style={{ flex: 1, minHeight: 0 }}
@@ -909,7 +910,7 @@ function FullCircuit({
               fontWeight={500}
               textAnchor="middle"
             >
-              T{c.id}
+              {cornerLabel(c)}
             </text>
           </g>
         );
@@ -1227,7 +1228,7 @@ function WidthProfile({
               fontWeight={500}
               textAnchor="middle"
             >
-              T{c.id}
+              {cornerLabel(c)}
             </text>
           </g>
         );

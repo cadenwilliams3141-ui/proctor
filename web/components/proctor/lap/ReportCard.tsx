@@ -14,6 +14,7 @@
 import { ChevronRight } from "lucide-react";
 
 import Fine from "@/components/proctor/lap/Fine";
+import { cornerName } from "@/lib/proctor/cornerNames";
 import { CH, dim, INK } from "@/lib/proctor/channels";
 import {
   CARD_THRESHOLDS,
@@ -110,7 +111,10 @@ export default function ReportCard({
   ];
   const total = parts.reduce((s, p) => s + Math.abs(p.v), 0);
   const ahead = card.lapDelta < 0;
-  const well = card.wellIds.map((id) => `T${id}`);
+  const well = card.wellIds.map((id) => {
+    const c = card.corners.find((r) => r.corner.id === id)?.corner;
+    return c ? cornerName(c) : `T${id}`;
+  });
 
   return (
     <section

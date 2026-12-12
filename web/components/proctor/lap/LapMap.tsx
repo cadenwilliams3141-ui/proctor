@@ -11,6 +11,7 @@ import TrackMap from "@/components/proctor/ui/TrackMap";
 import Fine from "@/components/proctor/lap/Fine";
 import { CH, dim, INK, MATCHED_BAND_S } from "@/lib/proctor/channels";
 import type { CornerRead } from "@/lib/proctor/card";
+import { cornerLabel } from "@/lib/proctor/cornerNames";
 import { kmh } from "@/lib/proctor/format";
 import { deltaCurve } from "@/lib/proctor/ledger";
 import { timeColors } from "@/lib/proctor/lapView";
@@ -59,7 +60,12 @@ export default function LapMap({
   const ranked = useMemo(
     () =>
       reads
-        .map((r) => ({ id: r.corner.id, v: r.braking + r.mid + r.exit }))
+        .map((r) => ({
+          id: r.corner.id,
+          label: cornerLabel(r.corner),
+          name: r.corner.name ?? null,
+          v: r.braking + r.mid + r.exit,
+        }))
         .sort((p, q) => q.v - p.v),
     [reads],
   );
@@ -139,7 +145,10 @@ export default function LapMap({
                   background: on ? INK.text : dim(6),
                 }}
               >
-                T{r.id}
+                {r.label}
+                {r.name && (
+                  <span style={{ fontWeight: 400, fontSize: 11.5, color: on ? INK.bg : dim(55) }}>{r.name}</span>
+                )}
                 <span className="num" style={{ fontSize: 11.5, color: on ? INK.bg : CH.loss }}>
                   +{r.v.toFixed(2)}
                 </span>

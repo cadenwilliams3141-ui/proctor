@@ -18,6 +18,7 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -194,6 +195,9 @@ interface Ctx {
   readiness: Readiness;
   /** The selected corner, falling back to the biggest single loss. */
   selectedCornerId: number | null;
+  /** Name a corner on this layout; an empty name clears the driver's name.
+   *  Resolves once saved; throws with a sentence when it could not be. */
+  renameCorner: (corner: Corner, name: string) => Promise<void>;
 }
 
 const ProctorCtx = createContext<Ctx | null>(null);
@@ -337,6 +341,38 @@ export function ProctorProvider({
     }
   }, [state.setup]);
 
+  /* A rename answers with the session's corners as the server now names them.
+     Only the naming is taken from it: the corners' geometry stays exactly as
+     the bundle had it, so nothing the analysis drew from them can move. */
+  const sessionKey = bundle?.session.id ?? null;
+  const renameCorner = useCallback(
+    async (corner: Corner, name: string) => {
+      if (sessionKey == null) throw new Error("No session is open.");
+      const named = await data.saveCornerName(sessionKey, corner, name);
+      const byId = new Map(named.map((c) => [c.id, c]));
+      setBundle((b) =>
+        b && b.session.id === sessionKey
+          ? {
+              ...b,
+              corners: b.corners.map((c) => {
+                const n = byId.get(c.id);
+                return n
+                  ? {
+                      ...c,
+                      label: n.label,
+                      name: n.name ?? null,
+                      name_source: n.name_source ?? null,
+                      name_base: n.name_base ?? null,
+                    }
+                  : c;
+              }),
+            }
+          : b,
+      );
+    },
+    [sessionKey],
+  );
+
   const value = useMemo<Ctx>(
     () => ({
       state,
@@ -350,6 +386,7 @@ export function ProctorProvider({
       ledger,
       readiness,
       selectedCornerId,
+      renameCorner,
     }),
     [
       state,
@@ -362,6 +399,7 @@ export function ProctorProvider({
       ledger,
       readiness,
       selectedCornerId,
+      renameCorner,
     ],
   );
 

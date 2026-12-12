@@ -423,7 +423,7 @@ export default function AddSession() {
         )}
 
         {!canRemember && (
-          <Caveat maxWidth={700}>
+          <Caveat maxWidth={700} inline>
             This browser has no folder picker, so a default folder cannot be
             remembered here — that API is Chromium-only today. Choose a file
             still works, and the rig watcher below does this automatically on

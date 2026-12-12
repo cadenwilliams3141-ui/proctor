@@ -240,8 +240,10 @@ function CornerNameEditor({ corner, before }: { corner: Corner; before: Corner |
   if (!editing) {
     return (
       <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5 }}>
-        <span style={{ color: corner.name ? "var(--color-text)" : dim(45) }}>{corner.name ?? "unnamed"}</span>
-        {where && <span style={{ fontSize: 10.5, color: dim(38) }}>{where}</span>}
+        {/* Where the name came from is a hover, not a caption. */}
+        <span style={{ color: corner.name ? "var(--color-text)" : dim(45) }} title={where ? `Name ${where}` : undefined}>
+          {corner.name ?? "unnamed"}
+        </span>
         <button
           type="button"
           className="pk"
@@ -465,10 +467,10 @@ function Braking({ bundle, card, a, b, read, span, apex, cursorAt, onCursor, joi
             <Stat
               label="Brake point"
               value={moved(read.brakeAtA, read.brakeAtB) ?? "—"}
-              sub={read.brakeAtB == null ? "no braking found here on this lap" : `this lap, against ${card.nameA}`}
+              sub={read.brakeAtB == null ? "no braking found here on this lap" : `vs ${card.nameA}`}
             />
             <Stat label="Slowest point" value={kmhOf(read.minSpeedB)} sub={`${card.nameA}: ${kmhOf(read.minSpeedA)}`} />
-            <Stat label="Braking zone" value={signedS(read.braking)} sub="time lost or gained" tone={toneOf(read.braking)} />
+            <Stat label="Braking zone" value={signedS(read.braking)} tone={toneOf(read.braking)} />
           </Stats>
           <CornerTrace
             a={pedal(a).map((v) => v * 100)}
@@ -551,7 +553,7 @@ function Steering({ bundle, card, a, b, read, span, apex, cursorAt, onCursor, jo
           <Stats>
             <Stat label="Most lock" value={`${Math.round(read.lockB)}°`} sub={`${card.nameA}: ${Math.round(read.lockA)}°`} />
             <Stat label="Apex speed" value={kmhOf(read.minSpeedB)} sub={`${card.nameA}: ${kmhOf(read.minSpeedA)}`} />
-            <Stat label="Mid-corner" value={signedS(read.mid)} sub="time lost or gained" tone={toneOf(read.mid)} />
+            <Stat label="Mid-corner" value={signedS(read.mid)} tone={toneOf(read.mid)} />
           </Stats>
           <CornerTrace
             a={deg(a)}
@@ -650,11 +652,11 @@ function Throttle({ bundle, card, a, b, read, span, apex, cursorAt, onCursor, jo
             <Stat
               label="Back on the throttle"
               value={moved(read.pickupAtA, read.pickupAtB) ?? "—"}
-              sub={`this lap, against ${card.nameA}`}
+              sub={`vs ${card.nameA}`}
             />
-            <Stat label="Flat out" value={moved(read.fullAtA, read.fullAtB) ?? "—"} sub={read.fullAtB == null ? "not flat out before the next corner" : `this lap, against ${card.nameA}`} />
+            <Stat label="Flat out" value={moved(read.fullAtA, read.fullAtB) ?? "—"} sub={read.fullAtB == null ? "not flat out before the next corner" : `vs ${card.nameA}`} />
             <Stat label="Exit speed" value={kmhOf(read.exitSpeedB)} sub={`${card.nameA}: ${kmhOf(read.exitSpeedA)}`} />
-            <Stat label="Exit" value={signedS(read.exit)} sub="time lost or gained" tone={toneOf(read.exit)} />
+            <Stat label="Exit" value={signedS(read.exit)} tone={toneOf(read.exit)} />
           </Stats>
           <div className="seg" style={{ display: "inline-flex", marginBottom: 8 }}>
             {(["throttle", "rpm", "gears"] as const).map((v) => (

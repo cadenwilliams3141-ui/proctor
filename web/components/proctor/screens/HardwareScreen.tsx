@@ -296,7 +296,6 @@ export default function HardwareScreen() {
                 </button>
               ))}
             </div>
-            <span className="rig-tools-note">{layout?.blurb}</span>
           </div>
 
           <PosterLayout.Provider value={layout?.key ?? null}>
@@ -317,11 +316,18 @@ export default function HardwareScreen() {
         <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)", minWidth: 0 }}>
           <Panel
             title="Your rig"
-            sub="as you have described it"
+            sub="as you described it"
             right={
               <span className="tag-warn" title={DEMO_NOTE}>
                 demo catalogue
               </span>
+            }
+            foot={
+              <Caveat>
+                This is what you have told this browser, not something Proctor detected, and it is
+                kept here only. &ldquo;Not chosen&rdquo; means you have not said. It does not mean
+                nothing is mounted there, and it does not mean a reading is zero.
+              </Caveat>
             }
           >
             <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
@@ -346,11 +352,6 @@ export default function HardwareScreen() {
                 );
               })}
             </div>
-            <Caveat>
-              This is what you have told this browser, not something Proctor detected, and it is
-              kept here only. &ldquo;Not chosen&rdquo; means you have not said. It does not mean
-              nothing is mounted there, and it does not mean a reading is zero.
-            </Caveat>
             {!guided && (
               <div className="rig-again">
                 <button
@@ -376,8 +377,7 @@ export default function HardwareScreen() {
           >
             {step == null && (
               <p style={{ margin: 0, fontSize: 12, lineHeight: 1.6, color: dim(58), textWrap: "pretty" }}>
-                Click a part of the rig, a caption over it, or a line above, and say what you have
-                there.
+                Click a part to say what you have.
               </p>
             )}
 

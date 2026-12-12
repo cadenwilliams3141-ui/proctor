@@ -19,11 +19,12 @@ import { trackLabel } from "@/lib/proctor/format";
 import { useProctor, type Screen } from "@/lib/proctor/store";
 import { PANELS, PANEL_IDS, PRESETS, PRESET_IDS } from "@/lib/proctor/workspace";
 
+/* Titles only: the screens say what they are (2026-12-12, "less words"). */
 const TITLE: Record<Screen, { title: string; sub: string }> = {
-  sessions: { title: "Sessions", sub: "every session the rig watcher has sent, and a way to add one" },
-  lap: { title: "Lap", sub: "one lap against your best, corner by corner" },
-  rig: { title: "Rig", sub: "the layout you drive from, and how its hardware read this session" },
-  anatomy: { title: "Anatomy", sub: "a GT3 racer taken apart, and the rig hardware that stands in for each system" },
+  sessions: { title: "Sessions", sub: "" },
+  lap: { title: "Lap", sub: "" },
+  rig: { title: "Rig", sub: "" },
+  anatomy: { title: "Anatomy", sub: "" },
 };
 
 /** Screens that are a view of the open session, and so name it. */

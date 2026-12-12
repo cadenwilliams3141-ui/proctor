@@ -10,6 +10,7 @@
 
 import { useMemo, useState } from "react";
 
+import Fine from "@/components/proctor/lap/Fine";
 import { excludedReason } from "@/components/proctor/lap/LapList";
 import { CH, INK, dim, inkA } from "@/lib/proctor/channels";
 import { fmtLap } from "@/lib/proctor/format";
@@ -213,15 +214,16 @@ export default function LapChart({ best, sd }: { best: number | null; sd: number
         <line x1={LEFT} y1={BOTTOM} x2={RIGHT} y2={BOTTOM} stroke={inkA(0.1)} />
       </svg>
 
-      <div style={{ display: "flex", gap: "var(--space-4)", flexWrap: "wrap", marginTop: 4 }}>
-        <Key color={CH.a} label="your best clean lap" />
-        <Key color="rgba(181,171,252,.55)" label="clean lap" />
-        <Key color="rgba(224,183,106,.42)" label="out, in, partial or flagged — shown, never averaged in" />
-        <Key color="color-mix(in srgb, #b5abfc 22%, transparent)" label="one standard deviation of your clean laps" />
-      </div>
-
-      <div style={{ fontSize: 11, color: dim(42), marginTop: 6 }}>
-        Click a lap to open its report card.
+      <div style={{ display: "flex", gap: "var(--space-4)", flexWrap: "wrap", alignItems: "center", marginTop: 4 }}>
+        <Key color={CH.a} label="best" />
+        <Key color="rgba(181,171,252,.55)" label="clean" />
+        <Key color="rgba(224,183,106,.42)" label="left out" />
+        <Key color="color-mix(in srgb, #b5abfc 22%, transparent)" label="±1 SD" />
+        <Fine label="How to read this" align="left">
+          Every lap against your best clean lap: a short bar is a quick lap. Out, in, partial or flagged laps are
+          shown, never averaged in. The band is one standard deviation of your clean laps. Click a lap to open its
+          report card.
+        </Fine>
       </div>
     </>
   );

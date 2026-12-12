@@ -18,7 +18,8 @@ export default function Panel({
   sub?: React.ReactNode;
   right?: React.ReactNode;
   children: React.ReactNode;
-  /** The panel's own honesty note, pinned to the bottom. */
+  /** The panel's own honesty note: a Caveat, which is an (i). It sits in the
+   *  title row when the panel has one, at the bottom when it does not. */
   foot?: React.ReactNode;
   /** Grow to fill the parent and let the body take the slack. */
   fill?: boolean;
@@ -53,6 +54,7 @@ export default function Panel({
           {sub && <span style={{ fontSize: 11, color: dim(42) }}>{sub}</span>}
           <span style={{ flex: 1 }} />
           {right}
+          {foot && <span style={{ alignSelf: "center", display: "inline-flex" }}>{foot}</span>}
         </header>
       )}
 
@@ -60,7 +62,7 @@ export default function Panel({
         {children}
       </div>
 
-      {foot}
+      {!(title || right) && foot}
     </section>
   );
 }

@@ -2,8 +2,9 @@
 
 /* Rig health: what the open session's file says about the hardware, as
  * opposed to the driving. Moved onto the Rig screen from the old Physics screen
- * in the 2026-12 redesign. Each row is one reading and one short sentence; a
- * reading the session could not give shows its reason, never a zero. */
+ * in the 2026-12 redesign. Each row is one reading and a few words; what the
+ * reading means is behind its (i). A reading the session could not give shows
+ * its reason, never a zero. */
 
 import { TriangleAlert } from "lucide-react";
 
@@ -42,43 +43,44 @@ export default function RigHealth() {
     >
       <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginBottom: 8 }}>
         <h2 style={{ fontSize: 13, margin: 0 }}>Rig health</h2>
-        <span style={{ fontSize: 11.5, color: dim(48) }}>
-          {bundle.session.track_name ?? "this session"} · how the hardware read
-        </span>
+        <span style={{ fontSize: 11.5, color: dim(48) }}>{bundle.session.track_name ?? "this session"}</span>
       </div>
 
       <Row
         name="Brake ceiling"
         value={hw.brake_ceiling_pct != null ? `${hw.brake_ceiling_pct.toFixed(1)}%` : null}
-        say="The furthest you pressed the brake while moving. Your own maximum, not the pedal's."
+        say="your own moving maximum"
         missing={hw.brake_reason}
-        fine={
+        fine={`The furthest you pressed the brake while moving. Your own maximum, not the pedal's.${
           hw.stationary_ticks_excluded != null
-            ? `Moments below walking pace are left out (${hw.stationary_ticks_excluded.toLocaleString()} of them): the sim holds the brake full when the car is stopped.`
-            : undefined
-        }
+            ? ` Moments below walking pace are left out (${hw.stationary_ticks_excluded.toLocaleString()} of them): the sim holds the brake full when the car is stopped.`
+            : ""
+        }`}
       />
       <Row
         name="Pedal noise floor"
         value={noise.spike_ticks != null ? `${noise.spike_ticks}` : null}
         say={
           noise.qualifying_ticks != null
-            ? `brake readings while you were flat on the throttle, out of ${noise.qualifying_ticks.toLocaleString()}. A resting pedal reads zero.`
-            : "brake readings while you were flat on the throttle. A resting pedal reads zero."
+            ? `brake blips at full throttle, of ${noise.qualifying_ticks.toLocaleString()}`
+            : "brake blips at full throttle"
         }
         missing={noise.reason}
-        fine={noise.max_spike != null ? `The biggest of them read ${noise.max_spike}.` : undefined}
+        fine={`Brake readings while you were flat on the throttle${
+          noise.qualifying_ticks != null ? `, out of ${noise.qualifying_ticks.toLocaleString()} moments flat on it` : ""
+        }. A resting pedal reads zero.${noise.max_spike != null ? ` The biggest of them read ${noise.max_spike}.` : ""}`}
       />
       <Row
         name="Clipping, maxed force feedback"
         value={hw.ffb.clipping_pct != null ? `${hw.ffb.clipping_pct.toFixed(1)}%` : null}
-        say="of moving time the wheel was at full force, so changes in force did not reach your hands."
+        say="of moving time at full force"
         missing={hw.ffb.reason}
+        fine="The share of moving time the wheel was at full force. While it is, changes in force do not reach your hands."
       />
       <Row
         name="Brake bias"
         value={bias.available && bias.values?.length ? bias.values.map((v) => v.toFixed(1)).join(" → ") : null}
-        say={bias.changed ? "the brake bias setting; you changed it during the session." : "the brake bias setting, unchanged all session."}
+        say={bias.changed ? "changed during the session" : "unchanged all session"}
         missing={bias.reason}
       />
 
@@ -90,11 +92,11 @@ export default function RigHealth() {
           hw.concerns.map((c) => (
             <div key={c.area} style={{ display: "flex", gap: 9, alignItems: "flex-start", marginBottom: 8 }}>
               <TriangleAlert size={13} strokeWidth={1.9} color={CH.warn} style={{ flex: "none", marginTop: 2 }} />
-              <div style={{ fontSize: 12, lineHeight: 1.5 }}>
+              <div style={{ fontSize: 12, lineHeight: 1.5, flex: 1 }}>
                 <span style={{ fontWeight: 500 }}>{c.area}: </span>
                 <span style={{ color: dim(66) }}>{c.observation}</span>
-                <div style={{ fontSize: 11, color: dim(42) }}>{c.watch}</div>
               </div>
+              {c.watch && <Fine label="What to watch">{c.watch}</Fine>}
             </div>
           ))
         )}

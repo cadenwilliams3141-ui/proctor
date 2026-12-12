@@ -14,10 +14,13 @@ export default function Fine({
   children,
   label = "How this is measured",
   align = "right",
+  width = 300,
 }: {
   children: React.ReactNode;
   label?: string;
   align?: "left" | "right";
+  /** The popover's width; a long note reads better wider than tall. */
+  width?: number;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
@@ -80,7 +83,9 @@ export default function Fine({
           onClick={(e) => e.stopPropagation()}
           style={{
             zIndex: 60,
-            width: 300,
+            width,
+            maxHeight: "min(420px, 70vh)",
+            overflowY: "auto",
             padding: "9px 11px",
             borderRadius: "var(--radius-md)",
             background: "var(--color-surface)",

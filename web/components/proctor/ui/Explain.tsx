@@ -9,10 +9,14 @@
  * `lookAt` is deliberately a POINTER, never an instruction. "Turn 4, on entry"
  * tells the driver where the evidence is; "brake later into Turn 4" would be a
  * guess about a decision the telemetry never recorded. See lib/proctor/explain
- * for the reasoning behind that line and why it sits where it does. */
+ * for the reasoning behind that line and why it sits where it does.
+ *
+ * On screen it is the headline alone; the detail and the pointer are behind
+ * an (i) (2026-12-12, "less words"). */
 
 import { Lightbulb, Crosshair } from "lucide-react";
 
+import Fine from "@/components/proctor/lap/Fine";
 import { CH, dim } from "@/lib/proctor/channels";
 import type { Explanation } from "@/lib/proctor/explain";
 
@@ -30,7 +34,7 @@ export default function Explain({
   if (shown.length === 0) return null;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: compact ? 8 : "var(--space-3)" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: compact ? 8 : 6 }}>
       {shown.map((e, i) => (
         <div key={`${e.headline}-${i}`} style={{ display: "flex", gap: 9, alignItems: "flex-start" }}>
           <Lightbulb
@@ -40,7 +44,7 @@ export default function Explain({
             style={{ flex: "none", marginTop: 3, opacity: 0.85 }}
             aria-hidden
           />
-          <div style={{ minWidth: 0 }}>
+          <div style={{ minWidth: 0, display: "flex", alignItems: "flex-start", gap: 6 }}>
             <p
               style={{
                 margin: 0,
@@ -52,36 +56,23 @@ export default function Explain({
             >
               {e.headline}
             </p>
-            {!compact && e.detail && (
-              <p
-                style={{
-                  margin: "5px 0 0",
-                  fontSize: 11.5,
-                  lineHeight: 1.6,
-                  color: dim(58),
-                  textWrap: "pretty",
-                }}
-              >
-                {e.detail}
-              </p>
-            )}
-            {!compact && e.lookAt && (
-              <p
-                style={{
-                  margin: "6px 0 0",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                  fontSize: 11,
-                  color: dim(48),
-                }}
-              >
-                <Crosshair size={11} strokeWidth={2} color={CH.b} aria-hidden />
-                <span>
-                  <span style={{ color: dim(38) }}>where to look: </span>
-                  {e.lookAt}
-                </span>
-              </p>
+            {/* The detail and where to look sit behind the (i): the headline
+                is the finding, the rest is how it was read. */}
+            {!compact && (e.detail || e.lookAt) && (
+              <span style={{ marginTop: 1 }}>
+                <Fine label="More about this" align="left" width={360}>
+                  {e.detail}
+                  {e.lookAt && (
+                    <span style={{ display: "flex", alignItems: "center", gap: 6, marginTop: e.detail ? 6 : 0, color: dim(55) }}>
+                      <Crosshair size={11} strokeWidth={2} color={CH.b} aria-hidden />
+                      <span>
+                        <span style={{ color: dim(40) }}>where to look: </span>
+                        {e.lookAt}
+                      </span>
+                    </span>
+                  )}
+                </Fine>
+              </span>
             )}
           </div>
         </div>

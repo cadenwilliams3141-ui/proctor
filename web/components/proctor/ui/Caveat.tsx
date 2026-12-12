@@ -2,14 +2,19 @@
 
 /* Caveats are kept in full but DEMOTED.
  *
- * Every panel that had an honesty note in the old UI still has it. They are
- * 10.5px, muted, and sit at the foot of the panel that owns them rather than
- * interrupting the reading order. Nothing was deleted — that distinction is the
- * whole design move, and it only holds if this component stays quiet enough to
- * live under every panel without anyone wanting to remove it. */
+ * Every panel that had an honesty note in the old UI still has it. Since
+ * 2026-12-12 ("I want less words") a note sits behind an (i), one click away,
+ * instead of in small print under the panel: a panel's own note goes in its
+ * title row (Panel puts it there), anywhere else it is an (i) on its own.
+ * Nothing was deleted — that distinction is the whole design move.
+ *
+ * `inline` keeps the old small print for a note that IS the finding, such as
+ * why a panel has nothing to draw: missing is not zero, and the reason it is
+ * missing is not fine print. */
 
 import { Info } from "lucide-react";
 
+import Fine from "@/components/proctor/lap/Fine";
 import { dim } from "@/lib/proctor/channels";
 
 export default function Caveat({
@@ -17,12 +22,32 @@ export default function Caveat({
   icon = true,
   maxWidth,
   style,
+  inline = false,
+  label = "About this",
 }: {
   children: React.ReactNode;
   icon?: boolean;
   maxWidth?: number;
   style?: React.CSSProperties;
+  inline?: boolean;
+  label?: string;
 }) {
+  if (!inline) {
+    return (
+      <span
+        style={{
+          display: "inline-flex",
+          alignSelf: "flex-start",
+          margin: style?.margin ?? 0,
+          padding: style?.padding,
+        }}
+      >
+        <Fine label={label} align="left" width={360}>
+          {children}
+        </Fine>
+      </span>
+    );
+  }
   return (
     <p
       style={{

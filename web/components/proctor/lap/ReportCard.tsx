@@ -187,22 +187,20 @@ export default function ReportCard({
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 12.5, lineHeight: 1.5 }}>
-        <div style={{ color: dim(78) }}>
+        <div style={{ color: dim(78) }} title={`Corners where this lap matched or beat ${nameA}`}>
           <span style={{ color: CH.gain, fontWeight: 500 }}>Went well: </span>
-          {well.length > 0
-            ? `matched or beat ${nameA} at ${listOf(well)}.`
-            : `no corner matched ${nameA} this time.`}
+          {well.length > 0 ? listOf(well) : "none"}
         </div>
         <div style={{ color: dim(78), display: "flex", gap: 8, alignItems: "flex-start" }}>
           <span style={{ flex: 1 }}>
             {card.ideal ? (
               <>
                 <span style={{ fontWeight: 500, color: "var(--color-text)" }}>Ideal lap </span>
-                <span className="num">{fmtLap(card.ideal.time)}</span>: your quickest version of every
-                corner this session, joined up.{" "}
+                <span className="num">{fmtLap(card.ideal.time)}</span>
                 {card.ideal.underBest > 0.0005 && (
-                  <span className="num" style={{ color: dim(60) }}>
-                    {card.ideal.underBest.toFixed(2)} s under your best lap this session.
+                  <span className="num" style={{ color: dim(55) }}>
+                    {" "}
+                    · {card.ideal.underBest.toFixed(2)} s under your best
                   </span>
                 )}
               </>
@@ -212,7 +210,8 @@ export default function ReportCard({
           </span>
           {card.ideal && (
             <Fine>
-              Each corner runs from halfway along the straight before it to
+              Your quickest version of every corner this session, joined up. Each corner runs from halfway along the
+              straight before it to
               halfway along the straight after, so the pieces join with no gap
               and no overlap. The quickest clean lap through each piece is
               added up. It is a lap you drove in pieces, not one you drove.
@@ -234,7 +233,7 @@ export default function ReportCard({
 
       <div style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 11, color: dim(45), lineHeight: 1.5 }}>
         <span style={{ flex: 1 }}>
-          {card.gradesMissing ?? `Grades rank this lap among your ${cleanCount} clean laps this session.`}
+          {card.gradesMissing ?? `Ranked among your ${cleanCount} clean laps.`}
         </span>
         <Fine label="How grades work">
           A grade is this lap&apos;s place among your own clean laps of this

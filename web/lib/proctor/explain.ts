@@ -600,8 +600,8 @@ export function explainRoad(
       : 0;
 
     out.push({
-      headline: `The track measures about ${median.toFixed(1)} m wide through the parts you have driven, from ${tb.sessions_contributed} session${tb.sessions_contributed === 1 ? "" : "s"} and ${tb.laps_contributed} laps here.`,
-      detail: `This is the sim's own answer, not a guess from your line: at every tick it reports whether the car is on the racing surface, and the road drawn here reaches as far out as that flag stayed true. It is a floor rather than the edge — the flag follows the car's centre, so the real asphalt continues a little past it${
+      headline: `Track about ${median.toFixed(1)} m wide where you have driven.`,
+      detail: `Measured from ${tb.sessions_contributed} session${tb.sessions_contributed === 1 ? "" : "s"} and ${tb.laps_contributed} laps here. This is the sim's own answer, not a guess from your line: at every tick it reports whether the car is on the racing surface, and the road drawn here reaches as far out as that flag stayed true. It is a floor rather than the edge — the flag follows the car's centre, so the real asphalt continues a little past it${
         coverage < 99
           ? `, and ${(100 - coverage).toFixed(0)}% of the lap has no measurement at all yet and is drawn as a gap`
           : ""
@@ -618,10 +618,12 @@ export function explainRoad(
     if (s.measured && s.median_used_width_m != null) {
       out.push({
         headline: tb
-          ? `Of that, your lines this session covered a band ${s.median_used_width_m.toFixed(1)} m wide on average.`
-          : `Across ${tw.laps_used.length} clean laps your lines covered a band ${s.median_used_width_m.toFixed(1)} m wide on average, opening to ${s.widest_m?.toFixed(1)} m at its widest.`,
+          ? `Your lines used ${s.median_used_width_m.toFixed(1)} m of it on average.`
+          : `Your lines used a band ${s.median_used_width_m.toFixed(1)} m wide on average.`,
         detail:
-          "Where that band is thin you put the car in the same place every lap; where it opens out, your line moved from lap to lap. Neither is automatically better — repeatable is not the same as fast.",
+          `${tb ? "This session's" : `Across ${tw.laps_used.length} clean laps, your`} lines covered a band ${s.median_used_width_m.toFixed(1)} m wide on average${
+            !tb && s.widest_m != null ? `, opening to ${s.widest_m.toFixed(1)} m at its widest` : ""
+          }. Where that band is thin you put the car in the same place every lap; where it opens out, your line moved from lap to lap. Neither is automatically better — repeatable is not the same as fast.`,
       });
     }
   }
@@ -630,7 +632,7 @@ export function explainRoad(
   if (surface?.measured) {
     if (surface.excursion_count) {
       out.push({
-        headline: `The sim recorded the car off the racing surface ${surface.excursion_count} time${surface.excursion_count === 1 ? "" : "s"} this session.`,
+        headline: `Off the racing surface ${surface.excursion_count} time${surface.excursion_count === 1 ? "" : "s"}, by the sim's own flag.`,
         detail: `${
           surface.off_track_pct != null
             ? `That is ${surface.off_track_pct.toFixed(2)}% of your ticks. `
@@ -642,7 +644,7 @@ export function explainRoad(
     }
     if (surface.kerb_pct != null && surface.kerb_pct > 0) {
       out.push({
-        headline: `You had a kerb under the car for ${surface.kerb_pct.toFixed(1)}% of the session.`,
+        headline: `A kerb under the car ${surface.kerb_pct.toFixed(1)}% of the session.`,
         detail: surface.kerb_note,
       });
     }

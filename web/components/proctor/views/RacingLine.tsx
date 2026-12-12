@@ -205,7 +205,7 @@ export default function RacingLine() {
           padding: "0 var(--space-6) var(--space-3)",
         }}
       >
-        <span style={{ fontSize: 11.5, color: dim(50) }}>Colour the lines by</span>
+        <span style={{ fontSize: 11.5, color: dim(50) }}>Colour by</span>
         <ColourBy
           colourBy={colourBy}
           setColourBy={setColourBy}

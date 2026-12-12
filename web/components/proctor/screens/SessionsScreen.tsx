@@ -220,9 +220,6 @@ function ThisSession() {
       </header>
 
       <div style={{ marginTop: 18 }}>
-        <div style={{ fontSize: 11.5, color: dim(50), marginBottom: 6 }}>
-          Every lap against your best: a short bar is a quick lap.
-        </div>
         <LapChart best={stats.best} sd={stats.sd} />
       </div>
 
@@ -230,7 +227,7 @@ function ThisSession() {
           rather than left for the reader to notice is absent. */}
       {bundle.absences.some((a) => a.permanent) && (
         <div style={{ marginTop: 12, fontSize: 11, color: dim(42), lineHeight: 1.5 }}>
-          Not in this file, so not shown anywhere:{" "}
+          Not in this file:{" "}
           {bundle.absences
             .filter((a) => a.permanent)
             .map((a) => a.title.toLowerCase())

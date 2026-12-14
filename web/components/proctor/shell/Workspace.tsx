@@ -17,7 +17,9 @@
  * layout they get on letting go.
  *
  * The layout is per browser, not per driver: it lives in localStorage, so the
- * rig monitor and a laptop can each keep the arrangement that suits them. */
+ * rig monitor and a laptop can each keep the arrangement that suits them. So
+ * do the layouts the driver names (2026-12-14), which sit beside the presets
+ * in the top bar; another tab of the same browser picks a change to them up. */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import ReactGridLayout, { type Compactor, type Layout } from "react-grid-layout";
@@ -26,22 +28,31 @@ import { GripVertical, Maximize2, Minimize2, X } from "lucide-react";
 import { dim } from "@/lib/proctor/channels";
 import {
   COLS,
+  LAYOUTS_KEY,
   PANELS,
   ROWS,
   STORAGE_KEY,
   addPanel,
   cleanItems,
+  deleteLayout,
   dropPanel,
   presetItems,
   presetOf,
+  readLayouts,
   readSaved,
   removePanel,
+  renameLayout,
   resizePanel,
   rowHeightFor,
+  saveLayout,
+  savedItems,
+  savedOf,
+  toLayouts,
   toSaved,
   type Item,
   type PanelId,
   type PresetId,
+  type SavedLayout,
 } from "@/lib/proctor/workspace";
 
 /** Gap between panels, and round the edge of the grid, in pixels. */
@@ -55,6 +66,18 @@ interface WorkspaceState {
   preset: PresetId | null;
   shown: (id: PanelId) => boolean;
   applyPreset: (id: PresetId) => void;
+  /** The layouts the driver has named, in the order they were first saved. */
+  saved: SavedLayout[];
+  /** Which named layout the arrangement is, or null. */
+  savedName: string | null;
+  /** The named layout last put on screen or saved, so saving again after a
+   *  change can offer to replace it. */
+  lastSaved: string | null;
+  applySaved: (name: string) => void;
+  /** Keep the arrangement under `name`; false when that is refused. */
+  saveAs: (name: string) => boolean;
+  renameSaved: (from: string, to: string) => void;
+  deleteSaved: (name: string) => void;
   toggle: (id: PanelId) => void;
   /** Show a panel if it is closed, and bring it to the front if one fills the
    *  workspace. Used when something on screen points at a panel. */
@@ -79,14 +102,24 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [items, setItemsRaw] = useState<Item[]>(() => readSaved(null));
   const [loaded, setLoaded] = useState(false);
   const [maximized, setMaximized] = useState<PanelId | null>(null);
+  const [saved, setSaved] = useState<SavedLayout[]>([]);
+  const [lastSaved, setLastSaved] = useState<string | null>(null);
 
   useEffect(() => {
     try {
       setItemsRaw(readSaved(window.localStorage.getItem(STORAGE_KEY)));
+      setSaved(readLayouts(window.localStorage.getItem(LAYOUTS_KEY)));
     } catch {
       // Storage blocked (private window, a policy): the preset stands.
     }
     setLoaded(true);
+    // Another tab of this browser saved, renamed or deleted one. (The layout
+    // in use is left alone: each tab keeps the one on its own screen.)
+    const other = (e: StorageEvent) => {
+      if (e.key === LAYOUTS_KEY) setSaved(readLayouts(e.newValue));
+    };
+    window.addEventListener("storage", other);
+    return () => window.removeEventListener("storage", other);
   }, []);
 
   useEffect(() => {
@@ -97,6 +130,15 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       // Not kept this time; the layout still works for this visit.
     }
   }, [items, loaded]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    try {
+      window.localStorage.setItem(LAYOUTS_KEY, toLayouts(saved));
+    } catch {
+      // As above: kept for this visit only.
+    }
+  }, [saved, loaded]);
 
   const setItems = useCallback((next: Item[]) => {
     // Only a real change is a new state: the grid reports its layout on every
@@ -114,6 +156,30 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         setMaximized(null);
         setItemsRaw(presetItems(id));
       },
+      saved,
+      savedName: savedOf(saved, items),
+      lastSaved: lastSaved && saved.some((l) => l.name === lastSaved) ? lastSaved : null,
+      applySaved: (name) => {
+        const next = savedItems(saved, name);
+        if (!next) return;
+        setMaximized(null);
+        setItemsRaw(next);
+        setLastSaved(name);
+      },
+      saveAs: (name) => {
+        const next = saveLayout(saved, name, items);
+        if (next === saved) return false;
+        setSaved(next);
+        setLastSaved(savedOf(next, items));
+        return true;
+      },
+      renameSaved: (from, to) => {
+        const next = renameLayout(saved, from, to);
+        if (next === saved) return;
+        setSaved(next);
+        if (lastSaved === from) setLastSaved(next[saved.findIndex((l) => l.name === from)]?.name ?? null);
+      },
+      deleteSaved: (name) => setSaved(deleteLayout(saved, name)),
       toggle: (id) => {
         if (shown(id)) {
           if (maximized === id) setMaximized(null);
@@ -130,7 +196,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       maximized: maximized && shown(maximized) ? maximized : null,
       setMaximized,
     };
-  }, [items, maximized, setItems]);
+  }, [items, maximized, setItems, saved, lastSaved]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

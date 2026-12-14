@@ -188,16 +188,155 @@ export function toSaved(items: Item[]): string {
   return JSON.stringify({ v: 1, items: items.map(({ i, x, y, w, h }) => ({ i, x, y, w, h })) });
 }
 
+const cellsKey = (list: Item[]) =>
+  list
+    .map(({ i, x, y, w, h }) => `${i}:${x},${y},${w},${h}`)
+    .sort()
+    .join("|");
+
+/** The same panels in the same cells, in any order. */
+export function sameItems(a: Item[], b: Item[]): boolean {
+  return cellsKey(a) === cellsKey(b);
+}
+
 /** The preset these items are, panel for panel and cell for cell, or null
  *  when the driver has made it their own. Order does not matter. */
 export function presetOf(items: Item[]): PresetId | null {
-  const key = (list: Item[]) =>
-    list
-      .map(({ i, x, y, w, h }) => `${i}:${x},${y},${w},${h}`)
-      .sort()
-      .join("|");
-  const mine = key(items);
-  return PRESET_IDS.find((p) => key(PRESETS[p].items) === mine) ?? null;
+  return PRESET_IDS.find((p) => sameItems(PRESETS[p].items, items)) ?? null;
+}
+
+/* ── Layouts the driver names (2026-12-14) ─────────────────────────────────
+ *
+ * Beside the two presets the driver can keep arrangements of their own under
+ * a name, each one click away in the top bar. Like the layout in use, they are
+ * kept in this browser: a rig monitor and a laptop keep their own lists.
+ *
+ * A name is unique without regard to case, and can't be a preset's label, so
+ * the top bar never shows two buttons that read the same. An arrangement is
+ * kept once: saving what is already a preset or a named layout is refused
+ * with that layout's name, so one click never lights up two buttons. There
+ * are at most MAX_SAVED, which is what the top bar has room for. */
+
+export interface SavedLayout {
+  name: string;
+  items: Item[];
+}
+
+export const LAYOUTS_KEY = "proctor-lap-layouts-v1";
+export const MAX_SAVED = 4;
+export const MAX_NAME = 18;
+
+const fold = (s: string) => s.toLocaleLowerCase();
+const presetNamed = (name: string) => PRESET_IDS.find((p) => fold(PRESETS[p].label) === fold(name)) ?? null;
+const findNamed = (list: SavedLayout[], name: string) => list.find((l) => fold(l.name) === fold(name)) ?? null;
+
+/** A name as typed, tidied: spaces trimmed and run together, cut to MAX_NAME. */
+export function cleanName(raw: string): string {
+  return raw.replace(/\s+/g, " ").trim().slice(0, MAX_NAME).trim();
+}
+
+/** The named layouts stored in the browser. Entries that don't read, are
+ *  empty, overlap, repeat a name or take a preset's name are dropped; past
+ *  MAX_SAVED the rest are dropped. Never throws. */
+export function readLayouts(raw: string | null): SavedLayout[] {
+  if (!raw) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  const list = (parsed as { layouts?: unknown } | null)?.layouts;
+  if (!Array.isArray(list)) return [];
+  const out: SavedLayout[] = [];
+  for (const r of list) {
+    if (out.length >= MAX_SAVED) break;
+    if (!r || typeof r !== "object") continue;
+    const { name, items } = r as Record<string, unknown>;
+    if (typeof name !== "string") continue;
+    const clean = cleanName(name);
+    if (!clean || presetNamed(clean) || findNamed(out, clean)) continue;
+    const cells = cleanItems(items);
+    if (!cells || anyOverlap(cells)) continue;
+    out.push({ name: clean, items: cells });
+  }
+  return out;
+}
+
+/** What is written to the browser. */
+export function toLayouts(list: SavedLayout[]): string {
+  return JSON.stringify({
+    v: 1,
+    layouts: list.map(({ name, items }) => ({ name, items: items.map(({ i, x, y, w, h }) => ({ i, x, y, w, h })) })),
+  });
+}
+
+/** The name of the saved layout these items are, or null. */
+export function savedOf(list: SavedLayout[], items: Item[]): string | null {
+  return list.find((l) => sameItems(l.items, items))?.name ?? null;
+}
+
+/** Whether `items` can be saved as `name`, and if so whether that replaces a
+ *  layout of the same name. `why` is short enough to sit under the field. */
+export type SaveCheck = { ok: true; name: string; replaces: string | null } | { ok: false; why: string | null };
+
+export function checkSave(list: SavedLayout[], rawName: string, items: Item[]): SaveCheck {
+  if (items.length === 0) return { ok: false, why: "Every panel is closed." };
+  const preset = presetOf(items);
+  if (preset) return { ok: false, why: `This is ${PRESETS[preset].label} already.` };
+  const name = cleanName(rawName);
+  const same = findNamed(list, name);
+  const twin = list.find((l) => sameItems(l.items, items));
+  if (twin && twin !== same) return { ok: false, why: `This is ${twin.name} already.` };
+  if (!name) return { ok: false, why: null };
+  const taken = presetNamed(name);
+  if (taken) return { ok: false, why: `${PRESETS[taken].label} is a preset’s name.` };
+  if (same) {
+    if (twin === same && same.name === name) return { ok: false, why: `Saved as ${same.name}.` };
+    return { ok: true, name, replaces: same.name };
+  }
+  if (list.length >= MAX_SAVED) return { ok: false, why: `${MAX_SAVED} are kept. Delete one to save another.` };
+  return { ok: true, name, replaces: null };
+}
+
+/** The list with `items` saved as `name`: a layout of the same name (any
+ *  case) takes the new cells and name where it stands; otherwise it is added
+ *  at the end. Unchanged when checkSave refuses it. */
+export function saveLayout(list: SavedLayout[], rawName: string, items: Item[]): SavedLayout[] {
+  const check = checkSave(list, rawName, items);
+  if (!check.ok) return list;
+  const entry: SavedLayout = { name: check.name, items: items.map(({ i, x, y, w, h }) => ({ i, x, y, w, h })) };
+  return check.replaces
+    ? list.map((l) => (fold(l.name) === fold(check.name) ? entry : l))
+    : [...list, entry];
+}
+
+/** Why `from` can't be renamed `to`, or null when it can. A change of case
+ *  alone is allowed. */
+export function renameProblem(list: SavedLayout[], from: string, rawTo: string): string | null {
+  const to = cleanName(rawTo);
+  if (!to) return "Give it a name.";
+  const taken = presetNamed(to);
+  if (taken) return `${PRESETS[taken].label} is a preset’s name.`;
+  const other = findNamed(list, to);
+  if (other && fold(other.name) !== fold(from)) return `${other.name} is taken.`;
+  return null;
+}
+
+export function renameLayout(list: SavedLayout[], from: string, rawTo: string): SavedLayout[] {
+  if (renameProblem(list, from, rawTo)) return list;
+  const to = cleanName(rawTo);
+  return list.map((l) => (l.name === from ? { ...l, name: to } : l));
+}
+
+export function deleteLayout(list: SavedLayout[], name: string): SavedLayout[] {
+  return list.filter((l) => l.name !== name);
+}
+
+/** A fresh copy of a saved layout's items, or null if there is none by that name. */
+export function savedItems(list: SavedLayout[], name: string): Item[] | null {
+  const l = list.find((s) => s.name === name);
+  return l ? l.items.map((it) => ({ ...it })) : null;
 }
 
 type Rect = Pick<Item, "x" | "y" | "w" | "h">;

@@ -792,3 +792,67 @@ Corner by corner panel left empty room under them.
 **Next**
 - Saved layouts: name and keep your own panel arrangements beyond the two presets.
 - Next 16 (with React 19.2) as its own tested upgrade; the car's nose and tail.
+
+## 2026-12-14 — Saved layouts
+
+**Asked for.** The next item: keep your own panel arrangements under a name, beyond Track first and
+Traces first.
+
+**Built**
+- **A named layout is one more button beside the two presets.**
+  - One click puts every panel back where you saved it.
+  - The button is lit while the screen is that layout. Move a panel and it goes out, as the presets do.
+- **Save** sits beside the buttons (`components/proctor/shell/TopBar.tsx`).
+  - It reads "Save", outlined, only while the arrangement on screen has no name. Otherwise it is just
+    the icon.
+  - It opens a name field. After changing a named layout, the field holds that layout's name, so one
+    click replaces it ("Replaces Rig monitor.").
+  - Below the field are the layouts kept: click one to put it on screen, the pencil to rename it, the ✕
+    to delete it (it asks once: Delete / Keep).
+- **Rules** (`lib/proctor/workspace.ts`), each refused with a one-line reason under the field:
+  - Names are unique regardless of case, at most 18 characters, and can't be a preset's name, so two
+    buttons never read the same.
+  - An arrangement is kept once: saving what is already a preset or a named layout says which one
+    ("This is Track first already."), so one click never lights two buttons.
+  - At most 4, which is what the bar has room for ("4 are kept. Delete one to save another.").
+  - Saving an empty screen is refused.
+- **Kept in this browser,** like the layout in use: localStorage `proctor-lap-layouts-v1`.
+  - Entries that don't read, overlap, repeat a name or take a preset's name are dropped when read.
+  - Another tab of the same browser picks up a save, rename or delete. Its own screen's layout is
+    left alone.
+- The Panels menu's footer is shorter: "Layouts are kept in this browser."
+
+**Decided**
+- **Per browser, as the layout in use already is** (2026-12-12): there are no accounts, and the rig
+  monitor and a laptop want different lists. No new Decisions entry; this extends that one.
+- **No more presets.** Two presets plus four of your own cover "if two are not enough" without the app
+  guessing arrangements for you.
+
+**Checked**
+- Web: 402 tests (+14):
+  - round-trip;
+  - bad entries, repeats, preset names and the cap when read;
+  - name tidying;
+  - save, replace in place, and the copy kept apart from the grid;
+  - every refusal;
+  - rename (including a change of case) and delete.
+- tsc and next build clean.
+- In the production build with Road Atlanta session 43 mocked in, every step ran with no console
+  errors:
+  - save "  Rig   monitor " (kept as "Rig monitor");
+  - replace, then refuse a preset's name;
+  - reload: both kept, the right one lit;
+  - change a named layout and Save offers to replace it;
+  - rename refused twice, then done;
+  - delete with its confirm;
+  - four kept and a fifth refused;
+  - a second tab deleting one, followed by the first.
+- The top bar never overflows:
+  - 1440 and 1920 px: four named layouts fit.
+  - 1280 px with four 18-character names: the names and the session line both shorten with "…", and
+    the full name shows on hover.
+
+**Next**
+- Next 16 (with React 19.2) as its own tested upgrade: it clears the last 2 audit advisories.
+- The car's nose and tail.
+- Self-host the Inter font if Google Fonts fails a build again.

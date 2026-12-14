@@ -7,19 +7,32 @@ import {
   PANEL_IDS,
   PRESETS,
   PRESET_IDS,
+  MAX_NAME,
+  MAX_SAVED,
   ROWS,
   addPanel,
   anyOverlap,
+  checkSave,
   cleanItems,
+  cleanName,
+  deleteLayout,
   dropPanel,
   presetItems,
   presetOf,
+  readLayouts,
   readSaved,
   removePanel,
+  renameLayout,
+  renameProblem,
   resizePanel,
   rowHeightFor,
+  saveLayout,
+  savedItems,
+  savedOf,
+  toLayouts,
   toSaved,
   type Item,
+  type SavedLayout,
 } from "./workspace";
 
 const overlap = (a: Item, b: Item) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -237,5 +250,132 @@ describe("row height", () => {
 
   it("stops at its floor on a short window rather than squash the panels", () => {
     expect(rowHeightFor(300, 10, 14)).toBe(14);
+  });
+});
+
+describe("named layouts", () => {
+  // Three arrangements that are no preset: the car added to each preset, and
+  // Track first without its laps.
+  const rig = addPanel(presetItems("track"), "car");
+  const laptop = addPanel(presetItems("traces"), "car");
+  const bare = removePanel(presetItems("track"), "laps");
+  const two: SavedLayout[] = [
+    { name: "Rig", items: rig },
+    { name: "Laptop", items: laptop },
+  ];
+
+  it("round-trip through the browser, in order", () => {
+    expect(readLayouts(toLayouts(two))).toEqual(two);
+  });
+
+  it("read as none when there is nothing, or nothing readable", () => {
+    for (const raw of [null, "", "not json", "{}", "[]", '{"layouts":{}}', "null"]) expect(readLayouts(raw)).toEqual([]);
+  });
+
+  it("drop entries without a name, with a repeated or preset name, or with no usable cells", () => {
+    const raw = JSON.stringify({
+      v: 1,
+      layouts: [
+        { name: "Rig", items: rig },
+        { name: "  ", items: laptop },
+        { name: 7, items: laptop },
+        { name: "RIG", items: laptop },
+        { name: "track first", items: laptop },
+        { name: "Radar", items: [{ i: "radar", x: 0, y: 0, w: 4, h: 4 }] },
+        {
+          name: "Stacked",
+          items: [
+            { i: "map", x: 0, y: 0, w: 6, h: 10 },
+            { i: "card", x: 4, y: 4, w: 6, h: 10 },
+          ],
+        },
+        null,
+        { name: "Laptop", items: laptop },
+      ],
+    });
+    expect(readLayouts(raw)).toEqual(two);
+  });
+
+  it(`keep at most ${MAX_SAVED} when more were stored`, () => {
+    const many = Array.from({ length: MAX_SAVED + 2 }, (_, k) => ({
+      name: `L${k}`,
+      items: [{ i: "map" as const, x: 0, y: 0, w: 6, h: 6 + k }],
+    }));
+    expect(readLayouts(toLayouts(many)).map((l) => l.name)).toEqual(many.slice(0, MAX_SAVED).map((l) => l.name));
+  });
+
+  it("tidy a name: spaces trimmed and run together, cut to the limit", () => {
+    expect(cleanName("  Rig \t monitor ")).toBe("Rig monitor");
+    expect(cleanName("x".repeat(40))).toHaveLength(MAX_NAME);
+    expect(cleanName("a".repeat(MAX_NAME - 1) + " b")).toBe("a".repeat(MAX_NAME - 1));
+  });
+
+  it("are known by their cells, in any order", () => {
+    expect(savedOf(two, [...laptop].reverse())).toBe("Laptop");
+    expect(savedOf(two, bare)).toBeNull();
+    expect(savedOf([], rig)).toBeNull();
+  });
+
+  it("save a new arrangement under a new name at the end", () => {
+    expect(checkSave(two, " Bare ", bare)).toEqual({ ok: true, name: "Bare", replaces: null });
+    const got = saveLayout(two, " Bare ", bare);
+    expect(got.map((l) => l.name)).toEqual(["Rig", "Laptop", "Bare"]);
+    expect(savedOf(got, bare)).toBe("Bare");
+  });
+
+  it("replace a layout of the same name, in any case, where it stands", () => {
+    expect(checkSave(two, "rig", bare)).toEqual({ ok: true, name: "rig", replaces: "Rig" });
+    const got = saveLayout(two, "rig", bare);
+    expect(got).toEqual([
+      { name: "rig", items: bare },
+      { name: "Laptop", items: laptop },
+    ]);
+  });
+
+  it("keep their own copy of the cells, so moving a panel later cannot change one", () => {
+    const items = removePanel(presetItems("track"), "laps");
+    const got = saveLayout([], "Bare", items);
+    items[0].x = 5;
+    expect(got[0].items[0].x).toBe(0);
+    const out = savedItems(got, "Bare")!;
+    out[0].x = 7;
+    expect(got[0].items[0].x).toBe(0);
+    expect(savedItems(got, "Nope")).toBeNull();
+  });
+
+  it("refuse to save what is already a preset or another named layout, by its name", () => {
+    expect(checkSave(two, "Mine", presetItems("traces"))).toEqual({ ok: false, why: "This is Traces first already." });
+    expect(checkSave(two, "Mine", laptop)).toEqual({ ok: false, why: "This is Laptop already." });
+    expect(checkSave(two, "", laptop)).toEqual({ ok: false, why: "This is Laptop already." });
+    expect(checkSave(two, "Rig", rig)).toEqual({ ok: false, why: "Saved as Rig." });
+    expect(saveLayout(two, "Mine", laptop)).toBe(two);
+  });
+
+  it("refuse an empty name quietly, a preset's name, and an empty workspace", () => {
+    expect(checkSave(two, "   ", bare)).toEqual({ ok: false, why: null });
+    expect(checkSave(two, "TRACK FIRST", bare)).toEqual({ ok: false, why: "Track first is a preset’s name." });
+    expect(checkSave(two, "Empty", [])).toEqual({ ok: false, why: "Every panel is closed." });
+  });
+
+  it(`refuse a ${MAX_SAVED + 1}th name, but still replace one of the ${MAX_SAVED}`, () => {
+    let full: SavedLayout[] = [];
+    for (let k = 0; k < MAX_SAVED; k++) full = saveLayout(full, `L${k}`, [{ i: "map", x: 0, y: 0, w: 6, h: 6 + k }]);
+    expect(full).toHaveLength(MAX_SAVED);
+    expect(checkSave(full, "One more", bare)).toEqual({ ok: false, why: `${MAX_SAVED} are kept. Delete one to save another.` });
+    expect(checkSave(full, "L0", bare)).toEqual({ ok: true, name: "L0", replaces: "L0" });
+  });
+
+  it("rename, refusing a blank, a preset's name or another layout's name, allowing a change of case", () => {
+    expect(renameProblem(two, "Rig", " ")).toBe("Give it a name.");
+    expect(renameProblem(two, "Rig", "traces first")).toBe("Traces first is a preset’s name.");
+    expect(renameProblem(two, "Rig", "laptop")).toBe("Laptop is taken.");
+    expect(renameProblem(two, "Rig", "RIG")).toBeNull();
+    expect(renameLayout(two, "Rig", "  Sim  rig ").map((l) => l.name)).toEqual(["Sim rig", "Laptop"]);
+    expect(renameLayout(two, "Rig", "Laptop")).toBe(two);
+  });
+
+  it("delete by name, leaving the rest in order", () => {
+    expect(deleteLayout(two, "Rig")).toEqual([{ name: "Laptop", items: laptop }]);
+    expect(deleteLayout(two, "Nope")).toEqual(two);
   });
 });

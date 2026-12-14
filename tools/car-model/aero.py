@@ -14,8 +14,8 @@ from parts import SIDES, Part, plate, sided
 # The wing's main plane: leading and trailing edge (z, y), span half-width.
 WING_LE = (-2.02, 1.196)
 WING_TE = (-2.40, 1.256)
-WING_HALF = 0.935
-PYLON_X = 0.33
+WING_HALF = 0.99         # the span nearly the body's width, as in the maker's rear photo
+PYLON_X = 0.46           # the swan necks stand well apart, over the engine lid's outer edges
 # How far the wing (and so the endplates' and pylons' outlines, drawn for the
 # first car this tool built) moved: (z, y).
 _WING_MOVE = (0.055, -0.056)
@@ -62,14 +62,18 @@ def floor() -> tuple[G.Mesh, G.Mesh]:
 
 
 def diffuser() -> G.Mesh:
+    """A ramp the floor's width, split into a centre section and two outer
+    channels by a pair of strakes, with tall fences at its outer edges that
+    hang down nearly to the ground at the back."""
     z0, z1 = body.ZR - 0.39, body.Z_TAIL - 0.075
     ramp = G.prism(np.array([(z0, 0.074), (z0, 0.088), (z1, 0.33), (z1, 0.314)]), "x", -0.78, 0.78)
-    strakes = []
-    for x in (0.0, 0.26, 0.52, 0.77):
-        for s in ((1, -1) if x else (1,)):
-            poly = np.array([(z0 - 0.04, 0.085), (z1, 0.322), (z1, 0.115)])
-            strakes.append(G.prism(poly, "x", s * x - 0.006, s * x + 0.006))
-    return G.merge(ramp, *strakes)
+    parts = [ramp]
+    for s in (1, -1):
+        strake = np.array([(z0 - 0.04, 0.085), (z1, 0.322), (z1, 0.10)])
+        parts.append(G.prism(strake, "x", s * 0.36 - 0.006, s * 0.36 + 0.006))
+        fence = np.array([(z0, 0.09), (z1, 0.34), (z1, 0.045), (z1 + 0.16, 0.045)])
+        parts.append(G.prism(fence, "x", s * 0.76 - 0.008, s * 0.76 + 0.008))
+    return G.merge(*parts)
 
 
 def airfoil(le, te, thick: float = 0.10, camber: float = 0.065, n: int = 22) -> np.ndarray:
@@ -103,7 +107,8 @@ def rear_wing() -> G.Mesh:
 
 def wing_endplate() -> G.Mesh:
     dz, dy = _WING_MOVE
-    pts = [(-2.02, 1.21), (-2.11, 1.13), (-2.45, 1.13), (-2.48, 1.18), (-2.48, 1.375), (-2.30, 1.38), (-2.06, 1.31)]
+    # Tall: most of the plate hangs below the wing.
+    pts = [(-2.00, 1.21), (-2.12, 1.04), (-2.44, 1.04), (-2.48, 1.10), (-2.48, 1.375), (-2.30, 1.38), (-2.05, 1.31)]
     pts = [(z + dz, y + dy) for z, y in pts]
     poly = G.fillet(pts + pts[:2], 0.025, 5)[1:-1]
     return G.prism(poly[::-1], "x", WING_HALF, WING_HALF + 0.012)

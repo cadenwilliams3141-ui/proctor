@@ -87,14 +87,17 @@ def airbox() -> G.Mesh:
     """From the plenum up to the louvres in the engine lid, where the engine
     breathes."""
     v = body.DECK_VENT
-    lower = rounded_box(-0.20, 0.20, 0.66, 0.78, v["z0"] - 0.38, v["z1"] + 0.02, 0.05)
-    upper = rounded_box(-v["x1"] - 0.01, v["x1"] + 0.01, 0.78, 0.86, v["z0"] - 0.01, v["z1"] + 0.01, 0.04)
+    # Its top meets the floor under the louvres, wherever the lid's surface is.
+    top = min(body.surface_y(x, z) for x in (v["x0"], v["x1"]) for z in (v["z0"], v["z1"])) - 0.06
+    lower = rounded_box(-0.20, 0.20, top - 0.20, top - 0.08, v["z0"] - 0.24, v["z1"] + 0.02, 0.05)
+    upper = rounded_box(-v["x1"] - 0.01, v["x1"] + 0.01, top - 0.08, top, v["z0"] - 0.01, v["z1"] + 0.01, 0.04)
     return G.merge(lower, upper)
 
 
 def exhaust() -> G.Mesh:
     """Three primaries off the bottom of the left head into a collector behind
-    the engine, then up and out through the mesh in the tail (left side)."""
+    the engine, then in toward the centre line and out through the opening
+    low in the tail, where the two tips sit side by side (left side)."""
     coll = np.array([0.24, 0.14, ENGINE_Z[0] - 0.05])
     out = []
     for z in CYL_Z:
@@ -102,12 +105,12 @@ def exhaust() -> G.Mesh:
         port = np.array([0.37, 0.21, zc])
         mid = np.array([0.33, 0.13, zc - 0.04])
         out.append(G.tube(G.fillet(np.array([port, mid, coll]), 0.05, 4), 0.019, 8))
-    tip = np.array([0.17, 0.60])
+    tip = np.array([0.072, 0.48])
     z_tip = body.rear_z(*tip)
-    main = np.array([coll, [0.22, 0.20, ENGINE_Z[0] - 0.08], [0.19, 0.52, ENGINE_Z[0] - 0.08],
-                     [0.17, 0.60, ENGINE_Z[0] - 0.13], [0.17, 0.60, z_tip + 0.12]])
-    out.append(G.tube(G.fillet(main, 0.06, 5), 0.038, 12))
-    out.append(_along_z([(0.0, 0.0), (0.05, 0.0), (0.05, 0.13), (0.044, 0.13), (0.044, 0.01), (0.0, 0.01)],
+    main = np.array([coll, [0.20, 0.26, ENGINE_Z[0] - 0.07], [0.10, 0.46, ENGINE_Z[0] - 0.09],
+                     [0.072, 0.48, z_tip + 0.10]])
+    out.append(G.tube(G.fillet(main, 0.03, 5), 0.038, 12))
+    out.append(_along_z([(0.0, 0.0), (0.05, 0.0), (0.05, 0.11), (0.044, 0.11), (0.044, 0.01), (0.0, 0.01)],
                         tip[0], tip[1], z_tip - 0.012))
     return G.merge(*out)
 

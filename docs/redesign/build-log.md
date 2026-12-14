@@ -908,3 +908,45 @@ advisories (Next 15 pinned postcss 8.4.31).
 **Next**
 - The car's nose and tail.
 - Self-host the Inter font if Google Fonts fails a build again.
+
+## 2026-12-14 — The car's nose and tail
+
+**Built**
+- The Anatomy car's nose and tail, matched to the maker's own press photos of the 911 GT3 R (992)
+  from the front, rear, side, top and three-quarters. Heights were read off the side-on photo,
+  scaled to the published wheelbase. The photos are not in the repo; the README links them.
+- **Nose:**
+  - round lamps, about 250 mm across, on the steep slope where each fender falls to the nose, with
+    four square light modules in a block behind the lens;
+  - the fender's crest higher over the wheel and falling steeply ahead of it, and the nose lower;
+  - one wide, low intake above the splitter, in three openings split by thin pillars (was three
+    separate panels set higher);
+  - the radiator's outlet moved back to the windscreen;
+  - the vent behind each front wheel moved up the fender.
+- **Tail:**
+  - the roofline carried down in a fastback to a lower engine lid (the deck was flat and high);
+  - a thin light bar in a dark band under the lid's edge, lamps at each corner, following the
+    tail's curve so it shows across the full width;
+  - the big mesh panel replaced by a low opening in the middle of the bumper, raised round the
+    exhaust's two tips, now side by side at the centre (were two pipes set wide apart);
+  - a diffuser with two strakes and tall outer fences that hang nearly to the ground (was six thin
+    strakes);
+  - the wing nearly the body's width, its swan necks set wide, its endplates hanging lower;
+  - a larger intake ahead of each rear wheel.
+- **Fixed on the way:** the airbox stuck out through the rear bumper by about 40 mm; it now sits
+  under the engine lid's louvres, wherever the lid is.
+- Same 125 named parts, so the exploded view, the picker and every label are unchanged. The model
+  is 1.15 MB.
+
+**Checked**
+- Web: 402 tests (the anatomy and picker tests open the new model).
+- Rendered from eight angles beside the photos.
+- A check that no inner part reaches above the body's surface: only the exhaust tips (on purpose)
+  and the roll cage by 8 mm at one sampled point, as before this change.
+- Production build: the Anatomy screen assembled and exploded, and the Lap screen's Car panel, with
+  no console errors.
+- Next 16 (885d3b3) is live: Vercel production dpl_G6Hngy4GophxBcy3WwXgB1bwuQg4 READY, Render
+  dep-dcg4c97f3r2c73fpteq0 live.
+
+**Next**
+- Self-host the Inter font if Google Fonts fails a build again.

@@ -48,9 +48,10 @@ S_ = Table([(-2.32, 0.68), (-2.20, 0.82), (-2.0, 0.895), (-1.6, 0.925), (-1.25, 
             (2.0, 0.86), (2.27, 0.73)])
 # Height of the top at the centre line: the low front lid, the beltline through
 # the cabin rising toward the back, and the engine lid.
-YT_ = Table([(-2.32, 0.905), (-2.27, 0.948), (-2.22, 0.952), (-2.12, 0.928), (-1.95, 0.918), (-1.70, 0.928),
-             (-1.40, 0.935), (-1.10, 0.932), (-0.85, 0.915), (-0.3, 0.882), (0.3, 0.858), (0.7, 0.845),
-             (0.95, 0.825), (1.30, 0.765), (1.65, 0.695), (1.95, 0.628), (2.15, 0.578), (2.27, 0.540)])
+YT_ = Table([(-2.32, 0.805), (-2.27, 0.848), (-2.22, 0.862), (-2.12, 0.858), (-1.95, 0.856), (-1.70, 0.885),
+             (-1.40, 0.922), (-1.10, 0.932), (-0.85, 0.915), (-0.3, 0.882), (0.3, 0.858), (0.7, 0.845),
+             (0.95, 0.825), (1.30, 0.770), (1.65, 0.700), (1.90, 0.630), (2.08, 0.565), (2.20, 0.505),
+             (2.27, 0.462)])
 YB_ = Table([(-2.32, 0.36), (-2.18, 0.26), (-1.95, 0.14), (-1.65, 0.10), (1.75, 0.10), (2.05, 0.12),
              (2.27, 0.155)])
 BELLY_ = Table([(-2.32, 0.55), (-2.0, 0.48), (-1.3, 0.44), (1.3, 0.42), (2.0, 0.44), (2.27, 0.48)])
@@ -58,12 +59,14 @@ RT_ = Table([(-2.32, 0.06), (-2.10, 0.13), (-1.85, 0.18), (-1.25, 0.20), (-0.95,
              (1.25, 0.14), (1.9, 0.12), (2.27, 0.07)])
 RB = 0.06
 CROWN_ = Table([(-2.32, 0.008), (-1.4, 0.012), (0.8, 0.012), (1.6, 0.016), (2.27, 0.01)])
-# The fenders stand above the lids: high round ridges at the front, which carry
-# the lamps, and lower ones over the hips. Between ridge and lid is a valley,
-# where the lid's shut line runs.
+# The fenders stand above the lids: high round ridges at the front, and lower
+# ones over the hips. Between ridge and lid is a valley, where the lid's shut
+# line runs. Ahead of the front wheel the ridge falls steeply to the nose, and
+# the lamps sit on that slope (measured off the maker's side-on press photo).
 FPEAK_ = Table([(-2.30, 0.0), (-2.12, 0.012), (-1.90, 0.028), (-1.55, 0.036), (-1.15, 0.03), (-0.85, 0.012),
-                (-0.62, 0.0), (0.65, 0.0), (0.85, 0.016), (1.25, 0.066), (1.65, 0.112), (1.95, 0.135),
-                (2.12, 0.122), (2.27, 0.04)])
+                (-0.62, 0.0), (0.65, 0.0), (0.85, 0.02), (1.05, 0.045), (1.25, 0.08), (1.45, 0.115),
+                (1.60, 0.135), (1.72, 0.140), (1.82, 0.128), (1.92, 0.108), (2.02, 0.085), (2.12, 0.055),
+                (2.20, 0.03), (2.27, 0.01)])
 XV0_ = Table([(-2.3, 0.56), (-0.6, 0.60), (0.6, 0.50), (1.25, 0.52), (2.27, 0.50)])
 XV_WIDTH = 0.17
 
@@ -75,8 +78,8 @@ XV_WIDTH = 0.17
 GZ0, GZ1 = 0.98, -2.02            # stations, front (inside the lid) to back (inside the engine lid)
 GY_ = Table([(0.98, 0.78), (0.90, 0.828), (0.75, 0.914), (0.60, 1.004), (0.45, 1.088), (0.30, 1.158),
              (0.15, 1.207), (0.0, 1.235), (-0.15, 1.245), (-0.35, 1.238), (-0.55, 1.214), (-0.75, 1.178),
-             (-0.95, 1.132), (-1.15, 1.078), (-1.35, 1.022), (-1.55, 0.975), (-1.75, 0.944), (-1.92, 0.921),
-             (-2.02, 0.893)])
+             (-0.95, 1.132), (-1.15, 1.072), (-1.35, 1.012), (-1.55, 0.952), (-1.75, 0.908), (-1.92, 0.884),
+             (-2.02, 0.866)])
 GB_ = Table([(0.98, 0.68), (0.6, 0.765), (0.0, 0.79), (-0.6, 0.80), (-0.95, 0.83), (-1.35, 0.84), (-1.70, 0.76), (-2.02, 0.62)])
 GT_ = Table([(0.98, 0.60), (0.6, 0.578), (0.2, 0.56), (-0.3, 0.55), (-0.8, 0.535), (-1.2, 0.52), (-1.70, 0.50), (-2.02, 0.46)])
 GREEN_CROWN = 0.025
@@ -186,17 +189,18 @@ def belt(z) -> float:
 # ── Probes: where the outer surface is, for placing inserts flush ──────────
 
 
-def _half_at(z: float) -> list[np.ndarray]:
-    out = [lower_half(z, _end_inset(z, Z_NOSE, 0.16) + _end_inset(z, Z_TAIL, 0.13))]
+def _half_at(z: float, d: float = 0.0) -> list[np.ndarray]:
+    """The section at z, `d` inside the outer surface (0: the surface)."""
+    out = [lower_half(z, _end_inset(z, Z_NOSE, 0.16) + _end_inset(z, Z_TAIL, 0.13) + d)]
     if GZ1 <= z <= GZ0:
-        out.append(green_half(z))
+        out.append(green_half(z, d))
     return out
 
 
-def surface_y(x: float, z: float) -> float:
+def surface_y(x: float, z: float, d: float = 0.0) -> float:
     """Height of the top surface at (x, z)."""
     best = -1.0
-    for half in _half_at(z):
+    for half in _half_at(z, d):
         top = half[np.argmax(half[:, 0]) :]
         xs, ys = top[:, 0], top[:, 1]
         order = np.argsort(xs)
@@ -205,10 +209,10 @@ def surface_y(x: float, z: float) -> float:
     return best
 
 
-def surface_x(y: float, z: float) -> float:
+def surface_x(y: float, z: float, d: float = 0.0) -> float:
     """Half-width of the outer surface at height y, station z."""
     best = 0.0
-    for half in _half_at(z):
+    for half in _half_at(z, d):
         for i in range(len(half) - 1):
             (x0, y0), (x1, y1) = half[i], half[i + 1]
             if (y0 - y) * (y1 - y) <= 0 and y0 != y1:
@@ -216,10 +220,11 @@ def surface_x(y: float, z: float) -> float:
     return best
 
 
-def front_z(x: float, y: float) -> float:
-    """Where the nose surface is at (x, y), searching back from the tip."""
-    for z in np.arange(Z_NOSE + 0.06, Z_NOSE - 0.8, -0.004):
-        if surface_x(y, z) >= abs(x) and surface_y(x, z) >= y:
+def front_z(x: float, y: float, d: float = 0.0) -> float:
+    """Where the nose surface (or the surface `d` inside it) is at (x, y),
+    searching back from the tip."""
+    for z in np.arange(Z_NOSE + 0.06, Z_NOSE - 0.8, -0.002):
+        if surface_x(y, z, d) >= abs(x) and surface_y(x, z, d) >= y:
             return float(z)
     return Z_NOSE - 0.8
 
@@ -234,12 +239,12 @@ def rear_z(x: float, y: float) -> float:
 # ── Seams ────────────────────────────────────────────────────────────────────
 Z_COWL = 0.92          # front lid's back edge
 X_HOOD = 0.555         # front lid / fender seam, in the valley beside the fender ridge
-Y_NOSE_SEAM = 0.575    # lid and fenders above, bumper below, at the nose
+Y_NOSE_SEAM = 0.525    # lid and fenders above, bumper below, at the nose
 Y_CHIN = 0.22          # painted bumper above, carbon lip below
 Z_FB = 1.78            # bumper / fender seam on the side, ahead of the front arch
 Z_DOOR_F, Z_DOOR_R = 0.70, -0.42
 Z_RB = -1.80           # rear bumper / quarter seam on the side
-Y_TAIL_SEAM = 0.905    # engine lid above, bumper below, at the tail
+Y_TAIL_SEAM = 0.815    # engine lid above, bumper below, at the tail
 Y_REAR_VALANCE = 0.40  # painted bumper above, carbon valance below
 Z_DECK = -1.50         # rear window's foot / engine lid's front edge
 X_DECK = 0.60
@@ -298,16 +303,22 @@ def _ellipse(cx, cy, a, b, n=40, tilt=0.0):
     return [(cx + c * xi - s * yi, cy + s * xi + c * yi) for xi, yi in zip(x, y)]
 
 
-# Front view (x, y). The lamps are upright ovals on the fronts of the fenders;
-# cut straight back, they open onto the fender's slope as long ovals, which is
-# how they look from above.
-HEADLIGHT = _ellipse(0.700, 0.668, 0.108, 0.070, tilt=math.radians(-6))
-GRILLE = [(-0.40, 0.25), (0.40, 0.25), (0.445, 0.52), (-0.445, 0.52)]
-INTAKE = [(0.52, 0.24), (0.80, 0.27), (0.76, 0.50), (0.51, 0.50)]
-# Rear view: the light bar across the tail under the lid's edge, and the open
-# mesh that fills most of the bumper below it.
-TAIL_BAND = [(-0.88, 0.853), (0.88, 0.853), (0.87, 0.898), (-0.87, 0.898)]
-REAR_GRILLE = [(-0.50, 0.50), (0.50, 0.50), (0.54, 0.76), (-0.54, 0.76)]
+# Front view (x, y). The lamps are round seen from ahead; cut straight back,
+# they open onto the fender's falling slope as long ovals, which is how they
+# look from the side and from above.
+LAMP_X, LAMP_Y, LAMP_R = 0.730, 0.662, 0.124
+HEADLIGHT = _ellipse(LAMP_X, LAMP_Y, LAMP_R, LAMP_R, n=48)
+LAMP_Z0 = 1.50          # how far back the lamp's cut reaches: past the top of the slope
+# One wide, low intake just above the splitter, split by two thin pillars into
+# a centre opening and a smaller one each side.
+GRILLE = [(-0.355, 0.18), (0.355, 0.18), (0.355, 0.36), (-0.355, 0.36)]
+INTAKE = [(0.385, 0.18), (0.585, 0.19), (0.615, 0.345), (0.385, 0.36)]
+# Rear view: the light bar in a dark band under the engine lid's edge, and a
+# low opening in the middle of the bumper, raised at the centre round the
+# exhaust's two tips.
+TAIL_BAND = [(-0.87, 0.712), (0.87, 0.712), (0.86, 0.766), (-0.86, 0.766)]
+REAR_GRILLE = [(-0.55, 0.30), (0.55, 0.30), (0.55, 0.44), (0.25, 0.44), (0.21, 0.55), (-0.21, 0.55),
+               (-0.25, 0.44), (-0.55, 0.44)]
 
 
 def _mirror_poly(poly):
@@ -315,18 +326,18 @@ def _mirror_poly(poly):
 
 
 def nose_cutters():
-    polys = [HEADLIGHT, _mirror_poly(HEADLIGHT), GRILLE, INTAKE, _mirror_poly(INTAKE)]
-    out = [B.cutter(G.prism(np.array(p), "z", 1.90, 2.9)) for p in polys]
+    out = [B.cutter(G.prism(np.array(p), "z", LAMP_Z0, 2.9)) for p in (HEADLIGHT, _mirror_poly(HEADLIGHT))]
+    out += [B.cutter(G.prism(np.array(p), "z", 1.90, 2.9)) for p in (GRILLE, INTAKE, _mirror_poly(INTAKE))]
     out += [B.cutter(G.prism(np.array(p), "z", -2.9, -2.05)) for p in (TAIL_BAND, REAR_GRILLE)]
     return out
 
 
 # Vents, from above (x, z) or from the side (z, y).
-HOOD_VENT = {"x0": 0.035, "x1": 0.31, "z0": 1.50, "z1": 1.86}     # the radiator's outlet, either side of a centre bar
+HOOD_VENT = {"x0": 0.02, "x1": 0.33, "z0": 1.12, "z1": 1.44}      # the radiator's outlet by the screen, a thin bar down its middle
 TOP_VENT = {"x0": 0.66, "x1": 0.88, "z0": 0.98, "z1": 1.40}       # over each front wheel
 DECK_VENT = {"x0": 0.035, "x1": 0.27, "z0": -1.98, "z1": -1.56}   # the engine's air, through the engine lid
-FENDER_VENT = [(0.745, 0.36), (0.845, 0.36), (0.905, 0.66), (0.805, 0.66)]
-QUARTER_VENT = [(-0.63, 0.38), (-0.78, 0.38), (-0.81, 0.62), (-0.66, 0.62)]
+FENDER_VENT = [(0.735, 0.48), (0.835, 0.48), (0.885, 0.76), (0.785, 0.76)]
+QUARTER_VENT = [(-0.58, 0.42), (-0.80, 0.42), (-0.84, 0.70), (-0.64, 0.74)]
 
 
 def _rounded_rect(x0, x1, z0, z1, r):
@@ -576,11 +587,11 @@ def build_inserts() -> dict:
     with (or a set depth inside) the surface it fills."""
     out = {}
     lens = _layer(0.004, 0.010)
-    house = _layer(0.010, 0.075)
+    house = _layer(0.024, 0.075)     # the gap in front of it holds the lamp's modules
     for side, poly in (("left", HEADLIGHT), ("right", _mirror_poly(HEADLIGHT))):
         p = [_shrink(poly, 0.002)]
-        out[f"headlight_lens_{side}"] = _insert(f"headlight_lens_{side}", lens, p, 1.85, 2.9, "light_lens")
-        out[f"headlight_housing_{side}"] = _insert(f"headlight_housing_{side}", house, p, 1.85, 2.9, "plastic")
+        out[f"headlight_lens_{side}"] = _insert(f"headlight_lens_{side}", lens, p, LAMP_Z0, 2.9, "light_lens")
+        out[f"headlight_housing_{side}"] = _insert(f"headlight_housing_{side}", house, p, LAMP_Z0, 2.9, "plastic")
     B.drop(lens, house)
     deep = _layer(0.060, 0.072)
     out["front_grille"] = _insert("front_grille", deep, [_shrink(GRILLE, 0.002)], 1.85, 2.9, "mesh")

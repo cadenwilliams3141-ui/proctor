@@ -1,9 +1,10 @@
 """Small pieces placed on the finished surface: louvres in the vents, lamps
 behind the lenses, tail lamps, mirrors, wiper and rain light.
 
-The lamps follow the 911's in kind (oval headlamps with four small running
-lights round a projector, one light bar across the tail), drawn here from
-simple shapes. Nothing carries a maker's badge, emblem or wordmark."""
+The lamps follow the 911's in kind (round headlamps on the fenders' slope,
+each with four square light modules in a block, and one thin light bar across
+the tail), drawn here from simple shapes. Nothing carries a maker's badge,
+emblem or wordmark."""
 
 from __future__ import annotations
 
@@ -71,35 +72,41 @@ def side_louvres(poly, n: int) -> G.Mesh:
 
 
 def headlamps() -> G.Mesh:
-    """Behind the lens: a projector in the middle of the oval and four small
-    running lights round it (left side). Each sits a set depth behind the
-    lens, which leans back with the fender."""
-    cx, cy = 0.700, 0.668
+    """Behind the lens (left side): four square light modules in a block, and
+    a thin ring just inside the lens's rim. Each piece sits a set depth behind
+    the lens, which leans back with the fender."""
+    cx, cy, r = body.LAMP_X, body.LAMP_Y, body.LAMP_R
     out = []
-    zp = body.front_z(cx, cy) - 0.045
-    out.append(G.transform(G.lathe([(0.0, -0.01), (0.03, -0.01), (0.03, 0.02), (0.0, 0.02)], 24, closed=False),
-                           rot=G.rot_y(-math.pi / 2), move=(cx, cy, zp)))
-    for dx, dy in ((-0.058, 0.026), (0.058, 0.026), (-0.058, -0.026), (0.058, -0.026)):
+    for dx, dy in ((-0.038, 0.036), (0.038, 0.036), (-0.038, -0.036), (0.038, -0.036)):
         x, y = cx + dx, cy + dy
-        z = body.front_z(x, y) - 0.028
-        out.append(G.box(x - 0.017, x + 0.017, y - 0.006, y + 0.006, z - 0.012, z))
+        # A thin block in the gap between the lens and the housing, its every
+        # corner at the same depth: the lens leans back, so the block does too.
+        v, f = G.box(x - 0.03, x + 0.03, y - 0.028, y + 0.028, 0.0, 1.0)
+        v = np.array([(vx, vy, body.front_z(vx, vy, 0.012 if vz > 0.5 else 0.021)) for vx, vy, vz in v])
+        out.append((v, f))
+    ring = []
+    for t in np.linspace(0, 2 * math.pi, 40, endpoint=False):
+        x, y = cx + (r - 0.016) * math.cos(t), cy + (r - 0.016) * math.sin(t)
+        ring.append((x, y, body.front_z(x, y, 0.017)))
+    ring.append(ring[0])
+    out.append(G.tube(np.array(ring), 0.004, 6))
     return G.merge(*out)
+
+
+def _band(x0: float, x1: float, y0: float, y1: float, n: int) -> G.Mesh:
+    """A strip across the tail from x0 to x1, its face 5 mm inside the surface
+    at every height, so it shows in front of the dark band behind it."""
+    rings = []
+    for x in np.linspace(x0, x1, n):
+        za, zb = body.rear_z(x, y0) + 0.005, body.rear_z(x, y1) + 0.005
+        rings.append(np.array([(x, y0, za), (x, y1, zb), (x, y1, zb + 0.012), (x, y0, za + 0.012)]))
+    return G.loft(rings)
 
 
 def tail_lamps() -> G.Mesh:
     """Half the light bar (left side): a thin red strip that follows the tail's
     curve from the centre out, and a taller lamp at its outer end."""
-    y0, y1 = 0.864, 0.887
-    rings = []
-    for x in np.linspace(0.006, 0.84, 30):
-        z = body.rear_z(x, (y0 + y1) / 2) + 0.008
-        rings.append(np.array([(x, y0, z), (x, y1, z), (x, y1, z + 0.02), (x, y0, z + 0.02)]))
-    strip = G.loft(rings)
-    end = []
-    for x in np.linspace(0.70, 0.86, 8):
-        z = body.rear_z(x, 0.88) + 0.008
-        end.append(np.array([(x, 0.858, z), (x, 0.893, z), (x, 0.893, z + 0.024), (x, 0.858, z + 0.024)]))
-    return G.merge(strip, G.loft(end))
+    return G.merge(_band(0.006, 0.80, 0.730, 0.748, 30), _band(0.74, 0.85, 0.721, 0.757, 8))
 
 
 def mirror() -> tuple[G.Mesh, G.Mesh]:
@@ -133,7 +140,7 @@ def build() -> list[Part]:
     for side, sign in SIDES:
         housing, glass = mirror()
         parts += [
-            Part(f"hood_vent_{side}", sided(top_louvres(body.HOOD_VENT, 7), sign), "carbon", "bodywork", 30),
+            Part(f"hood_vent_{side}", sided(top_louvres(body.HOOD_VENT, 6), sign), "carbon", "bodywork", 30),
             Part(f"front_fender_vent_{side}", sided(G.merge(top_louvres(body.TOP_VENT, 7, floor=False),
                                                             side_louvres(body.FENDER_VENT, 6)), sign),
                  "carbon", "bodywork", 30),

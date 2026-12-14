@@ -73,17 +73,24 @@ The package uses the published figures for the 911 GT3 R (992), from
 - 18-inch wheels: 12.5J × 18 front, 13J × 18 rear
 - rear flat-six (4.2 L), six-speed sequential gearbox, double wishbones at the front and a multilink at the rear
 
-The height is not published. The roof is drawn at about 1.27 m and the rest of the shape was matched by eye to
-public photos of the car. None of the photos are in this repo.
+The height is not published. The roof is drawn at about 1.27 m and the rest of the shape was matched to public
+photos of the car. The nose and tail (2026-12-14) were matched to the maker's own press photos of the car from the
+front, rear, side, top and three-quarters
+([newsroom.porsche.com, 2022 premiere](https://newsroom.porsche.com/en/2022/motorsports/porsche-911-gt3-r-generation-992-customer-racing-car-premiere-29201.html)).
+Heights in the side-on photo were read by scaling it to the published wheelbase. None of the photos are in this repo.
 
 What was matched:
-- oval lamps on the fronts of raised fenders, with the front lid low between them
-- a large central intake and two outer ones, and the radiator's outlet in the front lid
-- louvres over each front wheel and an outlet behind it
-- the roofline running down over the rear window into the engine lid, with louvres in the lid
-- wide, round hips over the rear wheels
-- a single light bar across the tail, under the lid's edge, and open mesh below it
-- the high wing on swan necks over the engine lid
+- round lamps (about 250 mm across) on the steep slope where the fenders fall to the nose, each with four square
+  light modules in a block; the front lid low between the fenders
+- one wide, low intake just above the splitter, split into three by two thin pillars
+- the radiator's outlet at the back of the front lid, by the windscreen
+- louvres over each front wheel and an outlet behind it, high on the fender
+- the fastback roofline running down over the rear window into a low engine lid, with louvres in the lid
+- wide, round hips over the rear wheels, and an intake ahead of each
+- a thin light bar across the tail in a dark band under the lid's edge, with a lamp at each corner
+- a low opening in the middle of the rear bumper, raised round the exhaust's two tips side by side
+- a diffuser with two strakes and tall outer fences that hang nearly to the ground
+- the high wing, nearly the car's width, on swan necks set wide over the engine lid, with tall endplates
 
 The mechanical layout is a 911's: the flat-six hangs behind the rear axle, the gearbox sits ahead of it with the
 differential on the axle line, and there is no prop shaft. Porsche does not publish where the radiator, the fuel cell,

@@ -648,3 +648,52 @@ feedback. Also change the mustang to a Porsche 911 GT3."
 - The car's shape could go further with reference photos side by side. The nose and tail are the
   weakest likenesses.
 - Stretch notes could add the lateral-g and line-distance channels.
+
+## 2026-12-14 — Web packages patched (27 advisories → 2)
+
+**Asked for.** The next item in the recommended order: the `npm audit` clean-up.
+
+**Built**
+- **Four direct packages raised, each within its current major version.** next 15.5.21 → 15.5.29,
+  shadcn 4.16.1 → 4.24.1, vitest 4.1.10 → 4.1.12, postcss 8.5.25 → 8.5.35.
+- **Nested packages refreshed within their parents' ranges.** cross-spawn 7.1.2, fast-uri 3.1.9,
+  systeminformation 5.33.34, sharp 0.35.6. The raises above also brought undici 7.30.5, vite 8.4.2 and
+  zod 4.6.7. Zod's jump from 3 to 4 comes from shadcn's tooling; nothing in Proctor imports zod.
+- **Advisories:** 27 (3 critical, 14 high, 10 moderate) → 2 (1 high, 1 moderate).
+- **No app code changed.**
+
+**Left alone, on purpose**
+- **The 2 left are one thing: Next 15 pins its own postcss at exactly 8.4.31.**
+  - npm's only fix is Next 16, a major upgrade.
+  - These postcss holes need a hostile stylesheet. Next runs that copy only at build time, on
+    Proctor's own CSS, so nothing a visitor sends reaches it.
+  - Forcing a version Next didn't choose would trade a hole nobody can reach for an untested build.
+  - The real fix is the Next 16 upgrade, as its own piece of work.
+- **The site doesn't use the features most of the Next holes sit in.** No page uses `next/image`, where
+  the critical ones are. There are no server actions. They are patched anyway.
+
+**Broke, and the way round it**
+- **npm 10.9.9 crashes resolving vitest's peers** ("Cannot read properties of null (reading
+  'edgesOut')").
+  - That install was done once with npm 11.21.3, through npx.
+  - The lockfile was then rewritten by npm 10, which drops npm 11's `libc` markers.
+  - Vercel's and the rig's npm 10 install from it unchanged. `npm ci` and `npm install` with npm 10
+    were checked in clean copies.
+
+**Decided**
+- **Patch within majors now; Next 16 is its own job.** To log in Notion → Decisions: "Dependency
+  advisories cleared within current majors (2026-12-14). Next's exact-pinned postcss 8.4.31 left in
+  place: build-time only, on our own CSS, no visitor input reaches it. Rationale: the only fix is
+  Next 16, a major upgrade that deserves its own tested pass rather than an override inside Next."
+
+**Checked**
+- Web: 373 tests, tsc clean, next build clean.
+- The production build (`next start`, not the dev server) with Road Atlanta session 43 mocked in:
+  - Lap, Sessions, Rig and Anatomy screens all load, with no console errors.
+  - The Lap and Anatomy screens look as before.
+- Not touched, so not re-run: parser, render-service, uploader.
+
+**Next**
+- Stretch notes: add the lateral-g and line-distance channels.
+- Next 16 (with React 19.2), as its own tested upgrade; it clears the last 2 advisories.
+- Corner charts that fill their panel's height; saved layouts; the car's nose and tail.

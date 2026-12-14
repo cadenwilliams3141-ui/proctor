@@ -856,3 +856,55 @@ Traces first.
 - Next 16 (with React 19.2) as its own tested upgrade: it clears the last 2 audit advisories.
 - The car's nose and tail.
 - Self-host the Inter font if Google Fonts fails a build again.
+
+## 2026-12-14 — Next 16 and React 19.3
+
+**Asked for.** The next item: Next 16 as its own tested upgrade, which also clears the last 2 audit
+advisories (Next 15 pinned postcss 8.4.31).
+
+**Changed**
+- **next 15.5.29 → 16.5.1; react and react-dom 19.1.0 → 19.3.1** (with their types).
+  - 19.3 rather than the 19.2 planned: Next 16.5 renders the app with its own React 19.3, and the
+    installed copy now matches it.
+- **`npm audit`: 0 advisories,** down from 2. Next 16.5.1 brings postcss 8.5.23.
+- **No app code changed.** Next 16's main break is that `params`, `searchParams` and `cookies()` must
+  be awaited, and they already were. There is no middleware, webpack config, image config or
+  `next lint` here to move.
+- **Builds use Turbopack, Next 16's default.** Compile takes 4 s, and `next dev` is ready in 0.2 s.
+- **`tsconfig.json`** was rewritten by Next on the first build: `jsx: react-jsx` and
+  `.next/dev/types` in `include`. Kept as it wrote it.
+- **`next-env.d.ts` is no longer tracked** and is in `.gitignore`, as Next's own docs now say.
+  - Next 16 points it at `.next/dev/types` after `next dev` and at `.next/types` after `next build`,
+    so tracking it would put a change in every commit.
+  - `tsc` passes without it.
+- **Next's agent file is off** (`agentRules: false`, `experimental.agentUpgrade: false` in
+  `next.config.ts`).
+  - Next 16's `next dev` writes an `AGENTS.md` of its own instructions for AI coding agents into
+    `web/`, and rewrites it if deleted.
+  - The repo's agent instructions stay in one place, the root `CLAUDE.md`.
+
+**Decided** (Notion → Decisions, to copy)
+- "Agent instructions live only in CLAUDE.md (2026-12-14). Next 16 generates a web/AGENTS.md;
+  switched off in next.config.ts rather than kept alongside. Rationale: one source of truth for how
+  to work in this repo, and nothing tool-managed rewriting it."
+
+**Checked**
+- Web: 402 tests, tsc and `next build` clean.
+- `npm ci` from the new lockfile passes with npm 10 and npm 11 (Vercel builds on Node 24, which
+  ships npm 11).
+- Production build with Road Atlanta session 43 mocked in, with no console errors:
+  - the Lap screen and all five corner tabs;
+  - Traces first;
+  - a highlighted stretch, reading what it did on Next 15 (T6, +1.12 s, braked 37 m later, 0.38 g
+    more cornering);
+  - the card's (i);
+  - the compare-against picker;
+  - the full saved-layouts run, including a second tab;
+  - Sessions, Rig and Anatomy (the car's model loads);
+  - a first visit without the setup cookie (rig setup opens).
+- `next dev` serves the page and the car model, and writes no `AGENTS.md`.
+- Saved layouts (3ef89d9) are live on Vercel and Render.
+
+**Next**
+- The car's nose and tail.
+- Self-host the Inter font if Google Fonts fails a build again.

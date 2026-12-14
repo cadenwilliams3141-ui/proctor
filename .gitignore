@@ -17,3 +17,6 @@ uploader.log
 # Regenerated on demand and megabytes of it; the script is the artifact, not
 # its output.
 .sweep/
+# Written by `next dev` and `next build`, and different for each (Next 16 points
+# it at .next/dev/types or .next/types). Next's docs say not to track it.
+next-env.d.ts

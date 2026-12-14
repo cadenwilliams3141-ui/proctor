@@ -373,3 +373,31 @@ describe("sentences when this lap was quicker", () => {
     expect(braking.say).not.toMatch(/close to/);
   });
 });
+
+describe("grip when a session's slip counts are incomplete", () => {
+  // Sessions ingested before 2026-12-14 kept only the 50 worst slips of each
+  // kind; when that overflowed, no lap's count can be trusted.
+  const clean = [11, 12, 13, 14].map((n) => lap({ lap: n, brakeOn: 0.4, vMin: 22, pickup: 0.52, full: 0.6 }));
+  const events: TrackEvent[] = [{ kind: "wheelspin", pct: 0.55, lap_number: 9 }];
+
+  it("neither counts nor grades this session's slips", () => {
+    const card = buildCard({ corners: [corner], a: best, b: early, clean: [best, ...clean], events, slipsComplete: false });
+    const grip = card.lines.find((l) => l.pillar === "grip")!;
+    expect(grip.grade).toBeNull();
+    expect(grip.say).toBeNull();
+    expect(grip.missing).toMatch(/incomplete/);
+    expect(card.slipsComplete).toBe(false);
+  });
+
+  it("still counts this lap when only lap A's session is incomplete, and says so", () => {
+    const alex = lap({ lap: 5, brakeOn: 0.43, vMin: 26, pickup: 0.5, full: 0.56 });
+    const who = { kind: "reference" as const, short: "Alex", sentence: "Alex's lap", mid: "Alex's lap", line: "Alex's line" };
+    const card = buildCard({
+      corners: [corner], a: alex, b: early, clean: [best, ...clean], events, own: best, who, eventsA: [], slipsCompleteA: false,
+    });
+    const grip = card.lines.find((l) => l.pillar === "grip")!;
+    expect(grip.say).toBe("This lap had 1 slip; the count for Alex's lap is incomplete.");
+    expect(grip.grade).not.toBeNull();
+    expect(card.slipsCompleteA).toBe(false);
+  });
+});

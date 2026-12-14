@@ -22,7 +22,8 @@ import numpy as np
 SMOOTH_WINDOW = 15         # bins (~1.5% of track) for the moving-average pass
 MIN_PROMINENCE_MS = 3.0    # a dip shallower than this against its flanks is noise
 MERGE_DISTANCE_BINS = 25   # minima nearer than this collapse to their deepest
-RECOVERY_FRACTION = 0.90   # corner ends where speed climbs back to 90% of a flank
+RECOVERY_FRACTION = 0.90   # corner ends where speed climbs back to 90% of a flank,
+MIN_RECOVERED_SHARE = 0.5  # and no sooner than half the speed it lost has come back
 
 # Degrees of latitude per metre is ~constant; longitude shrinks by cos(lat).
 # Same local equirectangular projection track_map writes as x_m/y_m — the two
@@ -79,6 +80,46 @@ def _local_minima(s: np.ndarray) -> np.ndarray:
     lo = nz_pos[turns] + 1
     hi = nz_pos[turns + 1]
     return ((lo + hi) // 2).astype(np.int64)
+
+
+def _prominence(s: np.ndarray, m: int) -> float:
+    """How far the dip at `m` sits below the lower of the two cols around it.
+
+    Topographic prominence, turned over for valleys. Walk out from the dip each
+    way until the profile drops strictly below it, or the lap ends; the col on
+    that side is the fastest point the walk crossed. So a dip is measured
+    against the ground the car had to climb back to before it got any slower,
+    not against the bump beside it.
+
+    Bounding each side at the neighbouring dip instead (as this did until
+    2026-12-14) caps both dips of a chicane at the small bump between them.
+    Both fall under the noise floor and the chicane vanishes: Road Atlanta's
+    T10 was missing from every session there. Measured this way the deeper dip
+    keeps the whole straight as its col and the shallower one, which only
+    climbs to the bump, stays a part of it.
+    """
+    v = s[m]
+    below_l = np.flatnonzero(s[:m] < v)
+    left = s[below_l[-1] + 1:m + 1] if below_l.size else s[:m + 1]
+    below_r = np.flatnonzero(s[m + 1:] < v)
+    right = s[m:m + 1 + below_r[0]] if below_r.size else s[m:]
+    return float(min(left.max(), right.max()) - v)
+
+
+def _recovered(apex_speed: float, flank: float) -> float:
+    """The speed at which a corner has recovered toward one of its flanks.
+
+    90% of the flank, the rule since v1, except where the apex is already
+    above that: through a fast kink that sheds a tenth of its speed or less,
+    the corner would end one sample past its apex and its exit speed would be
+    read there. So never below the point where half the speed given up has
+    come back. The two agree at an apex of 80% of the flank, so only corners
+    shallower than that move.
+    """
+    return max(
+        RECOVERY_FRACTION * flank,
+        apex_speed + MIN_RECOVERED_SHARE * (flank - apex_speed),
+    )
 
 
 def _project(lat: np.ndarray, lon: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -185,20 +226,9 @@ def detect_corners(
     if minima.size == 0:
         return []
 
-    # Prominence of each minimum: how far it sits below the higher of the two
-    # flanking peaks, where a "flank" is the tallest point between this minimum
-    # and its neighbouring minima (or the profile ends).
-    kept: list[int] = []
-    for pos, m in enumerate(minima):
-        left_bound = minima[pos - 1] if pos > 0 else 0
-        right_bound = minima[pos + 1] if pos < minima.size - 1 else n - 1
-        left_peak = float(np.max(smoothed[left_bound:m])) if m > left_bound else smoothed[m]
-        right_peak = (
-            float(np.max(smoothed[m + 1:right_bound + 1])) if right_bound > m else smoothed[m]
-        )
-        prominence = min(left_peak, right_peak) - smoothed[m]
-        if prominence >= MIN_PROMINENCE_MS:
-            kept.append(int(m))
+    # A dip is a corner when it is deep enough against the ground around it;
+    # see _prominence for why that is not the bump to the next dip.
+    kept = [int(m) for m in minima if _prominence(smoothed, int(m)) >= MIN_PROMINENCE_MS]
 
     if not kept:
         return []
@@ -235,14 +265,15 @@ def detect_corners(
             if right_bound > apex else smoothed[apex]
         )
 
-        # Walk outward until speed recovers to 90% of the flank; clamp to the
-        # neighbouring apex so adjacent corners never overlap.
+        # Walk outward until speed has recovered toward the flank (_recovered);
+        # clamp to the neighbouring apex so adjacent corners never overlap.
+        floor = float(smoothed[apex])
         left_seg = smoothed[left_bound:apex]
-        recovered_l = np.flatnonzero(left_seg >= RECOVERY_FRACTION * left_peak)
+        recovered_l = np.flatnonzero(left_seg >= _recovered(floor, left_peak))
         start = int(left_bound + recovered_l[-1]) if recovered_l.size else int(left_bound)
 
         right_seg = smoothed[apex + 1:right_bound + 1]
-        recovered_r = np.flatnonzero(right_seg >= RECOVERY_FRACTION * right_peak)
+        recovered_r = np.flatnonzero(right_seg >= _recovered(floor, right_peak))
         end = int(apex + 1 + recovered_r[0]) if recovered_r.size else int(right_bound)
 
         corner = {

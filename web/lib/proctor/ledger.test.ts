@@ -12,7 +12,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { buildLedger, deltaCurve, drivenSteps, elapsedCurve } from "./ledger";
+import { buildLedger, deltaCurve, drivenSteps, elapsedCurve, measuredClock } from "./ledger";
 import type { Corner, Trace } from "./types";
 
 const N = 1000;
@@ -137,5 +137,24 @@ describe("buildLedger", () => {
     expect(l.lapDelta).toBeCloseTo(b.lap_time_s - a.lap_time_s, 9);
     const sum = l.corners.reduce((s, c) => s + c.delta, 0);
     expect(sum + l.remainder).toBeCloseTo(b.lap_time_s - a.lap_time_s, 9);
+  });
+});
+
+describe("measuredClock", () => {
+  const n = 5;
+  const good = [0, 1.00004, 2.5, 4, 7.25];
+
+  it("reads a stored clock as the lap's own, kept to 0.1 ms", () => {
+    expect(measuredClock(good, n, 8)).toEqual([0, 1, 2.5, 4, 7.25]);
+  });
+
+  it("refuses anything that is not a clock, so the rebuilt one is used", () => {
+    expect(measuredClock(null, n, 8)).toBeNull(); // ingested before migration 008
+    expect(measuredClock(good.slice(1), n, 8)).toBeNull(); // wrong length
+    expect(measuredClock([0, 1, Number.NaN, 4, 7], n, 8)).toBeNull();
+    expect(measuredClock([0, 1, 0.9, 4, 7], n, 8)).toBeNull(); // runs backwards
+    expect(measuredClock([0.2, 1, 2, 4, 7], n, 8)).toBeNull(); // not from sample 0
+    expect(measuredClock(good, n, 7.25)).toBeNull(); // past the lap time
+    expect(measuredClock(good, n, 0)).toBeNull(); // no lap time to close on
   });
 });

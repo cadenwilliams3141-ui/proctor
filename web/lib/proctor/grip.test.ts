@@ -15,16 +15,17 @@ import type { GripBand, GripData, GripLoadCurve } from "./types";
 
 const FORBIDDEN = /downforce (shows|appears)|load[- ]sensitiv|rubber|signature/i;
 
-const curve: GripLoadCurve = {
+const curve = {
   measured: true,
   bins: [
     { load_g: 0.72, ticks: 300, measured: true, peak_horizontal_g: 1.1 },
     { load_g: 1.0, ticks: 9000, measured: true, peak_horizontal_g: 2.2 },
     { load_g: 1.38, ticks: 200, measured: true, peak_horizontal_g: 2.05 },
   ] as GripLoadCurve["bins"],
+  // What a session ingested before 2026-12-14 still carries, and must not echo.
   load_sensitivity_note: "Mu falls as load rises: the signature of load-sensitive rubber.",
   mu_per_g_of_load: -0.4,
-};
+} as GripLoadCurve;
 
 // Road Atlanta, GT3 R (s43): the fastest band is the back straight.
 const bands: GripBand[] = [
@@ -62,14 +63,6 @@ describe("explainGrip", () => {
   const grip = {
     session: { peak_mu: 2.4, median_mu: 0.9, peak_combined_g: 2.32 },
     bands,
-    downforce: {
-      slowest_band: "0-90 km/h",
-      fastest_band: "252+ km/h",
-      load_change_g: -0.02,
-      peak_mu_change: -0.44,
-      downforce_note: "",
-      mu_note: "",
-    },
     states: [],
     corners: [],
     stint: { measured: false },

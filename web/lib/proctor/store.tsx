@@ -347,7 +347,7 @@ export function ProctorProvider({
     return joinIdealLap(bundle.corners, clean, bundle.events, best.lap_time_s);
   }, [bundle, cleanLaps, referenceLap]);
   const idealA = useMemo(
-    () => (idealJoined && bundle ? idealAgainstLap(idealJoined, bundle.metrics) : null),
+    () => (idealJoined && bundle ? idealAgainstLap(idealJoined, bundle.metrics, bundle.slipsComplete !== false) : null),
     [idealJoined, bundle],
   );
 

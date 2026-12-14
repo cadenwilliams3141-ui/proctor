@@ -12,6 +12,7 @@
  */
 
 import { sql } from "@/lib/db";
+import { measuredClock } from "@/lib/proctor/ledger";
 import type { SessionMeta, Trace } from "@/lib/proctor/types";
 
 export interface SessionSummaryRow extends SessionMeta {
@@ -125,7 +126,7 @@ type TraceRow = Record<string, unknown> & {
 
 function toTrace(r: TraceRow): Trace {
   const ch = (k: string) => channel(r[k], TRACE_DP[k] ?? 4);
-  return {
+  const trace: Trace = {
     lap_number: Number(r.lap_number),
     // A lap with no recorded time cannot anchor an elapsed-time curve; 0 makes
     // the ledger's scaling a no-op rather than producing a fabricated gap.
@@ -146,22 +147,60 @@ function toTrace(r: TraceRow): Trace {
     // the ribbon leaves that lane out rather than drawing a flat line at zero.
     abs_active: r.abs_active == null ? null : ch("abs_active"),
   };
+  // The lap's own clock, when it was ingested with one (migration 008).
+  const clock = measuredClock(r.elapsed_s, trace.speed.length, trace.lap_time_s);
+  if (clock) trace.elapsed_s = clock;
+  return trace;
+}
+
+/* lap_traces.elapsed_s arrives with migration 008, which the Render service
+   applies when it boots, and Vercel can be serving this code before then.
+   Asking for a column that is not there fails the whole read, so it is asked
+   for only once it is known to exist; until then a lap reads without its clock
+   and the ledger rebuilds one from speed and path (ledger.elapsedCurve). A yes
+   is kept for the life of the instance; a no is asked again after a minute. */
+let clockColumn: { exists: boolean; at: number } | null = null;
+
+async function hasClockColumn(): Promise<boolean> {
+  if (clockColumn && (clockColumn.exists || Date.now() - clockColumn.at < 60_000)) {
+    return clockColumn.exists;
+  }
+  const rows = await sql`
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'lap_traces' AND column_name = 'elapsed_s'
+    LIMIT 1
+  `;
+  clockColumn = { exists: rows.length > 0, at: Date.now() };
+  return clockColumn.exists;
 }
 
 /** Distance-resampled traces for a session. Pass lap numbers to narrow it. */
 export async function traces(sessionId: string, lapNumbers?: number[]): Promise<Trace[]> {
   const laps = lapNumbers ?? null;
-  const rows = await sql`
-    SELECT l.lap_number, l.lap_time_s,
-           t.grid_pct, t.speed, t.throttle, t.brake, t.brake_raw, t.steer,
-           t.gear, t.rpm, t.lat_accel, t.long_accel, t.lat_gps, t.lon_gps,
-           t.abs_active
-    FROM lap_traces t
-    JOIN laps l ON l.id = t.lap_id
-    WHERE l.session_id = ${sessionId}::bigint
-      AND (${laps}::int[] IS NULL OR l.lap_number = ANY(${laps}::int[]))
-    ORDER BY l.lap_number
-  `;
+  // The same read twice, with and without the clock: see hasClockColumn.
+  const rows = (await hasClockColumn())
+    ? await sql`
+        SELECT l.lap_number, l.lap_time_s,
+               t.grid_pct, t.speed, t.throttle, t.brake, t.brake_raw, t.steer,
+               t.gear, t.rpm, t.lat_accel, t.long_accel, t.lat_gps, t.lon_gps,
+               t.abs_active, t.elapsed_s
+        FROM lap_traces t
+        JOIN laps l ON l.id = t.lap_id
+        WHERE l.session_id = ${sessionId}::bigint
+          AND (${laps}::int[] IS NULL OR l.lap_number = ANY(${laps}::int[]))
+        ORDER BY l.lap_number
+      `
+    : await sql`
+        SELECT l.lap_number, l.lap_time_s,
+               t.grid_pct, t.speed, t.throttle, t.brake, t.brake_raw, t.steer,
+               t.gear, t.rpm, t.lat_accel, t.long_accel, t.lat_gps, t.lon_gps,
+               t.abs_active
+        FROM lap_traces t
+        JOIN laps l ON l.id = t.lap_id
+        WHERE l.session_id = ${sessionId}::bigint
+          AND (${laps}::int[] IS NULL OR l.lap_number = ANY(${laps}::int[]))
+        ORDER BY l.lap_number
+      `;
   return (rows as unknown as TraceRow[]).map(toTrace);
 }
 

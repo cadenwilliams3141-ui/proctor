@@ -129,6 +129,41 @@ def test_grid_shape_and_monotonicity():
     assert all(len(v) == raw_len for v in lap.raw.values())
 
 
+def test_grid_clock_is_the_laps_own_time_at_each_grid_point():
+    """When the car crossed each grid point, read between ticks.
+
+    This lap's second half took twice as long as its first. The lap's own
+    ticks say so directly; integrating 1/speed over an evenly spaced grid
+    only knows the speeds, and assumes the path between grid points was the
+    same length on every lap.
+    """
+    from proctor_parser.laps import grid_clock
+
+    first = 0.0002 + np.arange(300) * (0.5 / 300)    # 300 ticks for 0..0.5
+    second = 0.5002 + np.arange(600) * (0.5 / 600)   # 600 ticks for 0.5..1
+    clock = grid_clock(np.concatenate([first, second]), 60)
+
+    assert len(clock) == GRID_POINTS
+    assert clock[0] == 0.0                      # counted from grid point 0
+    assert np.all(np.diff(clock) > 0)
+    assert clock[250] == pytest.approx(2.5, abs=1e-6)    # a quarter lap in 2.5 s
+    assert clock[500] == pytest.approx(5.003, abs=1e-6)  # between ticks 300 and 301
+    assert clock[750] == pytest.approx(10.003, abs=1e-6) # the next quarter took 5 s
+    assert clock[-1] < 900 / 60
+
+
+def test_every_lap_carries_its_clock_on_the_grid():
+    session = parse_ibt(build_ibt(make_core_channels()))[0]
+    for lap in session.laps:
+        clock = lap.grid["elapsed_s"]
+        assert len(clock) == GRID_POINTS
+        assert clock[0] == 0.0
+        assert np.all(np.diff(clock) >= 0)
+        if lap.is_valid:
+            # Its last grid point is one cell short of the line.
+            assert 0.98 * lap.lap_time_s < clock[-1] < lap.lap_time_s
+
+
 def test_repeated_lap_numbers_are_remapped_unique():
     ch = make_core_channels(n_laps=6, incident_lap=None, slow_lap=None)
     n = len(ch["Lap"])

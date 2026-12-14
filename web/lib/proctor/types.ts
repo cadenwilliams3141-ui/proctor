@@ -76,10 +76,12 @@ export interface Trace {
   lon_gps: number[];
   /** null when the car does not expose the channel. null !== all-zero. */
   abs_active: number[] | null;
-  /** Seconds from the line at the start of each sample, when the lap carries
-   *  its own clock. Only the joined ideal lap does (lib/proctor/ideal.ts): its
-   *  clock is its source laps' own clocks, stretch by stretch. Every driven
-   *  lap's is rebuilt from its speed and its GPS path by ledger.elapsedCurve. */
+  /** The lap's own clock: seconds from sample 0 to each sample, coming round
+   *  to sample 0 again at lap_time_s. A driven lap carries the measured one
+   *  when it was ingested with it (lap_traces.elapsed_s, migration 008; read
+   *  through ledger.measuredClock); the joined ideal lap carries its source
+   *  laps' clocks, stretch by stretch (lib/proctor/ideal.ts). Without one,
+   *  ledger.elapsedCurve rebuilds it from speed and the GPS path. */
   elapsed_s?: number[];
 }
 
@@ -378,10 +380,11 @@ export interface GripLoadCurve {
    *  corners and demands. Not shown. */
   mu_per_g_of_load?: number;
   mu_change_across_load?: number;
-  /** The parser's note on the curve. Sessions ingested before 2026-12-14 read
-   *  load-sensitive rubber off it, which these channels cannot show, so it is
-   *  never displayed: grip.ts describeLoadCurve says what the ends measured. */
-  load_sensitivity_note?: string;
+  /** The parser's sentence on the curve's two ends, from 2026-12-14. Not
+   *  shown: grip.ts describeLoadCurve says it from the bins on screen, which
+   *  also covers sessions ingested before (their `load_sensitivity_note` read
+   *  load-sensitive rubber off the curve, which these channels cannot show). */
+  curve_note?: string;
 }
 
 export interface GripData {
@@ -416,18 +419,6 @@ export interface GripData {
   } | null;
   byLoad: GripLoadCurve | null;
   bands: GripBand[];
-  /** The parser's slowest-against-fastest band comparison. The fastest band
-   *  is usually a straight, so it is not read (grip.ts forceBySpeed compares
-   *  the band with the most force instead), and its load change cannot show
-   *  downforce: the vertical accelerometer does not feel it. */
-  downforce: {
-    slowest_band: string;
-    fastest_band: string;
-    load_change_g: number;
-    peak_mu_change: number;
-    downforce_note: string;
-    mu_note: string;
-  } | null;
   states: GripState[];
   laps: GripLap[];
   corners: GripCorner[];
@@ -786,6 +777,9 @@ export interface SessionBundle {
   traction: TractionData;
   tire: TireBands;
   events: TrackEvent[];
+  /** Whether `events` holds every slip, so a lap's count is its count
+   *  (server/shape.ts slipCountsComplete). Absent is read as complete. */
+  slipsComplete?: boolean;
   /** What the slip events had in common, by kind. */
   eventPatterns: { lockup: EventPattern; wheelspin: EventPattern };
   /** null when the module did not run — the panel prints its absence instead. */
@@ -830,6 +824,9 @@ export interface AgainstLap extends AgainstOption {
   trace: Trace;
   /** That lap's lockups and wheelspin, as its own session recorded them. */
   events: TrackEvent[];
+  /** Whether its session kept every slip (shape.ts slipCountsComplete).
+   *  Absent is read as complete. */
+  slips_complete?: boolean;
   /** Grip used on that lap, % of ITS driver's own envelope. null: not scored. */
   traction_used: number | null;
   /** Its session's track_map position_resolution, for line.ts. */

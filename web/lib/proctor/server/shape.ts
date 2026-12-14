@@ -387,7 +387,13 @@ export function tireFrom(metrics: MetricPayloads, gridSize: number): TireBands {
 
 /** Lockups and wheelspin, positioned on the lap, with the inputs that were on
  *  the car when each one began. The context block travels with the event so the
- *  screen can say what was happening rather than only where. */
+ *  screen can say what was happening rather than only where.
+ *
+ *  The detailed lists are capped at the 50 most severe per kind. Since
+ *  2026-12-14 the module also keeps every slip's lap and position (`per_lap`),
+ *  and the list is built from that: every slip is here, and the ones the capped
+ *  lists hold carry their detail. Counting a lap's slips off the capped lists
+ *  alone took Road Atlanta's 204 wheelspin events as 50. */
 export function eventsFrom(metrics: MetricPayloads): TrackEvent[] {
   const lw = block(metrics, "lockup_wheelspin");
   if (!ran(lw)) return [];
@@ -415,7 +421,36 @@ export function eventsFrom(metrics: MetricPayloads): TrackEvent[] {
         })
       : [];
 
-  return [...take("lockups", "lockup"), ...take("wheelspin", "wheelspin")];
+  const rich = [...take("lockups", "lockup"), ...take("wheelspin", "wheelspin")];
+  if (!Array.isArray(lw.per_lap)) return rich;
+
+  // Every slip from the per-lap marks; the detail from the capped lists, by
+  // lap, kind and position (the module writes all three the same way).
+  const key = (lap: number, kind: string, pct: number) => `${lap}|${kind}|${pct}`;
+  const detail = new Map(rich.map((e) => [key(e.lap_number, e.kind, e.pct), e]));
+  const out: TrackEvent[] = [];
+  for (const row of lw.per_lap as Payload[]) {
+    const lap = Number(row?.lap);
+    if (!Number.isFinite(lap)) continue;
+    for (const [field, kind] of [["lockups", "lockup"], ["wheelspin", "wheelspin"]] as const) {
+      const marks = Array.isArray(row[field]) ? (row[field] as unknown[]) : [];
+      for (const m of marks) {
+        const pct = Number(m);
+        if (!Number.isFinite(pct)) continue;
+        out.push(detail.get(key(lap, kind, pct)) ?? { kind, pct, lap_number: lap });
+      }
+    }
+  }
+  return out;
+}
+
+/** Whether eventsFrom holds every slip of the session, so a lap's count is its
+ *  count. False for a session ingested before per-lap marks were kept whose
+ *  capped lists overflowed, and for one where the module did not run. */
+export function slipCountsComplete(metrics: MetricPayloads): boolean {
+  const lw = block(metrics, "lockup_wheelspin");
+  if (!ran(lw)) return false;
+  return Array.isArray(lw.per_lap) || lw.events_truncated !== true;
 }
 
 /** What the slip events had in common. Reads `common_ground` if the session was
@@ -477,10 +512,6 @@ export function gripFrom(metrics: MetricPayloads): GripData | null {
     // an unmeasured block keeps its own reason for the panel to render.
     byLoad: byLoad ? (byLoad as unknown as GripData["byLoad"]) : null,
     bands: Array.isArray(bySpeed.bands) ? (bySpeed.bands as GripData["bands"]) : [],
-    downforce:
-      bySpeed.fastest_vs_slowest && typeof bySpeed.fastest_vs_slowest === "object"
-        ? (bySpeed.fastest_vs_slowest as GripData["downforce"])
-        : null,
     // The module keys states by name and adds a `note`; only the blocks are rows.
     states: ["braking", "cornering", "on_power", "combined"]
       .map((k) => states[k])

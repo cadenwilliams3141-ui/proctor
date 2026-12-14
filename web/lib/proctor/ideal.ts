@@ -163,8 +163,9 @@ export function joinIdealLap(
   return { trace, events: joinedEvents, seams, laps, ideal };
 }
 
-/** The joined lap in the shape every view reads lap A from. */
-export function idealAgainstLap(j: JoinedLap, metrics: MetricPayloads): AgainstLap {
+/** The joined lap in the shape every view reads lap A from. Its slips are
+ *  this session's, so they are as complete as this session's are. */
+export function idealAgainstLap(j: JoinedLap, metrics: MetricPayloads, slipsComplete = true): AgainstLap {
   return {
     kind: "ideal",
     session_id: IDEAL_SESSION,
@@ -176,6 +177,7 @@ export function idealAgainstLap(j: JoinedLap, metrics: MetricPayloads): AgainstL
     ingest_file_id: null,
     trace: j.trace,
     events: j.events,
+    slips_complete: slipsComplete,
     // Grip used is scored per driven lap; a joined lap has no single figure.
     traction_used: null,
     // Same session, same grid: its position resolution is this session's.

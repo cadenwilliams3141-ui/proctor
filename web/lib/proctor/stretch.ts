@@ -366,6 +366,9 @@ export function readStretch(input: {
   /** Samples to average the line gap over: the card's own (card.lineWindow),
    *  so the figure at an apex is the card's and the Line tab's. */
   lineWindow?: number;
+  /** Whether each lap's session kept every slip (card.ts). Omitted: yes. */
+  slipsComplete?: boolean;
+  slipsCompleteA?: boolean;
 }): StretchRead {
   const { a, b, corners, events, metresPerSample: mps } = input;
   const n = Math.min(a.speed.length, b.speed.length);
@@ -515,13 +518,14 @@ export function readStretch(input: {
     notes.push({ key: "gear", say: `down to ${ordinal(ga.gear)}; this lap ${ordinal(gb.gear)}`, score: 1.5 * Math.abs(ga.gear - gb.gear), at: ga.at });
   }
 
-  // Slips inside the stretch.
+  // Slips inside the stretch, when both sessions kept every one.
   const from = i0 / (n - 1);
   const to = i1 / (n - 1);
   const inside = (e: TrackEvent) => e.pct >= from && e.pct <= to;
+  const slipsWhole = input.slipsComplete !== false && (input.eventsA ? input.slipsCompleteA !== false : true);
   const sa = slipsOn((input.eventsA ?? events).filter(inside), a.lap_number).total;
   const sb = slipsOn(events.filter(inside), b.lap_number).total;
-  if (sa !== sb) {
+  if (slipsWhole && sa !== sb) {
     const first = [...(input.eventsA ?? events), ...events]
       .filter((e) => inside(e) && (e.lap_number === a.lap_number || e.lap_number === b.lap_number))
       .reduce((m, e) => Math.min(m, e.pct), to);
@@ -535,6 +539,7 @@ export function readStretch(input: {
   // turn-in at one end is not that corner. The line is read where the card
   // reads it, lap A's slowest point, so that point must be inside too.
   const unchecked: string[] = [];
+  if (!slipsWhole) unchecked.push("Slip counts are incomplete for a session ingested before every slip was kept, so slips aren’t compared.");
   const apexes = held.filter((r) => within(r.apexAt));
   const measuredApexes = apexes.filter((r) => r.apexOffsetM != null);
   if (corners.length && held.length === 0) {

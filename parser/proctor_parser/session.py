@@ -17,6 +17,7 @@ from proctor_parser.laps import (
     GRID_POINTS,
     anomalous_by_profile,
     contiguous_runs,
+    grid_clock,
     resample_to_grid,
 )
 from proctor_parser.meta import parse_yaml_meta
@@ -224,6 +225,9 @@ def parse_ibt(data: bytes | IbtFile, recorded_at: datetime | None = None) -> lis
                 raw["dist"],
                 {key: raw[key].astype(np.float64) for key in GRID_CHANNELS},
             )
+            if tick_rate:
+                # The lap's own clock at each grid point (laps.grid_clock).
+                grid["elapsed_s"] = grid_clock(raw["dist"], tick_rate)
 
             parsed_laps.append(ParsedLap(
                 lap_number=lap_number,

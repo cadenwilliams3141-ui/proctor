@@ -750,8 +750,18 @@ function Grip({ bundle, card }: Ctx) {
   return (
     <>
       <Stats>
-        <Stat label="Slips this lap" value={`${sB.total}`} sub={`${sB.lock} lockup${sB.lock === 1 ? "" : "s"}, ${sB.spin} wheelspin`} />
-        <Stat label={`Slips on ${card.nameA}`} value={`${sA.total}`} sub={`${sA.lock} lockup${sA.lock === 1 ? "" : "s"}, ${sA.spin} wheelspin`} />
+        {/* A count from a session that did not keep every slip is a lower
+            bound, never a count (card.ts slipsComplete). */}
+        <Stat
+          label="Slips this lap"
+          value={card.slipsComplete ? `${sB.total}` : "—"}
+          sub={card.slipsComplete ? `${sB.lock} lockup${sB.lock === 1 ? "" : "s"}, ${sB.spin} wheelspin` : "counts incomplete; re-ingest to count all"}
+        />
+        <Stat
+          label={`Slips on ${card.nameA}`}
+          value={card.slipsCompleteA ? `${sA.total}` : "—"}
+          sub={card.slipsCompleteA ? `${sA.lock} lockup${sA.lock === 1 ? "" : "s"}, ${sA.spin} wheelspin` : "counts incomplete; re-ingest to count all"}
+        />
         <Stat
           label="How much of your grip you used"
           value={usedB != null ? `${usedB.toFixed(0)}%` : "—"}

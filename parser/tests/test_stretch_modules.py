@@ -71,6 +71,40 @@ def test_lockup_wheelspin_reports_honest_negatives():
     assert json.loads(json.dumps(payload))
 
 
+def test_lockup_wheelspin_keeps_every_slip_per_lap_past_the_capped_lists():
+    # 2026-12-14 audit: the detailed lists keep the 50 most severe events per
+    # kind, and the app counted each lap's slips from them. Road Atlanta had
+    # 204 wheelspin events; 50 reached it. Every event's lap and position is
+    # kept, uncapped, so a lap's count is its count.
+    session = _session()
+    for lap in session.laps:
+        if not lap.is_valid:
+            continue
+        power = np.flatnonzero(lap.raw["throttle"] > 0.5)
+        spun = lap.raw["rr_speed"].copy()
+        # A two-tick spin every twelve ticks on power: each one its own event.
+        pulses = power[(power % 12) < 2]
+        spun[pulses] = spun[pulses] * 1.3
+        lap.raw["rr_speed"] = spun
+
+    payload = lockup_wheelspin.compute(session)
+    total = payload["counts"]["wheelspin_events"]
+    assert total > 50, "the fixture must overflow the capped list"
+    assert payload["events_truncated"] is True
+    assert len(payload["wheelspin"]) == 50
+    per_lap = payload["per_lap"]
+    assert sum(len(l["wheelspin"]) for l in per_lap) == total
+    assert sum(len(l["lockups"]) for l in per_lap) == payload["counts"]["lockup_events"]
+    # Every lap that was read is listed, with no slips as an empty list: a lap
+    # that was not read is missing, not zero.
+    read = {int(l.lap_number) for l in session.laps if "speed" in l.raw and len(l.raw["speed"])}
+    assert {l["lap"] for l in per_lap} == read
+    # The kept detail lists are a subset of the per-lap marks.
+    marks = {(l["lap"], p) for l in per_lap for p in l["wheelspin"]}
+    assert all((e["lap"], e["start_pct"]) in marks for e in payload["wheelspin"])
+    assert json.loads(json.dumps(payload))
+
+
 # --- shift_analysis -------------------------------------------------------
 
 def test_shift_analysis_insufficient_on_constant_gear():

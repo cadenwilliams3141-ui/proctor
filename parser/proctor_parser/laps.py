@@ -65,6 +65,26 @@ def resample_to_grid(dist_pct: np.ndarray, channels: dict[str, np.ndarray]) -> d
     return out
 
 
+def grid_clock(dist_pct: np.ndarray, tick_rate: int) -> np.ndarray:
+    """When the car crossed each grid point, in seconds from grid point 0.
+
+    Ticks are 1/tick_rate apart, so tick i came i/tick_rate after the lap's
+    first; each grid point's crossing is read between the two ticks either side
+    of it, on the same monotonic distance every other grid channel is resampled
+    over. Counted from grid point 0 rather than from the line, so that the next
+    lap's grid point 0 falls lap_time_s on: the convention the web's delta uses
+    (web/lib/proctor/ledger.ts).
+
+    This is the lap's own clock, measured. The alternative, integrating 1/speed
+    across the grid, has to assume how far apart grid points are, and the same
+    distance for every lap; a lap that ran wide was billed as if it had not.
+    """
+    grid = (np.arange(GRID_POINTS, dtype=np.float64) + 0.5) / GRID_POINTS
+    d = np.maximum.accumulate(np.asarray(dist_pct, dtype=np.float64))
+    at = np.interp(grid, d, np.arange(len(d), dtype=np.float64) / tick_rate)
+    return at - at[0]
+
+
 def anomalous_by_profile(grid_speeds: dict[int, np.ndarray]) -> set[int]:
     """Lap numbers whose grid speed deviates from the median profile.
 

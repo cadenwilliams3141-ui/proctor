@@ -13,6 +13,7 @@ import {
   absencesFrom,
   eventPatternsFrom,
   eventsFrom,
+  slipCountsComplete,
   gripFrom,
   hardwareFrom,
   inputResponseFrom,
@@ -114,6 +115,42 @@ describe("slip events", () => {
     expect(p.lockup.measured).toBe(true);
     expect(p.lockup.most_affected_wheel).toBe("lf");
     expect(p.wheelspin.measured).toBe(false);
+  });
+
+  // 2026-12-14 audit: the detailed lists are capped at 50 per kind, and each
+  // lap's slips were counted off them. per_lap keeps every one.
+  const detailed = { lap: 3, start_pct: 0.42, wheels: ["rr"], peak_slip_ratio: 1.4, inputs: { speed_kmh: 120 } };
+  const uncapped = {
+    lockup_wheelspin: {
+      lockups: [],
+      wheelspin: [detailed],
+      counts: { lockup_events: 1, wheelspin_events: 3 },
+      events_truncated: true,
+      per_lap: [
+        { lap: 3, lockups: [0.7], wheelspin: [0.42, 0.55] },
+        { lap: 4, lockups: [], wheelspin: [0.1] },
+        { lap: 5, lockups: [], wheelspin: [] },
+      ],
+    },
+  };
+
+  it("lists every slip from the per-lap marks, with detail where the capped list has it", () => {
+    const ev = eventsFrom(uncapped);
+    expect(ev.length).toBe(4);
+    expect(ev.filter((e) => e.lap_number === 3 && e.kind === "wheelspin").length).toBe(2);
+    const rich = ev.find((e) => e.lap_number === 3 && e.pct === 0.42)!;
+    expect(rich.wheels).toEqual(["rr"]);
+    expect(rich.inputs?.speed_kmh).toBe(120);
+    expect(ev.find((e) => e.lap_number === 3 && e.pct === 0.55)!.inputs).toBeUndefined();
+    expect(slipCountsComplete(uncapped)).toBe(true);
+  });
+
+  it("says a session's counts are incomplete when only the capped lists survive", () => {
+    const old = { lockup_wheelspin: { ...uncapped.lockup_wheelspin, per_lap: undefined } };
+    expect(slipCountsComplete(old)).toBe(false);
+    // Not truncated: the lists hold every slip, so the counts are whole.
+    expect(slipCountsComplete({ lockup_wheelspin: { lockups: [], wheelspin: [detailed], counts: {} } })).toBe(true);
+    expect(slipCountsComplete({ lockup_wheelspin: NOT_RUN })).toBe(false);
   });
 
   it("says a session predates the context rather than inventing a pattern", () => {

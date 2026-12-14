@@ -81,13 +81,17 @@ def test_grip_by_speed_marks_empty_bands_unmeasured():
 
 
 def _physical_session(*, load_sens: float = 0.13, brake_share: float = 0.04):
-    """A session whose vertical load actually moves, and moves for reasons.
+    """A session whose vertical g actually moves, and moves for reasons.
 
     make_core_channels holds VertAccel flat at 9.8, so mu collapses to
     horizontal/1g and every question grip exists to answer is degenerate — which
     is how four measurement bugs lived in this module under a green suite. Here
-    the car gains downforce with speed, and the rubber is load sensitive: the
-    force it returns per unit of load FALLS as the load rises. Braking is
+    the road has compressions and crests, which move the vertical accelerometer,
+    and the car has downforce, which does not: the wings push down and the road
+    pushes back just as hard. Downforce only raises the tires' real load, and so
+    the force they can make. (This fixture used to put downforce in VertAccel,
+    which no accelerometer can feel.) The rubber is load sensitive, so the force
+    it returns per unit of real load falls as that load rises. Braking is
     deliberately confined to `brake_share` of the lap so the dilution bug has
     something to bite on.
     """
@@ -102,8 +106,11 @@ def _physical_session(*, load_sens: float = 0.13, brake_share: float = 0.04):
     v[ch["Speed"] == 0.0] = 0.0
     moving = v > 5.0
 
-    load_g = np.where(moving, 1.0 + 0.55 * (v / 70.0) ** 2, 1.0)
-    mu_avail = 1.62 * np.power(np.maximum(load_g, 0.05), -load_sens)
+    # What the accelerometer feels: 1 g and the road's shape (three rises and
+    # falls a lap). What the tires are pressed with: that, plus downforce.
+    vertical_g = 1.0 + 0.25 * np.sin(dist * 2 * np.pi * 3)
+    tire_load_g = np.where(moving, vertical_g + 0.55 * (v / 70.0) ** 2, vertical_g)
+    mu_avail = 1.62 * np.power(np.maximum(tire_load_g, 0.05), -load_sens)
 
     # Braking sits on the approach to the corner, which is both where a driver
     # actually brakes and where they are committed — a braking zone parked on a
@@ -115,7 +122,7 @@ def _physical_session(*, load_sens: float = 0.13, brake_share: float = 0.04):
     # Committed in the corner and under braking, coasting on the straight.
     corner = np.exp(-0.5 * (((dist - 0.5) / 0.10) ** 2))
     commitment = np.clip(0.15 + 0.85 * np.maximum(corner, braking.astype(float)), 0.0, 1.0)
-    horizontal_g = mu_avail * load_g * commitment
+    horizontal_g = mu_avail * tire_load_g * commitment
 
     lat_g = np.where(braking, 0.0, horizontal_g)
     long_g = np.where(braking, -horizontal_g, 0.0)
@@ -123,7 +130,7 @@ def _physical_session(*, load_sens: float = 0.13, brake_share: float = 0.04):
     ch["Speed"] = v
     ch["LatAccel"] = lat_g * g
     ch["LongAccel"] = long_g * g
-    ch["VertAccel"] = -load_g * g
+    ch["VertAccel"] = -vertical_g * g
     ch["BrakeRaw"] = np.where(braking, 0.9, 0.0)
     ch["Brake"] = ch["BrakeRaw"].copy()
     ch["Throttle"] = np.where(braking, 0.0, 0.8)
@@ -158,33 +165,76 @@ def test_grip_reports_null_not_zero_when_a_state_is_too_rare():
     assert "too few" in block["braking_reason"]
 
 
-def test_grip_reads_downforce_off_the_load_column_not_the_ratio():
-    """Downforce presses the car DOWN; it does not raise the friction ratio.
+def _band_arrays(bands):
+    """Moving ticks for grip._by_speed: (speed m/s, combined g, ticks) per band."""
+    speed = np.concatenate([np.full(n, v) for v, _, n in bands])
+    force = np.concatenate([np.full(n, f) for _, f, n in bands])
+    return {"speed": speed, "combined_g": force, "mu": force, "load_g": np.ones_like(speed)}
 
-    The old test for it was `peak_mu` rising with speed, which is the opposite
-    of what a load-sensitive tire does under downforce: load rises, force rises,
-    and the ratio falls. A winged car was therefore reported as having no
-    downforce.
+
+def test_grip_by_speed_compares_the_band_with_the_most_force_not_the_fastest():
+    """The fastest band is the straights, where little is asked of the car.
+
+    Set against the slowest band, it measured what the driver asked for on a
+    straight, not what the car could do at speed. The comparison is with the
+    band where the car made the most force, wherever that is.
+    """
+    by_speed = grip._by_speed(_band_arrays([
+        (20.0, 1.30, 400),   # slow corners
+        (48.0, 1.60, 400),   # fast corners: the most force
+        (75.0, 0.30, 400),   # the straights
+    ]))
+    bands = by_speed["bands"]
+    found = by_speed["most_force_vs_slowest"]
+
+    assert found["slowest_band"] == bands[0]["band"]
+    assert found["most_force_band"] == bands[2]["band"]
+    assert found["slowest_peak_combined_g"] == pytest.approx(1.30)
+    assert found["most_force_peak_combined_g"] == pytest.approx(1.60)
+    assert "1.60 g" in found["note"] and "1.30 g" in found["note"]
+
+
+def test_grip_by_speed_says_so_when_the_slowest_band_made_the_most_force():
+    found = grip._by_speed(_band_arrays([
+        (20.0, 1.50, 400),
+        (75.0, 0.30, 400),
+    ]))["most_force_vs_slowest"]
+
+    assert found["most_force_band"] == found["slowest_band"]
+    assert "slowest" in found["note"] and "1.50 g" in found["note"]
+
+
+def test_grip_never_reads_downforce_or_rubber_off_the_vertical_accelerometer():
+    """An accelerometer cannot feel downforce: the road pushes the car back up
+    exactly as hard as the wings push it down, so on a level road vertical g
+    reads 1 g at any speed. Vertical g rising with speed is the road's shape.
+
+    The payload used to call that rise downforce, and to call the ratio falling
+    with vertical g "the signature of load-sensitive rubber". It falls for a
+    tire with no load sensitivity at all, because downforce adds to every
+    bin's real load unseen. Neither is claimed now, and the caveat says why.
     """
     payload = grip.compute(_physical_session())
-    fvs = payload["by_speed"]["fastest_vs_slowest"]
+    text = json.dumps(payload)
 
-    assert fvs["load_change_g"] > 0.05, "the fixture gains load with speed"
-    assert "downforce" in fvs["downforce_note"]
-    # The ratio falls while the load rises, and both are stated.
-    assert fvs["peak_mu_change"] < 0
-    assert "load sensitive" in fvs["mu_note"] or "less force" in fvs["mu_note"]
+    assert "fastest_vs_slowest" not in payload["by_speed"]
+    assert "load_sensitivity_note" not in payload["by_load"]
+    assert "what aerodynamic downforce looks like" not in text
+    assert "signature of load-sensitive rubber" not in text
+    assert "cannot" in payload["caveat"] and "downforce" in payload["caveat"]
 
 
-def test_grip_load_curve_recovers_the_direction_of_load_sensitivity():
-    payload = grip.compute(_physical_session(load_sens=0.13))
-    by_load = payload["by_load"]
-
+def test_grip_load_curve_describes_its_two_ends():
+    by_load = grip.compute(_physical_session())["by_load"]
     assert by_load["measured"] is True
-    assert len(by_load["bins"]) > 2
-    # Rubber that is load sensitive returns less per unit of load as load rises.
-    assert by_load["mu_per_g_of_load"] < 0, by_load["mu_per_g_of_load"]
-    assert "fell" in by_load["load_sensitivity_note"]
+    measured = [b for b in by_load["bins"] if b["measured"]]
+    assert len(measured) > 2
+    first, last = measured[0], measured[-1]
+
+    note = by_load["curve_note"]
+    assert f"{first['load_g']:.2f} g" in note and f"{last['load_g']:.2f} g" in note
+    assert f"{first['peak_horizontal_g']:.2f} g" in note
+    assert f"{last['peak_horizontal_g']:.2f} g" in note
 
 
 def test_grip_load_slope_is_not_set_by_the_sparsest_bins():
@@ -194,6 +244,12 @@ def test_grip_load_slope_is_not_set_by_the_sparsest_bins():
     for anything, so they read low on commitment rather than on grip. Comparing
     endpoints let a bin holding a few dozen ticks set the sign of the finding
     against thousands in the populated middle.
+
+    The fit's SIGN is not asserted. It used to be (< 0, "load-sensitive
+    rubber"), but only because this fixture put downforce in the vertical
+    accelerometer. With the physics right, the sign depends on where on the lap
+    the compressions fall, which is why the module no longer reads anything
+    about the tire off it.
     """
     by_load = grip.compute(_physical_session())["by_load"]
     measured = [b for b in by_load["bins"] if b["measured"]]
@@ -206,7 +262,6 @@ def test_grip_load_slope_is_not_set_by_the_sparsest_bins():
         by_load["mu_per_g_of_load"] * (measured[-1]["load_g"] - measured[0]["load_g"]),
         abs=1e-3,
     )
-    assert weighted_change < 0
     # And the fit is genuinely doing work rather than echoing the endpoints.
     assert endpoint_change != pytest.approx(weighted_change, abs=1e-6)
 

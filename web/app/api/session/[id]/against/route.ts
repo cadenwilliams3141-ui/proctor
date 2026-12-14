@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { guarded } from "@/lib/proctor/server/respond";
 import { againstLapRow, againstMetrics, compareOptions, traces } from "@/lib/proctor/server/queries";
-import { eventsFrom, tractionFrom } from "@/lib/proctor/server/shape";
+import { eventsFrom, slipCountsComplete, tractionFrom } from "@/lib/proctor/server/shape";
 import type { AgainstLap, AgainstOption, MetricPayloads } from "@/lib/proctor/types";
 
 /* What lap A can be, from outside the open session (Phase 2).
@@ -69,6 +69,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       ...row,
       trace,
       events: eventsFrom(metrics).filter((e) => e.lap_number === row.lap_number),
+      slips_complete: slipCountsComplete(metrics),
       traction_used: Number.isFinite(used) ? used : null,
       position_metrics: pr ? { track_map: { position_resolution: pr } } : {},
     };

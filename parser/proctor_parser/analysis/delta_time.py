@@ -1,10 +1,16 @@
 """Delta-time vs the reference lap (the core loop).
 
 Observes, for every lap, how much time it has gained or lost against this
-session's reference lap at each point around the track. The curve is the
-running integral of the inverse-speed difference over distance; the final value
-is the lap's net time delta. Self-comparison only — the reference is the
-driver's own fastest clean lap this session, never an external benchmark.
+session's reference lap at each point around the track. The curve is the gap
+between the two laps' own clocks at each grid point (laps.grid_clock: when each
+car crossed it, read between ticks); the final value is the lap's net time
+delta, the difference of the recorded lap times. Self-comparison only — the
+reference is the driver's own fastest clean lap this session, never an external
+benchmark.
+
+A lap without a clock (none since 2026-12-14) falls back to integrating the
+inverse-speed difference over the grid, which assumes both laps drove the same
+distance between grid points, and says so.
 """
 
 from __future__ import annotations
@@ -46,25 +52,43 @@ def compute(session: ParsedSession) -> dict:
     ds = (track_km * 1000.0) / 1000.0  # metres per grid bin (track / 1000 bins)
 
     inv_ref = 1.0 / np.clip(ref.grid["speed"].astype(np.float64), MIN_SPEED_MS, None)
+    clock_ref = ref.grid.get("elapsed_s")
 
     laps: dict[str, dict] = {}
+    integrated = False
     for lap in session.laps:
         if lap.lap_number == ref.lap_number:
             continue  # a lap's delta against itself is trivially zero
         if "speed" not in lap.grid:
             continue
-        inv_lap = 1.0 / np.clip(lap.grid["speed"].astype(np.float64), MIN_SPEED_MS, None)
-        delta_curve = np.cumsum(ds * (inv_lap - inv_ref))
+        clock = lap.grid.get("elapsed_s")
+        if clock is not None and clock_ref is not None:
+            delta_curve = np.asarray(clock, dtype=np.float64) - clock_ref
+            final = (
+                lap.lap_time_s - ref.lap_time_s
+                if lap.lap_time_s is not None
+                else float(delta_curve[-1])  # a partial lap: as far as it got
+            )
+        else:
+            integrated = True
+            inv_lap = 1.0 / np.clip(lap.grid["speed"].astype(np.float64), MIN_SPEED_MS, None)
+            delta_curve = np.cumsum(ds * (inv_lap - inv_ref))
+            final = float(delta_curve[-1])
         laps[str(lap.lap_number)] = {
             "is_valid": bool(lap.is_valid),
             "delta_curve_s": [round(float(v), 4) for v in delta_curve],
-            "final_delta_s": round(float(delta_curve[-1]), 4),
+            "final_delta_s": round(float(final), 4),
         }
 
     caveat = (
-        "Delta-time integrates 1/speed over a fixed 1000-point distance grid; "
-        "distances and the reference come from this session alone."
+        "Delta-time is the gap between the two laps' own clocks at each of 1000 "
+        "grid points; the reference comes from this session alone."
     )
+    if integrated:
+        caveat += (
+            " Laps without a clock integrate 1/speed over the grid instead, "
+            "which assumes both laps drove the same distance between grid points."
+        )
     payload = {
         "basis": BASIS,
         "reference_lap": int(ref.lap_number),
@@ -72,7 +96,7 @@ def compute(session: ParsedSession) -> dict:
         "laps": laps,
         "caveat": caveat,
     }
-    if assumed:
+    if assumed and integrated:
         payload["track_length_assumed"] = True
         payload["caveat"] = (
             f"Track length unknown; assumed {DEFAULT_TRACK_LENGTH_KM:.1f} km, so "

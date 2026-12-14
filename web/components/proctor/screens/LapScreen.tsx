@@ -80,6 +80,8 @@ export default function LapScreen() {
       own: traceOwn ?? undefined,
       eventsA: againstLap ? againstLap.events : undefined,
       positionResolutionM: coarsest(lineResolution),
+      slipsComplete: bundle.slipsComplete !== false,
+      slipsCompleteA: againstLap ? againstLap.slips_complete !== false : undefined,
     });
   }, [bundle, traceA, traceB, traceOwn, cleanLaps, whoA, againstLap, lineResolution]);
 
@@ -99,6 +101,8 @@ export default function LapScreen() {
       who: whoA,
       joins,
       lineWindow: card.lineWindow,
+      slipsComplete: card.slipsComplete,
+      slipsCompleteA: card.slipsCompleteA,
     });
     // `joins` is derived from againstLap and idealJoined, both listed.
   }, [state.stretch, bundle, traceA, traceB, whoA, card, againstLap, idealJoined]);

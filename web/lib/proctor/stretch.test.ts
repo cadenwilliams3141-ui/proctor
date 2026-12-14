@@ -433,3 +433,12 @@ describe("the stretch, measured as the card measures", () => {
     expect([...r.top, ...r.more].find((x) => x.key === "lock")?.say).toMatch(/^\d+° less lock$/);
   });
 });
+
+describe("slips in a stretch when the counts are incomplete", () => {
+  it("does not compare slip counts a session did not keep in full, and says why", () => {
+    const events: TrackEvent[] = [{ kind: "lockup", pct: 0.45, lap_number: 7 }];
+    const r = read({ ...best, lap_number: 7 }, 0.38, 0.66, { events, slipsComplete: false });
+    expect([...r.top, ...r.more].some((x) => x.key === "slips")).toBe(false);
+    expect(r.unchecked.join(" ")).toMatch(/incomplete/);
+  });
+});

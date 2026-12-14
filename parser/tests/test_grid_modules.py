@@ -57,6 +57,108 @@ def test_detect_corners_constant_speed_is_empty():
     assert detect_corners(speed, pct) == []
 
 
+def _knots(points):
+    """Grid speed through (pct, m/s) knots, straight lines between them."""
+    pct = (np.arange(GRID_N) + 0.5) / GRID_N
+    xs, ys = zip(*points)
+    return np.interp(pct, xs, ys).astype(np.float32), pct.astype(np.float32)
+
+
+def test_detect_corners_keeps_a_chicane_whose_two_dips_sit_either_side_of_a_small_bump():
+    """The two dips of one chicane must not cancel each other out.
+
+    Each dip used to be measured against the bump between them, so both fell
+    under the noise floor and the chicane vanished: Road Atlanta's T10 was
+    missing from every session there. The deeper dip is now measured against
+    the straights, the ground the car had to climb back to before it got any
+    slower, and the shallower one stays a part of it.
+    """
+    speed, pct = _knots([
+        (0.0, 60.0), (0.30, 60.0),
+        (0.39, 33.0),   # the first dip, the deeper
+        (0.42, 35.0),   # the bump between
+        (0.45, 33.6),   # the second dip
+        (0.58, 60.0), (1.0, 60.0),
+    ])
+    corners = detect_corners(speed, pct)
+    assert len(corners) == 1
+    chicane = corners[0]
+    assert chicane["apex_pct"] == pytest.approx(0.39, abs=0.01)
+    # One corner over both dips: from the braking for the first to the exit of the second.
+    assert chicane["start_pct"] < 0.36
+    assert chicane["end_pct"] > 0.47
+
+
+def test_detect_corners_gives_a_fast_corner_an_exit():
+    """A corner that sheds a tenth of its speed or less still has an exit.
+
+    A corner ends where speed climbs back to 90% of the flank. Through a fast
+    kink the apex is already above that, so the corner used to end one sample
+    past its apex and its exit speed was read there. It now ends no earlier
+    than where half of the speed it gave up has come back.
+    """
+    speed, pct = _knots([
+        (0.0, 60.0), (0.20, 60.0),
+        (0.25, 55.0),   # a fast kink, 5 m/s down
+        (0.32, 59.5),   # back up before the next corner's braking
+        (0.40, 25.0),   # a slow corner
+        (0.55, 60.0), (1.0, 60.0),
+    ])
+    corners = detect_corners(speed, pct)
+    assert len(corners) == 2
+    kink = corners[0]
+    assert kink["apex_pct"] == pytest.approx(0.25, abs=0.01)
+    # Half of the ~4.5 m/s it lost toward the bump is back by about 0.285.
+    assert 0.27 <= kink["end_pct"] < 0.32
+
+
+def _same_speed_slower_clock(session, speed=None, slower=1.02):
+    """The reference lap and one other valid lap, driven at the SAME speed at
+    every grid point, the other taking `slower` times as long everywhere: the
+    path it drove was longer. Integrating 1/speed sees no difference at all;
+    the laps' own clocks see all of it. Returns (reference, other)."""
+    valid = sorted(
+        (lap for lap in session.laps if lap.is_valid and not lap.is_anomalous),
+        key=lambda lap: lap.lap_time_s,
+    )
+    ref, other = valid[0], valid[1]
+    if speed is not None:
+        ref.grid["speed"] = speed.copy()
+    other.grid["speed"] = ref.grid["speed"].copy()
+    clock = np.linspace(0.0, ref.lap_time_s, GRID_N, endpoint=False) + 0.006
+    clock -= clock[0]
+    ref.grid["elapsed_s"] = clock
+    other.grid["elapsed_s"] = clock * slower
+    other.lap_time_s = ref.lap_time_s * slower
+    return ref, other
+
+
+def test_delta_time_reads_each_laps_own_clock():
+    session = _synthetic_session()
+    ref, other = _same_speed_slower_clock(session)
+
+    lap = delta_time.compute(session)["laps"][str(other.lap_number)]
+    assert lap["final_delta_s"] == pytest.approx(0.02 * ref.lap_time_s, abs=1e-3)
+    assert lap["delta_curve_s"][500] == pytest.approx(
+        0.02 * ref.grid["elapsed_s"][500], abs=1e-3
+    )
+
+
+def test_corner_sections_read_each_laps_own_clock():
+    session = _synthetic_session()
+    speed, _ = _dip_profile(depth_min=20.0)
+    ref, other = _same_speed_slower_clock(session, speed=speed)
+
+    payload = corner_sections.compute(session)
+    corner = payload["corners"][0]
+    deltas = payload["per_lap"][str(other.lap_number)][str(corner["id"])]
+    i0 = int(np.flatnonzero(ref.grid["grid_pct"] >= corner["start_pct"])[0])
+    i1 = int(np.flatnonzero(ref.grid["grid_pct"] <= corner["end_pct"])[-1])
+    spent = ref.grid["elapsed_s"][i1 + 1] - ref.grid["elapsed_s"][i0]
+    assert sum(deltas) == pytest.approx(0.02 * spent, abs=2e-3)
+    assert all(d > 0 for d in deltas)
+
+
 # --------------------------------------------------------------------------- #
 # corner geometry — radius and turn direction of the driven line
 # --------------------------------------------------------------------------- #
@@ -166,13 +268,21 @@ def test_delta_time_reference_excludes_anomalous_laps():
 
 def test_delta_time_slow_lap_is_positive_and_large():
     session = _synthetic_session()
+    # The synthetic's slow lap drives at 30 m/s in the same 720 ticks as the
+    # 50 m/s laps, which no car can do: its own clock says it was not slower at
+    # all. Its clock and lap time are stretched here to agree with its speed.
+    lap3 = next(lap for lap in session.laps if lap.lap_number == 3)
+    lap3.lap_time_s *= 50.0 / 30.0
+    lap3.grid["elapsed_s"] = lap3.grid["elapsed_s"] * (50.0 / 30.0)
+
     payload = delta_time.compute(session)
     slow = payload["laps"]["3"]
     assert slow["is_valid"] is True
     assert slow["final_delta_s"] > 1.0
     assert len(slow["delta_curve_s"]) == GRID_N
-    # curve is the running integral, so its last point is the final delta
-    assert slow["delta_curve_s"][-1] == pytest.approx(slow["final_delta_s"], abs=1e-3)
+    # The curve's last point is the last grid point, one cell short of the
+    # line; the final delta is the recorded gap, just past it.
+    assert 0 < slow["final_delta_s"] - slow["delta_curve_s"][-1] < 0.05
 
 
 # --------------------------------------------------------------------------- #

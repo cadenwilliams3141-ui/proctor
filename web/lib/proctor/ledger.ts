@@ -111,6 +111,25 @@ export function elapsedCurve(trace: Trace): number[] {
   return raw.map((v) => v * scale);
 }
 
+/** A stored clock (lap_traces.elapsed_s), if it can be read as one: a
+ *  finite number per sample, starting at 0, never running backwards, and
+ *  reaching its last sample before the recorded lap time. Kept to 0.1 ms.
+ *  Anything else is null, and the lap's clock is rebuilt from its speed and
+ *  path instead (elapsedCurve): a broken clock must not become a delta. */
+export function measuredClock(values: unknown, n: number, lapTime: number): number[] | null {
+  if (!Array.isArray(values) || values.length !== n || n === 0 || !(lapTime > 0)) return null;
+  const out = new Array<number>(n);
+  let prev = 0;
+  for (let i = 0; i < n; i++) {
+    const v = Number(values[i]);
+    if (!Number.isFinite(v) || v < prev) return null;
+    out[i] = Math.round(v * 1e4) / 1e4;
+    prev = v;
+  }
+  if (out[0] !== 0 || out[n - 1] >= lapTime) return null;
+  return out;
+}
+
 /** Lap B's recorded time minus lap A's: what the cumulative delta reaches on
  *  coming round to sample 0, and what crossing the line adds to it. (Not the
  *  curve's last sample, which is one cell short of the line.) */

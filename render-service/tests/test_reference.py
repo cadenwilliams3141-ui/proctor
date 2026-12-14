@@ -81,6 +81,7 @@ class RecordingConn:
     def __init__(self):
         self.sql: list[tuple[str, tuple | dict | None]] = []
         self.copied_rows = 0
+        self.rows: list[list] = []
         self._next_id = 100
 
     def execute(self, sql, params=None):
@@ -104,6 +105,7 @@ class RecordingConn:
         class Copy:
             def write_row(self_inner, row):
                 conn.copied_rows += 1
+                conn.rows.append(row)
 
         class Cur:
             def __enter__(self_inner):
@@ -155,6 +157,17 @@ class TestIngestRoles:
         inserts = conn.statements("INSERT INTO sessions")
         assert inserts and all(p[-2:] == ("own", None) for _, p in inserts)
         assert len(merges) == len(inserts)
+
+    def test_every_trace_row_carries_the_laps_own_clock(self, wired, ibt_bytes):
+        conn, _ = wired
+        ingest.process_file(5, "t 2026-12-14 10-00-00.ibt", ibt_bytes, "caden")
+        assert _final_status(conn)[0] == "done"
+        at = 1 + ingest.TRACE_COLUMNS.index("elapsed_s")  # after lap_id
+        assert conn.rows and all(len(r) == 1 + len(ingest.TRACE_COLUMNS) for r in conn.rows)
+        for row in conn.rows:
+            clock = row[at]
+            assert len(clock) == 1000 and clock[0] == 0.0
+            assert all(b >= a for a, b in zip(clock, clock[1:]))
 
     def test_unmatched_reference_is_refused_and_stores_nothing(self, wired, ibt_bytes, monkeypatch):
         conn, merges = wired

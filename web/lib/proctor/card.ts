@@ -136,6 +136,11 @@ export interface Card {
   nameA: string;
   /** Lap A's lockups and wheelspin, from its own session's events. */
   slipsA: { total: number; spin: number; lock: number };
+  /** Whether this session's, and lap A's session's, events hold every slip
+   *  (server/shape.ts slipCountsComplete). An incomplete count is not shown
+   *  as a count. */
+  slipsComplete: boolean;
+  slipsCompleteA: boolean;
   lapDelta: number;
   split: PhaseSplit;
   corners: CornerRead[];
@@ -501,6 +506,30 @@ export function nearestCorner(corners: Corner[], pct: number): Corner | null {
   return best;
 }
 
+/** Where lap B's slips gathered: the corner with the most, said when it
+ *  holds two or more. */
+function slipsGathered(events: TrackEvent[], corners: Corner[], lapB: number): { at: string; cornerId: number | null } {
+  const counts = new Map<number, number>();
+  for (const e of events.filter((x) => x.lap_number === lapB)) {
+    const c = nearestCorner(corners, e.pct);
+    if (c) counts.set(c.id, (counts.get(c.id) ?? 0) + 1);
+  }
+  let where: number | null = null;
+  for (const [id, k] of counts) if (where == null || k > (counts.get(where) ?? 0)) where = id;
+  const whereCorner = where != null ? corners.find((c) => c.id === where) ?? null : null;
+  const at = whereCorner && (counts.get(whereCorner.id) ?? 0) >= 2 ? `, mostly at ${T(whereCorner)}` : "";
+  return { at, cornerId: where };
+}
+
+/** Lap B's slips alone, when lap A's session did not keep every slip and its
+ *  count would be a guess. */
+export function gripSentenceThisLap(events: TrackEvent[], corners: Corner[], lapB: number): { say: string; cornerId: number | null } {
+  const b = slipsOn(events, lapB);
+  const { at, cornerId } = slipsGathered(events, corners, lapB);
+  const n = b.total === 0 ? "no slips" : b.total === 1 ? "1 slip" : `${b.total} slips`;
+  return { say: `This lap had ${n}${at}; the count for your best lap is incomplete.`, cornerId };
+}
+
 /** `eventsA` are lap A's own session's events: since Phase 2 lap A can come
  *  from another session, where lap numbers mean something else entirely. */
 export function gripSentence(
@@ -513,18 +542,9 @@ export function gripSentence(
   const a = slipsOn(eventsA, lapA);
   const b = slipsOn(events, lapB);
   if (a.total === 0 && b.total === 0) return { say: "No lockups or wheelspin on this lap or on your best lap.", cornerId: null };
-  // Where this lap's slips gathered, if they gathered anywhere.
-  const counts = new Map<number, number>();
-  for (const e of events.filter((x) => x.lap_number === lapB)) {
-    const c = nearestCorner(corners, e.pct);
-    if (c) counts.set(c.id, (counts.get(c.id) ?? 0) + 1);
-  }
-  let where: number | null = null;
-  for (const [id, k] of counts) if (where == null || k > (counts.get(where) ?? 0)) where = id;
   const plural = (k: number) => (k === 0 ? "no slips" : k === 1 ? "1 slip" : `${k} slips`);
-  const whereCorner = where != null ? corners.find((c) => c.id === where) ?? null : null;
-  const at = whereCorner && (counts.get(whereCorner.id) ?? 0) >= 2 ? `, mostly at ${T(whereCorner)}` : "";
-  return { say: `Your best lap had ${plural(a.total)}; this lap had ${b.total}${at}.`, cornerId: where };
+  const { at, cornerId } = slipsGathered(events, corners, lapB);
+  return { say: `Your best lap had ${plural(a.total)}; this lap had ${b.total}${at}.`, cornerId };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -612,6 +632,11 @@ export function buildCard(input: {
   /** The session's position grid in metres (line.ts positionResolution). Sets
    *  how much the sideways gap is averaged; omitted, it is not averaged. */
   positionResolutionM?: number | null;
+  /** Whether `events` holds every slip of this session; and `eventsA`, of lap
+   *  A's. Sessions ingested before 2026-12-14 whose capped slip lists
+   *  overflowed do not. Omitted: complete. */
+  slipsComplete?: boolean;
+  slipsCompleteA?: boolean;
 }): Card {
   const { corners, a, b, clean, events } = input;
   const whoIn = input.who ?? "Your best lap";
@@ -643,6 +668,8 @@ export function buildCard(input: {
         .filter((t) => t.lap_number !== b.lap_number)
         .map((t) => (t.lap_number === base.lap_number ? { braking: 0, mid: 0, exit: 0, lap: t.lap_number } : { ...readCorners(corners, base, t, mps).split, lap: t.lap_number }))
     : [];
+  const slipsComplete = input.slipsComplete !== false;
+  const slipsCompleteA = input.eventsA ? input.slipsCompleteA !== false : slipsComplete;
   const slipPool = enough
     ? clean.filter((t) => t.lap_number !== b.lap_number).map((t) => slipsOn(events, t.lap_number).total)
     : [];
@@ -658,7 +685,13 @@ export function buildCard(input: {
   const th = voice(throttleSentence(reads, noticeM));
   const ln = voice(lineSentence(reads));
   const eventsA = input.eventsA ?? events;
-  const gp = voice(gripSentence(eventsA, events, corners, a.lap_number, b.lap_number));
+  const gp = voice<{ say: string | null; cornerId: number | null; missing?: string }>(
+    slipsComplete
+      ? slipsCompleteA
+        ? gripSentence(eventsA, events, corners, a.lap_number, b.lap_number)
+        : gripSentenceThisLap(events, corners, b.lap_number)
+      : { say: null, cornerId: null, missing: "Slip counts here are incomplete: this session was ingested before every slip was kept. Re-ingesting it from the rig counts them all." },
+  );
   const slipsA = slipsOn(eventsA, a.lap_number);
   const slipsB = slipsOn(events, b.lap_number);
   const lineMeasured = reads.filter((r) => r.apexOffsetM != null);
@@ -686,13 +719,17 @@ export function buildCard(input: {
     {
       pillar: "grip",
       say: gp.say,
+      missing: gp.missing,
       cornerId: gp.cornerId,
-      mark: {
-        value: slipsB.total === 1 ? "1 slip" : `${slipsB.total} slips`,
-        sub: `${slipsB.spin} wheelspin, ${slipsB.lock} lockup${slipsB.lock === 1 ? "" : "s"}`,
-        tone: "plain",
-      },
-      grade: enough ? gradeOf(slipsB.total, slipPool) : null,
+      mark: slipsComplete
+        ? {
+            value: slipsB.total === 1 ? "1 slip" : `${slipsB.total} slips`,
+            sub: `${slipsB.spin} wheelspin, ${slipsB.lock} lockup${slipsB.lock === 1 ? "" : "s"}`,
+            tone: "plain",
+          }
+        : { value: "—", sub: "counts incomplete", tone: "plain" },
+      // A rank among counts that are only lower bounds ranks nothing.
+      grade: enough && slipsComplete ? gradeOf(slipsB.total, slipPool) : null,
     },
   ];
 
@@ -704,6 +741,8 @@ export function buildCard(input: {
     lapB: b.lap_number,
     nameA: typeof whoIn === "string" ? whoMid : whoIn.short,
     slipsA,
+    slipsComplete,
+    slipsCompleteA,
     lapDelta,
     split,
     corners: reads,

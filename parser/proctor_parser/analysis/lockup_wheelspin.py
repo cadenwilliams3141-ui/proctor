@@ -54,11 +54,24 @@ def compute(session: ParsedSession) -> dict:
     tick_rate = session.meta.tick_rate or 60
     lockups: list[dict] = []
     wheelspin: list[dict] = []
+    # Every slip's lap and position, uncapped. The detailed lists below keep
+    # only the most severe; a lap's count must not be read off them (the
+    # 2026-12-14 audit found Road Atlanta's 204 wheelspin events arriving as
+    # 50). Every lap that was read is listed, an empty list meaning none: a
+    # lap that was not read is missing, not zero.
+    per_lap: list[dict] = []
     for lap in session.laps:
         if "speed" not in lap.raw or len(lap.raw["speed"]) == 0:
             continue
-        lockups.extend(_events(lap, tick_rate, "lockup"))
-        wheelspin.extend(_events(lap, tick_rate, "wheelspin"))
+        lap_locks = _events(lap, tick_rate, "lockup")
+        lap_spins = _events(lap, tick_rate, "wheelspin")
+        lockups.extend(lap_locks)
+        wheelspin.extend(lap_spins)
+        per_lap.append({
+            "lap": int(lap.lap_number),
+            "lockups": [e["start_pct"] for e in lap_locks],
+            "wheelspin": [e["start_pct"] for e in lap_spins],
+        })
 
     lock_total = len(lockups)
     spin_total = len(wheelspin)
@@ -74,6 +87,7 @@ def compute(session: ParsedSession) -> dict:
         "lockups": lock_kept,
         "wheelspin": spin_kept,
         "counts": {"lockup_events": lock_total, "wheelspin_events": spin_total},
+        "per_lap": per_lap,
         "common_ground": {
             "lockups": _common_ground(lock_kept, "lockup"),
             "wheelspin": _common_ground(spin_kept, "wheelspin"),

@@ -5,23 +5,35 @@ only honest way to answer it from disk telemetry is to measure the forces that
 were there. Three accelerometer channels are enough:
 
     horizontal = hypot(lat_accel, long_accel)     what the tires produced
-    vertical   = |vert_accel|                     what was pressing them down
+    vertical   = |vert_accel|                     weight, bumps, crests (below)
     mu         = horizontal / vertical            the ratio of the two
 
-That ratio is a friction coefficient in the mechanical sense — force sideways
-over force downwards — and it is MEASURED, not modelled. What it is not:
+The ratio is MEASURED, not modelled. What it is not:
 
   * It is not the tire's limit. It is the grip the driver used. A lap spent
     tiptoeing reads low because the driver asked for little, not because the
     grip was not there.
   * It is not per-tire. There is one accelerometer on the car, so this is the
     whole car's combined ratio; it cannot say which corner ran out first.
-  * vert_accel carries aerodynamic downforce, kerbs, crests and dips as well as
-    weight, so on a winged car the LOAD rises with speed. The ratio does not
-    follow it up: rubber is load sensitive and gives back less force per unit of
-    load the harder it is pressed, so a fast car reads more load, more force and
-    a LOWER mu. Both halves are reported by speed band rather than averaged away,
-    and `by_load` reports the relationship itself.
+  * It is not the tires' friction coefficient, because vert_accel is not the
+    tires' load. An accelerometer feels every force on the car but gravity, and
+    downforce is one of them: the wings push the car down and the road pushes
+    back up exactly as hard, so on a level road the channel reads 1 g at any
+    speed (0.97-1.0 g in every speed band of a GT3 session at Road Atlanta,
+    252+ km/h included). What moves it is the road's shape: a compression reads
+    more, a crest or a kerb less. Downforce raises the tires' real load unseen,
+    so on a car that has it this ratio overstates force per unit of real load,
+    more the faster it goes.
+
+What these channels CAN show of downforce is the force itself: more of it in
+faster corners is what downforce allows. `by_speed` reports force per band and
+names the band where the car made the most. It cannot separate downforce from
+which corners this track has at which speeds and how hard each was driven, so
+it describes and does not diagnose. This module used to read downforce off
+vertical g rising with speed, and the rubber's load sensitivity off the ratio
+falling as vertical g rose (until 2026-12-14). The first is compressions; the
+second happens to a tire with no load sensitivity at all, because downforce
+adds to every bin's real load unseen.
 
 Everything is self-comparison inside one session: every "high" and "low" here is
 against this driver's own numbers this session, never against a target.
@@ -45,7 +57,9 @@ _BASIS = (
 )
 _CAVEAT = (
     "this is the grip you USED, not the grip the tires had; one accelerometer "
-    "means it is a whole-car figure and cannot name a single tire"
+    "means it is a whole-car figure and cannot name a single tire; vertical g "
+    "is weight plus bumps and crests and cannot show downforce, so the ratio is "
+    "not the tires' friction coefficient on a car that has it"
 )
 _METHOD = "mu = hypot(lat_accel, long_accel) / |vert_accel|, moving ticks only"
 
@@ -73,7 +87,7 @@ _MIN_STATE_TICKS = 30
 # Ticks below this are not in the state at all; they are the structural zeros.
 _IN_STATE_G = 0.05
 
-# Speed bands for the downforce story, in m/s. Bands with fewer ticks than the
+# Speed bands for force against speed, in m/s. Bands with fewer ticks than the
 # minimum are reported as unmeasured rather than averaged from nothing.
 _SPEED_BANDS = ((0.0, 25.0), (25.0, 40.0), (40.0, 55.0), (55.0, 70.0), (70.0, 1e9))
 _MIN_BAND_TICKS = 60
@@ -248,7 +262,7 @@ def _session_block(a: dict[str, np.ndarray]) -> dict:
 
 
 def _by_speed(a: dict[str, np.ndarray]) -> dict:
-    """Grip against speed. On a winged car this is the downforce story."""
+    """Force against speed: per band, and where the car made the most."""
     bands: list[dict] = []
     for lo, hi in _SPEED_BANDS:
         in_band = (a["speed"] >= lo) & (a["speed"] < hi)
@@ -276,45 +290,30 @@ def _by_speed(a: dict[str, np.ndarray]) -> dict:
     measured = [b for b in bands if b.get("measured")]
     out: dict = {"bands": bands}
     if len(measured) >= 2:
-        low, high = measured[0], measured[-1]
-        load_change = high["median_vertical_load_g"] - low["median_vertical_load_g"]
-        mu_change = high["peak_mu"] - low["peak_mu"]
-
-        # Downforce is read off the LOAD column, not the mu column.
-        #
-        # This used to conclude "downforce" from mu rising with speed, which is
-        # the wrong signature and usually the opposite of what happens. Downforce
-        # presses the car down: it shows up as VERTICAL LOAD rising with speed.
-        # The tire's mu then FALLS as that load rises, because rubber is load
-        # sensitive — so a winged car reads more load, more cornering force, and
-        # LESS mu at speed, and the old test called that "no downforce".
-        #
-        # Median load per band is also the least confounded column here: peak mu
-        # and peak force both depend on whether the driver was cornering hard in
-        # that band, and the top band is mostly straight-line running.
-        out["fastest_vs_slowest"] = {
-            "slowest_band": low["band"],
-            "fastest_band": high["band"],
-            "load_change_g": round(load_change, 3),
-            "peak_mu_change": round(mu_change, 3),
-            "downforce_note": (
-                f"vertical load rose {load_change:.2f} g from the slowest band to "
-                "the fastest, which is what aerodynamic downforce looks like in "
-                "these channels"
-                if load_change > 0.05
-                else "vertical load did not rise with speed in this session's data"
-            ),
-            "mu_note": (
-                f"the grip ratio fell {abs(mu_change):.2f} as load rose — rubber "
-                "gives back less force per unit of load the harder it is pressed, "
-                "so more downforce and a lower ratio are the same story"
-                if mu_change < -0.05
-                else (
-                    f"the grip ratio rose {mu_change:.2f} with speed"
-                    if mu_change > 0.05
-                    else "the grip ratio held roughly level across the speed range"
-                )
-            ),
+        # Against the band where the car made the MOST force, not the fastest
+        # band. The fastest band is the straights, where little is asked of the
+        # car, so slowest-against-fastest measured the driver's asking. And
+        # nothing here is read off vertical g: it cannot show downforce (see
+        # the module header), which this block used to claim it did.
+        slowest = measured[0]
+        most = max(measured, key=lambda b: b["peak_combined_g"])
+        if most is slowest:
+            note = (
+                f"the car made its most force in the slowest band, "
+                f"{slowest['band']}: {slowest['peak_combined_g']:.2f} g"
+            )
+        else:
+            note = (
+                f"the car made {most['peak_combined_g']:.2f} g at {most['band']}, "
+                f"its most, against {slowest['peak_combined_g']:.2f} g at "
+                f"{slowest['band']}"
+            )
+        out["most_force_vs_slowest"] = {
+            "slowest_band": slowest["band"],
+            "most_force_band": most["band"],
+            "slowest_peak_combined_g": slowest["peak_combined_g"],
+            "most_force_peak_combined_g": most["peak_combined_g"],
+            "note": note,
         }
     else:
         out["finding"] = "too few populated speed bands to compare high speed against low"
@@ -322,24 +321,28 @@ def _by_speed(a: dict[str, np.ndarray]) -> dict:
 
 
 def _by_load(a: dict[str, np.ndarray]) -> dict:
-    """Horizontal force against the vertical load that produced it.
+    """Horizontal force against vertical g, binned.
 
-    This is the measurement the rest of the module is a summary of, and the one
-    a single `peak_mu` cannot carry. mu = horizontal / vertical is a RATIO, so
-    its highest values come from the ticks where the denominator was smallest —
-    a crest, a light moment over a kerb. Ranking ticks by that ratio therefore
-    finds the car at its lightest rather than at its most planted, and calling
-    the result "peak grip" reads as a claim about the tires.
+    ("load" in this block's keys is vertical g: weight plus what bumps, crests
+    and compressions add. Not the tires' load; see the module header.)
 
-    Binning by load instead asks the question that has an answer: at THIS much
-    load, how much force came back. Three things fall out of the shape:
+    mu = horizontal / vertical is a RATIO, so its highest values come from the
+    ticks where the denominator was smallest — a crest, a light moment over a
+    kerb. Ranking ticks by that ratio finds the car at its lightest rather than
+    at its most planted, and calling the result "peak grip" reads as a claim
+    about the tires. Binning by vertical g instead asks a question that has an
+    answer: at THIS much vertical g, how much force came back. What the shape
+    can show:
 
-      * how far right the bins reach   — how much load the car ever carried,
-                                          which is weight plus downforce
-      * whether the envelope bends     — rubber is load sensitive, so force per
-        below a straight line             unit of load falls as load rises
-      * how far the cloud sits below   — how much of the available grip went
-        the envelope                      unused, which is commitment, not tire
+      * how far the bins reach        — how hard compressions pressed the car
+                                         and how light crests and kerbs left it
+      * how far the cloud sits below  — how much of the force on offer at each
+        the envelope                     vertical g went unused: commitment
+
+    What it cannot show is the rubber's load sensitivity. Every bin's real load
+    carries downforce the channel cannot see, and the bins mix speeds, corners
+    and how hard each was driven, so the ratio's slope across them is described
+    (`mu_per_g_of_load`) and never read as a property of the tire.
 
     Still demonstrated grip, not tire capability: a bin the driver never pushed
     in reads low because nothing asked for more.
@@ -416,20 +419,13 @@ def _by_load(a: dict[str, np.ndarray]) -> dict:
     span = float(loads[-1] - loads[0])
     mu_change = slope * span
 
+    # Described, not diagnosed: see the docstring.
     out["mu_per_g_of_load"] = round(slope, 3)
     out["mu_change_across_load"] = round(mu_change, 3)
-    mu_drop = -mu_change
-    out["load_sensitivity_note"] = (
-        f"force per unit of load fell {mu_drop:.2f} across the {span:.2f} g of load "
-        "this session covered — the signature of load-sensitive rubber"
-        if mu_drop > 0.05
-        else (
-            f"force per unit of load rose {abs(mu_drop):.2f} as load increased, which "
-            "is not the usual direction for a tire and is worth a second session "
-            "before reading anything into it"
-            if mu_drop < -0.05
-            else "force per unit of load held roughly level across the load range"
-        )
+    out["curve_note"] = (
+        f"from the lightest bin ({first['load_g']:.2f} g vertical) to the "
+        f"heaviest ({last['load_g']:.2f} g), the most force went from "
+        f"{first['peak_horizontal_g']:.2f} g to {last['peak_horizontal_g']:.2f} g"
     )
     return out
 
@@ -629,10 +625,10 @@ def _finding(payload: dict) -> str:
         if isinstance(block, dict) and block.get("measured")
     ]
     if not measured:
-        return f"peak demonstrated grip {peak:.2f} g of force per g of load"
+        return f"peak ratio of horizontal to vertical g {peak:.2f}"
 
     strongest = max(measured, key=lambda kv: kv[1]["peak_mu"])
     return (
-        f"peak demonstrated grip was {peak:.2f} g of horizontal force per g of "
-        f"vertical load, and the highest of it came while {strongest[1]['state']}"
+        f"the ratio of horizontal to vertical g peaked at {peak:.2f}, and the "
+        f"highest of it came while {strongest[1]['state']}"
     )

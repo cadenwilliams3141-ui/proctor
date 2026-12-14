@@ -29,10 +29,13 @@ FILENAME_TS = re.compile(r"(\d{4}-\d{2}-\d{2}) (\d{2})-(\d{2})-(\d{2})")
 
 log = logging.getLogger("proctor.ingest")
 
-# Column order matches migrations/001_init.sql lap_traces.
+# lap_traces columns written per lap: 001_init.sql's, then elapsed_s (008).
+# A column a lap's grid lacks is written NULL: only abs_active and elapsed_s
+# may be, and the others are NOT NULL, so a gap there still fails the write.
 TRACE_COLUMNS = (
     "grid_pct", "speed", "throttle", "brake", "brake_raw", "steer", "gear",
     "rpm", "lat_accel", "long_accel", "lat_gps", "lon_gps", "abs_active",
+    "elapsed_s",
 )
 
 
@@ -90,7 +93,8 @@ def _write_session(
             for lap_id, lap in zip(lap_ids, ps.laps):
                 row = [lap_id]
                 for col in TRACE_COLUMNS:
-                    row.append([float(v) for v in lap.grid[col]])
+                    values = lap.grid.get(col)
+                    row.append(None if values is None else [float(v) for v in values])
                 copy.write_row(row)
 
     metrics = compute_all(ps)

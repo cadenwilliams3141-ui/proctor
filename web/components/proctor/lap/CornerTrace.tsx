@@ -11,9 +11,14 @@ import { CH, INK, dim, inkA } from "@/lib/proctor/channels";
 import { sliceWrapped } from "@/lib/proctor/lapView";
 import { useFrameCallback } from "@/lib/proctor/useScrub";
 
-/* Drawn at the width it is shown at, measured, so text is real 10px text at
-   any width rather than a scaled copy of a fixed drawing. */
-const H = 220;
+/* Drawn at the size it is shown at, measured, so text is real 10px text at
+   any size rather than a scaled copy of a fixed drawing. The height is what
+   the panel leaves it (2026-12-14): never under MIN_H, which is what it was
+   fixed at before, so a short panel looks as it did and a tall one gives the
+   corner the room instead of leaving it empty under the chart. */
+export const MIN_H = 220;
+/** At this height and above the value axis gets five lines instead of three. */
+const TALL_H = 380;
 const L = 44;
 const R = 12;
 const T = 24;
@@ -69,11 +74,17 @@ export default function CornerTrace({
   onCursor?: (i: number) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const [W, setW] = useState(720);
+  const [{ W, H }, setSize] = useState({ W: 720, H: MIN_H });
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const ro = new ResizeObserver(([e]) => setW(Math.max(320, Math.round(e.contentRect.width))));
+    const ro = new ResizeObserver(([e]) => {
+      const next = {
+        W: Math.max(320, Math.round(e.contentRect.width)),
+        H: Math.max(MIN_H, Math.round(e.contentRect.height)),
+      };
+      setSize((s) => (s.W === next.W && s.H === next.H ? s : next));
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -100,7 +111,7 @@ export default function CornerTrace({
           return step ? `H${x}V${y}` : `L${x},${y}`;
         })
         .join("");
-    const ticks = [0, 0.5, 1].map((f) => lo + (hi - lo) * f);
+    const ticks = (H >= TALL_H ? [0, 0.25, 0.5, 0.75, 1] : [0, 0.5, 1]).map((f) => lo + (hi - lo) * f);
     // Distance ticks every round number of metres that gives four or five.
     const metres = metresPerSample ? span * metresPerSample : null;
     const every = metres ? niceStep(metres / 4) : null;
@@ -111,7 +122,7 @@ export default function CornerTrace({
       }
     }
     return { pa: path(va, joins), pb: path(vb), X, Y, ticks, xticks, va, vb };
-  }, [a, b, from, to, domain, metresPerSample, step, W, joins]);
+  }, [a, b, from, to, domain, metresPerSample, step, W, H, joins]);
 
   const emit = useFrameCallback((i: number) => onCursor?.(i));
   const dragging = useRef(false);
@@ -145,12 +156,18 @@ export default function CornerTrace({
   const atB = at != null ? geom.vb[at - from] : null;
 
   return (
-    <div ref={box} style={{ width: "100%" }}>
+    /* The box takes its height from the layout, not from the drawing: the
+       drawing sits on top of it, so it cannot hold the box open as it grows.
+       In a column (PillarTabs) it fills what is left; anywhere else it is
+       MIN_H tall. */
+    <div ref={box} style={{ width: "100%", flex: "1 0 0px", minHeight: MIN_H, position: "relative" }}>
     <svg
       viewBox={`0 0 ${W} ${H}`}
       width={W}
       height={H}
       style={{
+        position: "absolute",
+        inset: 0,
         display: "block",
         cursor: onCursor ? "crosshair" : undefined,
         touchAction: onCursor ? "pan-y" : undefined,
@@ -205,7 +222,7 @@ export default function CornerTrace({
           {atB != null && Number.isFinite(atB) && (
             <circle cx={geom.X(at)} cy={geom.Y(atB)} r={3.6} fill={CH.b} stroke={INK.bg} strokeWidth={1.2} />
           )}
-          <CursorLabel x={geom.X(at)} W={W} a={atA} b={atB} fmt={fmt} />
+          <CursorLabel x={geom.X(at)} W={W} H={H} a={atA} b={atB} fmt={fmt} />
         </g>
       )}
       {markers.map((m, i) => {
@@ -236,12 +253,14 @@ export default function CornerTrace({
 function CursorLabel({
   x,
   W,
+  H,
   a,
   b,
   fmt,
 }: {
   x: number;
   W: number;
+  H: number;
   a: number | null;
   b: number | null;
   fmt: (v: number) => string;

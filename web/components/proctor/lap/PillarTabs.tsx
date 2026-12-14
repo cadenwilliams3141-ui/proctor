@@ -86,6 +86,7 @@ export default function PillarTabs({
   const ctx: Ctx = { bundle, card, a, b, read, span, apex, cursorAt, onCursor, joins };
   const grade = (p: Pillar) => card.lines.find((l) => l.pillar === p)?.grade ?? null;
   const line = state.tab === "line";
+  const cornerTab = state.tab === "braking" || state.tab === "steering" || state.tab === "throttle";
   const lineFills = line && (bundle.trackBoundary != null || bundle.trackWidth != null);
 
   return (
@@ -156,6 +157,9 @@ export default function PillarTabs({
             // The line view lays itself out to fill a height; when the session
             // has no road to draw it is one paragraph and needs none.
             ...(line ? { flex: "1 0 auto", display: "flex", minHeight: lineFills ? LINE_MIN_HEIGHT : undefined } : {}),
+            // The corner tabs are a column whose chart takes the height the
+            // panel has left (CornerTrace MIN_H and up).
+            ...(cornerTab ? { flex: "1 0 auto", display: "flex", flexDirection: "column" as const } : {}),
           }}
         >
           {state.tab === "braking" && <Braking {...ctx} />}
@@ -658,7 +662,7 @@ function Throttle({ bundle, card, a, b, read, span, apex, cursorAt, onCursor, jo
             <Stat label="Exit speed" value={kmhOf(read.exitSpeedB)} sub={`${card.nameA}: ${kmhOf(read.exitSpeedA)}`} />
             <Stat label="Exit" value={signedS(read.exit)} tone={toneOf(read.exit)} />
           </Stats>
-          <div className="seg" style={{ display: "inline-flex", marginBottom: 8 }}>
+          <div className="seg" style={{ display: "inline-flex", alignSelf: "flex-start", marginBottom: 8 }}>
             {(["throttle", "rpm", "gears"] as const).map((v) => (
               <button
                 key={v}

@@ -755,3 +755,40 @@ feedback. Also change the mustang to a Porsche 911 GT3."
   app (next/font/local) so a build never depends on Google.
 - Next 16 (with React 19.2) as its own tested upgrade; corner charts that fill their panel; saved layouts;
   the car's nose and tail.
+
+## 2026-12-14 — Corner charts fill their panel
+
+**Asked for.** The next item: the Braking, Steering and Throttle charts were a fixed 220 px, so a tall
+Corner by corner panel left empty room under them.
+
+**Built**
+- **The chart takes the height the panel has left, never less than the old 220 px.**
+  - A short panel looks and scrolls exactly as before.
+  - A tall one, or the panel filling the screen, gives the corner the room.
+  - It follows a resize both ways.
+- **How:**
+  - The three corner tabs are a flex column. The chart's box grows into the space left by the figures,
+    the lap key and "More".
+  - The chart measures its box's height as it already measured its width, and draws at that size, so its
+    text stays real 10 px text.
+  - The drawing sits on top of the box rather than inside its flow, so it can't hold the box open when
+    the panel shrinks.
+- **From 380 px up the value axis has five lines instead of three.**
+- **Other tabs:**
+  - Throttle's Throttle/RPM/Gears switch keeps its own width.
+  - The Line tab already filled its height.
+  - The Grip tab, whose chart sizes itself, is unchanged.
+
+**Checked**
+- Measured in the production build with Road Atlanta session 43 mocked in:
+  - Track first (panel 347 px): chart 220, scrolls as before, on every corner tab, with More open too.
+  - Panel filling the screen (802 px): Braking chart 565, Throttle 529, no scroll; what is left is the
+    panel's own padding.
+  - Put back, then Traces first (312 px): 220 again.
+  - No console errors.
+- Web: 388 tests, tsc and next build clean. No logic changed, so no new tests.
+- b4ff205 (stretch notes) is live on Vercel and Render; the font fetch behaved this time.
+
+**Next**
+- Saved layouts: name and keep your own panel arrangements beyond the two presets.
+- Next 16 (with React 19.2) as its own tested upgrade; the car's nose and tail.

@@ -87,11 +87,11 @@ export const FIELD_PROVENANCE: Record<string, FieldNote> = {
   },
   "live.sweep": {
     provenance: "derived",
-    note: "Position over time, reconstructed from your own speed channel: the grid is evenly spaced in distance, so the time to cross each step is that step divided by the speed you were doing, and the running total is scaled onto the lap time actually recorded. At 1× the marker reaches each point of the circuit at the moment you reached it. It is a replay of where the car was, not a re-simulation — between two stored samples the position is interpolated.",
+    note: "Position over time, reconstructed from your own speed and GPS channels: the time to cross each step of the grid is the path you drove across it divided by the speed you were doing, and the running total is scaled onto the lap time actually recorded. At 1× the marker reaches each point of the circuit at the moment you reached it. It is a replay of where the car was, not a re-simulation — between two stored samples the position is interpolated.",
   },
   "grip.mu": {
     provenance: "measured",
-    note: "Horizontal force over vertical force, both read from the accelerometers at the same instant. This is the grip you USED, not the grip the tires had — a careful lap reads low because you asked for less. One accelerometer means it is a whole-car figure and cannot name a single tire, and the vertical channel carries downforce and bumps as well as weight.",
+    note: "Horizontal force over vertical force, both read from the accelerometers at the same instant. This is the grip you USED, not the grip the tires had — a careful lap reads low because you asked for less. One accelerometer means it is a whole-car figure and cannot name a single tire. The vertical channel is weight plus bumps, crests and compressions; it cannot feel downforce (the road pushes back as hard as the wings push down), so this is not the tires' friction coefficient, and at speed it overstates force per unit of real tire load.",
   },
   "input.response": {
     provenance: "measured",

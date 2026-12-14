@@ -21,6 +21,7 @@ import {
   CARD_THRESHOLDS,
   GRADES,
   MIN_GRADED_LAPS,
+  NOTICE_METRES,
   type Card,
   type Grade,
   type Pillar,
@@ -41,9 +42,9 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 /** What each row's (i) says: how its sentence and mark were measured. */
 const FINE: Record<Pillar, string> = {
-  braking: `The braking zone runs from where the brake pedal first passes ${pct(CARD_THRESHOLDS.brakeOn)} to where it comes off, in each corner. The time is how much this lap lost or gained there, all corners added up.`,
-  steering: `Mid-corner runs from coming off the brake to being back on the throttle (${pct(CARD_THRESHOLDS.pickup)}). Lock is the most the steering wheel was turned in that corner.`,
-  throttle: `The exit runs from back on the throttle (${pct(CARD_THRESHOLDS.pickup)}) to the end of the corner. Flat out means ${pct(CARD_THRESHOLDS.full)} throttle or more.`,
+  braking: `The braking zone runs from whichever lap braked first to where the lap it’s compared with came off the brake, in each corner. A braking point is where the pedal passes ${pct(CARD_THRESHOLDS.brakeHold)} on its way past ${pct(CARD_THRESHOLDS.brakeOn)}, read between samples. Points less than ${NOTICE_METRES} m apart (or one grid step, if longer) count as level. The time is how much this lap lost or gained there, all corners added up.`,
+  steering: `Mid-corner runs from coming off the brake to being back on the throttle (${pct(CARD_THRESHOLDS.pickup)}). Lock is the most the wheel was turned into the corner; turned the other way, as in a catch, doesn’t count.`,
+  throttle: `The exit runs from back on the throttle (${pct(CARD_THRESHOLDS.pickup)}) to the end of the corner. Flat out means ${pct(CARD_THRESHOLDS.full)} throttle or more. Points less than ${NOTICE_METRES} m apart (or one grid step, if longer) count as level.`,
   line: "How far apart the two laps were across the track at the apex, from GPS. The file rounds GPS to about half a metre, so smaller gaps are not shown.",
   grip: "A slip is a lockup or a wheelspin: a wheel turning clearly slower or faster than the car is travelling. Counted per lap, by where it happened.",
 };
@@ -154,10 +155,10 @@ export default function ReportCard({
           <span style={{ font: "500 12px var(--font-heading)" }}>Where the gap went</span>
           <span style={{ flex: 1 }} />
           <Fine>
-            Each corner is cut into three: braking, the middle, and the exit, at
-            the points where {nameA} came off the brake and back on the throttle.
-            Time between corners counts as straights. The parts add up to the
-            whole gap.
+            Each corner is cut into three: braking, from whichever lap braked
+            first; the middle, from where {nameA} came off the brake; and the
+            exit, from where {nameA} was back on the throttle. Everything else
+            counts as straights. The parts add up to the whole gap.
           </Fine>
         </div>
         <div style={{ display: "flex", height: 12, borderRadius: 6, overflow: "hidden", gap: 2, background: total > 0 ? "transparent" : INK.neutral800 }}>

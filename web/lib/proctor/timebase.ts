@@ -9,24 +9,23 @@
  * │ the straights and flies through the hairpin, which is backwards.        │
  * │                                                                         │
  * │ The fix does not need a schema change or a re-ingest, because the time  │
- * │ base was never actually lost. The grid step is a fixed distance and the │
- * │ speed at each sample is recorded, so the time to cross sample i is      │
- * │ ds/v_i, and the running sum of that IS the elapsed time around the lap. │
- * │                                                                         │
- * │ ds itself is unknown here (nothing on the client carries the track      │
- * │ length in metres) and it does not need to be: it is a constant, so it   │
- * │ scales out. The curve is normalised so its total equals the lap time    │
- * │ that was actually recorded, which pins both ends to a measurement.      │
+ * │ base was never actually lost. The speed at each sample is recorded, and │
+ * │ so is where the car was, so the time to cross sample i is ds_i/v_i with │
+ * │ ds_i the path the car drove there, and the running sum of that IS the   │
+ * │ elapsed time around the lap. The curve is normalised so its total       │
+ * │ equals the lap time that was actually recorded, which pins both ends to │
+ * │ a measurement.                                                          │
  * │                                                                         │
  * │ What this is NOT: a re-simulation. Between two grid samples the         │
  * │ position is interpolated, because that is all the stored data can say.  │
  * └─────────────────────────────────────────────────────────────────────────┘
  *
- * The same integral drives the delta traces (see ledger.ts → elapsedCurve).
- * They agree by construction, which is why a lap's sweep finishes at the same
- * moment its delta curve does.
+ * The clock is the delta traces' own (ledger.ts elapsedCurve, which says how
+ * ds is measured), so a lap's sweep finishes at the same moment its delta
+ * curve does.
  */
 
+import { elapsedCurve, integrateClock } from "@/lib/proctor/ledger";
 import type { Trace } from "@/lib/proctor/types";
 
 export interface Timebase {
@@ -40,39 +39,32 @@ export interface Timebase {
   timeAt(index: number): number;
 }
 
-/** Below this a speed sample is treated as this floor rather than inverted.
- *  A sample at literally zero would take infinitely long to cross, and a spin
- *  or a stop in the middle of a lap would freeze the sweep forever. */
-const MIN_SPEED_MS = 0.5;
-
 export function buildTimebase(trace: Trace): Timebase {
   const n = trace.speed.length;
-  const elapsed = new Array<number>(Math.max(n, 1)).fill(0);
 
   if (n === 0) {
     return {
-      elapsed,
+      elapsed: [0],
       lapTime: 0,
       indexAt: () => 0,
       timeAt: () => 0,
     };
   }
 
-  // Running sum of 1/v. Each step is one grid cell, so the true increment is
-  // ds/v — and ds is a constant that the normalisation below removes.
-  let total = 0;
-  for (let i = 0; i < n; i++) {
-    elapsed[i] = total;
-    total += 1 / Math.max(trace.speed[i], MIN_SPEED_MS);
+  /* The recorded lap time wins: the clock is stretched onto it (elapsedCurve).
+     A partial lap reaches the UI with no time recorded, and scaling onto zero
+     would freeze the marker, so it keeps its own integral instead: seconds
+     when its GPS gives the path, in proportion to them when it does not. */
+  let elapsed: number[];
+  let lapTime: number;
+  if (trace.lap_time_s > 0) {
+    elapsed = elapsedCurve(trace);
+    lapTime = trace.lap_time_s;
+  } else {
+    const clock = integrateClock(trace);
+    elapsed = clock.raw;
+    lapTime = clock.total;
   }
-
-  /* Scale so the curve ends at the lap time that was actually recorded.
-     Resampling loses a little, so the raw integral does not land exactly on the
-     stopwatch; rather than let the two disagree, the measurement wins and the
-     integral is stretched onto it. */
-  const lapTime = trace.lap_time_s > 0 ? trace.lap_time_s : total;
-  const scale = total > 0 ? lapTime / total : 0;
-  for (let i = 0; i < n; i++) elapsed[i] *= scale;
 
   const indexAt = (seconds: number): number => {
     if (!Number.isFinite(seconds) || seconds <= 0) return 0;

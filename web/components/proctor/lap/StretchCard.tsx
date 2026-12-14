@@ -67,9 +67,9 @@ export default function StretchCard({
         <Fine label="How a stretch is read">
           The time is how much {nameB} lost (+) or gained (−) on {nameA} between the two ends: {nameA} took{" "}
           {read.timeA.toFixed(2)} s, {nameB} {read.timeB.toFixed(2)} s. A difference is listed only past {NOTICE.metres} m
-          (or two grid steps, if longer), {NOTICE.kmh} km/h, {NOTICE.lockDeg}° of lock, a gear, a slip, {NOTICE.lineM} m
+          (or one grid step, if longer), {NOTICE.kmh} km/h, {NOTICE.lockDeg}° of lock, a gear, a slip, {NOTICE.lineM} m
           of line or {NOTICE.g} g of cornering; the ones furthest past that line come first. Braking starts where the pedal
-          passes {pct(CARD_THRESHOLDS.brakeOn)}; flat out is {pct(CARD_THRESHOLDS.full)} throttle or more, held. Line is the
+          passes {pct(CARD_THRESHOLDS.brakeHold)} on its way past {pct(CARD_THRESHOLDS.brakeOn)}; flat out is {pct(CARD_THRESHOLDS.full)} throttle or more, held. Line is the
           gap across the road at each apex, as the card reads it. Cornering is the car&apos;s sideways force (lateral g),
           averaged over {G_SPAN_M} m and compared corner by corner. The slowest point and the cornering peak count only
           inside the stretch, not at an end.

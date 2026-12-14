@@ -20,6 +20,7 @@
  * └─────────────────────────────────────────────────────────────────────────┘
  */
 
+import { forceBySpeed } from "@/lib/proctor/grip";
 import { MATCHED_BAND_S } from "@/lib/proctor/channels";
 import { SECTION_LABEL } from "@/lib/proctor/types";
 import type {
@@ -155,9 +156,9 @@ export function explainGrip(g: GripData): Explanation[] {
   const s = g.session;
 
   out.push({
-    headline: `At its highest, the car was producing ${s.peak_mu.toFixed(2)} g of grip for every 1 g of load pressing it into the road.`,
+    headline: `The most force the car made was ${s.peak_combined_g.toFixed(2)} g, sideways and fore-aft together.`,
     detail:
-      "That figure is measured, not modelled: horizontal force from the accelerometers over the vertical force at the same instant. It is the grip you used — the tires may have had more that you never asked for.",
+      "Measured by the car's accelerometers, not modelled. It is the grip you used; the tires may have had more that you never asked for.",
   });
 
   const braking = g.states.find((st) => st.state === "braking");
@@ -171,21 +172,20 @@ export function explainGrip(g: GripData): Explanation[] {
     const best = measured.reduce((b, st) => ((st.peak_mu ?? 0) > (b.peak_mu ?? 0) ? st : b));
     const worst = measured.reduce((w, st) => ((st.peak_mu ?? 0) < (w.peak_mu ?? 0) ? st : w));
     out.push({
-      headline: `You found the most grip while ${best.state} (${best.peak_mu?.toFixed(2)} g) and the least while ${worst.state} (${worst.peak_mu?.toFixed(2)} g).`,
+      headline: `Force for each g the car felt pressing down peaked while ${best.state} (${best.peak_mu?.toFixed(2)}) and was lowest while ${worst.state} (${worst.peak_mu?.toFixed(2)}).`,
       detail:
-        "These states overlap on purpose — trail braking counts as both braking and cornering, which is exactly why they are measured separately.",
+        "These states overlap on purpose: trail braking counts as both braking and cornering. The pressing-down the car feels is its weight plus bumps and crests; downforce adds load the accelerometer cannot feel.",
     });
   }
 
-  if (g.downforce && Math.abs(g.downforce.peak_mu_change) > 0.05) {
-    const rising = g.downforce.peak_mu_change > 0;
+  // By speed: the band where the car made the most force against the slowest,
+  // never the fastest band, which is usually a straight (grip.ts forceBySpeed).
+  const bySpeed = forceBySpeed(g.bands);
+  if (bySpeed && bySpeed.top.peak_combined_g! - bySpeed.slow.peak_combined_g! >= 0.1) {
     out.push({
-      headline: rising
-        ? `The car had ${g.downforce.peak_mu_change.toFixed(2)} g more grip at ${g.downforce.fastest_band} than it did at ${g.downforce.slowest_band}.`
-        : `The car did not find more grip at speed this session — the fastest band came out ${Math.abs(g.downforce.peak_mu_change).toFixed(2)} g below the slowest.`,
-      detail: rising
-        ? "Grip that grows with speed is what aerodynamic downforce looks like in these channels. It also means the slow corners are where the car has the least to give."
-        : "Read carefully: this can mean the fast sections were driven with margin rather than that the downforce was absent.",
+      headline: `The car made ${bySpeed.top.peak_combined_g!.toFixed(2)} g at ${bySpeed.top.band}, its most, against ${bySpeed.slow.peak_combined_g!.toFixed(2)} g at ${bySpeed.slow.band}.`,
+      detail:
+        "Downforce grows with speed and lets the tires make more force, but the accelerometers cannot feel it directly, so the file cannot separate it from the corners themselves.",
     });
   }
 
@@ -194,7 +194,7 @@ export function explainGrip(g: GripData): Explanation[] {
     const best = corners.reduce((b, c) => ((c.peak_mu ?? 0) > (b.peak_mu ?? 0) ? c : b));
     const worst = corners.reduce((w, c) => ((c.peak_mu ?? 0) < (w.peak_mu ?? 0) ? c : w));
     out.push({
-      headline: `Across the lap, ${turn(best.id)} is where you reached the most grip (${best.peak_mu?.toFixed(2)} g) and ${turn(worst.id)} the least (${worst.peak_mu?.toFixed(2)} g).`,
+      headline: `Across the lap, ${turn(best.id)} is where force for each g pressing down peaked highest (${best.peak_mu?.toFixed(2)}) and ${turn(worst.id)} lowest (${worst.peak_mu?.toFixed(2)}).`,
       detail:
         "A corner low on this list is one where the car was carrying less force than it managed elsewhere — the file cannot say whether that was the corner, the tires or the lap.",
       lookAt: `${turn(worst.id)}${worst.apex_pct != null ? `, at ${(worst.apex_pct * 100).toFixed(0)}% of the lap` : ""}.`,

@@ -1,30 +1,27 @@
 "use client";
 
-/* Force against the load that produced it.
+/* Force against the vertical reading it was made at.
  *
- * ┌ WHY THIS PICTURE AND NOT A BIGGER NUMBER ───────────────────────────────┐
- * │ The grip block's headline is peak mu — horizontal force over vertical   │
- * │ load. mu is a RATIO, so its largest values come from the ticks with the │
- * │ smallest denominator: the car at its lightest, over a crest, skimming a │
- * │ kerb. Ranking ticks by that ratio finds the moments the car was least   │
- * │ planted and calls them peak grip.                                       │
+ * ┌ WHAT THE AXES ARE (corrected 2026-12-14) ───────────────────────────────┐
+ * │ Up is the most horizontal force the car made, from the accelerometers:  │
+ * │ the grip it used. Across is the vertical accelerometer, which is the    │
+ * │ car's weight plus what bumps, crests and compressions add. It is NOT    │
+ * │ the tires' load: downforce presses the car down and the road pushes     │
+ * │ back just as hard, so the accelerometer cannot feel it, and at speed    │
+ * │ the tires carry more than this axis shows (lib/proctor/grip.ts). An     │
+ * │ earlier version read "weight plus downforce" off this axis and called   │
+ * │ the curve's bend load-sensitive rubber. Neither is in these channels.   │
  * │                                                                         │
- * │ Binning by load asks the question that has an answer instead: at THIS   │
- * │ much load, how much force came back. Plotted, three things are legible  │
- * │ at once that no scalar carries:                                         │
- * │                                                                         │
- * │   how far right the line reaches  — the load the car ever carried,      │
- * │                                     which is weight plus downforce      │
- * │   whether the line bends below    — rubber is load sensitive; force per │
- * │   a straight ray                    unit of load falls as load rises    │
- * │   how far the line sits under     — grip left unused. That is           │
- * │   the ray it started on             commitment, not tire.               │
+ * │ What the picture does show: how much force the car made when the road  │
+ * │ was pressing it down harder (a compression) or lighter (a crest), and   │
+ * │ why peak mu, force over this reading, is a poor headline. A ratio peaks │
+ * │ where its denominator is smallest: over a crest, skimming a kerb.       │
  * └─────────────────────────────────────────────────────────────────────────┘
  *
- * The reference rays are lines of constant mu (y = mu·x). If grip were
- * load-independent the measured line would run straight along one of them. It
- * does not, and the gap between where it starts and where it ends IS the
- * finding — which is why they are drawn rather than described.
+ * The reference rays are lines of constant ratio (y = r·x), drawn for scale.
+ * The sentence under the plot describes the two ends of the line and nothing
+ * more (grip.ts describeLoadCurve); the parser's own note on the curve read
+ * rubber off it, and is not shown.
  *
  * Single series, so no legend box: the title says what is plotted. Bins too
  * sparse to trust are drawn hollow rather than dropped, because a missing point
@@ -37,15 +34,13 @@ import { useMemo, useState } from "react";
 import Caveat, { Eyebrow } from "@/components/proctor/ui/Caveat";
 import Panel from "@/components/proctor/ui/Panel";
 import { CH, dim, inkA } from "@/lib/proctor/channels";
+import { describeLoadCurve, loadBins, SPARSE_TICKS } from "@/lib/proctor/grip";
 import type { GripData, GripLoadBin } from "@/lib/proctor/types";
 
 const VBW = 560;
 const VBH = 330;
 const PAD = { top: 18, right: 54, bottom: 40, left: 46 };
 
-/** Below this a bin is drawn hollow: measured, but thin enough that the reader
- *  should weigh it less. The module's own slope already weights by tick count. */
-const SPARSE_TICKS = 120;
 
 export default function GripLoadCurve({ grip }: { grip: GripData }) {
   const [hover, setHover] = useState<number | null>(null);
@@ -54,10 +49,7 @@ export default function GripLoadCurve({ grip }: { grip: GripData }) {
   const curve = grip.byLoad;
 
   const geom = useMemo(() => {
-    const bins = (curve?.bins ?? []).filter(
-      (b): b is GripLoadBin & { peak_horizontal_g: number } =>
-        b.measured && typeof b.peak_horizontal_g === "number",
-    );
+    const { bins } = loadBins(curve);
     if (bins.length < 2) return null;
 
     const loads = bins.map((b) => b.load_g);
@@ -98,7 +90,7 @@ export default function GripLoadCurve({ grip }: { grip: GripData }) {
 
   if (!curve || !curve.measured || !geom) {
     return (
-      <Panel title="Force against the load that made it" padding="var(--space-4)">
+      <Panel title="Force against vertical g" padding="var(--space-4)">
         <div style={{ fontSize: 12, color: dim(55), lineHeight: 1.6 }}>
           {curve?.reason ??
             "This session was ingested before the grip-against-load curve existed. Re-ingesting it from the rig computes it from the same bytes."}
@@ -119,14 +111,16 @@ export default function GripLoadCurve({ grip }: { grip: GripData }) {
 
   return (
     <Panel
-      title="Force against the load that made it"
-      sub="every moving tick, binned by vertical load"
+      title="Force against vertical g"
+      sub="every moving tick, binned by the vertical accelerometer"
       padding="var(--space-4)"
       foot={
         <Caveat>
-          Still the grip you used, not the grip the tires had. A bin you never
-          pushed in reads low because nothing asked for more — which is why the
-          line sitting under a ray is a statement about commitment, not rubber.
+          Vertical g is the car&apos;s weight plus bumps, crests and
+          compressions. Downforce doesn&apos;t show in it: the road pushes back
+          as hard as the wings push down, so at speed the tires carry more load
+          than this axis says. The force is the grip you used, not the grip the
+          tires had.
         </Caveat>
       }
     >
@@ -134,7 +128,7 @@ export default function GripLoadCurve({ grip }: { grip: GripData }) {
         viewBox={`0 0 ${VBW} ${VBH}`}
         style={{ width: "100%", height: "auto", display: "block", overflow: "visible" }}
         role="img"
-        aria-label={`Peak horizontal force against vertical load. ${curve.load_sensitivity_note ?? ""}`}
+        aria-label={`Peak horizontal force against vertical g. ${describeLoadCurve(curve) ?? ""}`}
         onPointerLeave={() => setHover(null)}
       >
         {/* Constant-mu rays. Hairline, solid, recessive — reference, not data. */}
@@ -292,23 +286,14 @@ export default function GripLoadCurve({ grip }: { grip: GripData }) {
       <p style={{ margin: "6px 0 0", fontSize: 10.5, lineHeight: 1.55, color: dim(40) }}>
         Hollow points hold fewer than {SPARSE_TICKS} ticks — measured, but thin
         enough to weigh lightly, so the line joins only the rest. The faint rays
-        are lines of constant ratio; a tire that did not care about load would
-        track along one.
+        are lines of constant ratio, force over vertical g, for scale.
       </p>
 
       <div style={{ marginTop: "var(--space-3)" }}>
         <Eyebrow size={9.5}>what the shape says</Eyebrow>
         <p style={{ margin: "5px 0 0", fontSize: 12, lineHeight: 1.6, color: dim(66) }}>
-          {curve.load_sensitivity_note}
+          {describeLoadCurve(curve)}
         </p>
-        {curve.mu_per_g_of_load != null && (
-          <p style={{ margin: "4px 0 0", fontSize: 11, lineHeight: 1.55, color: dim(44) }}>
-            Fitted across every bin and weighted by how many ticks each holds, so the
-            thin bins at the ends cannot set the direction on their own:{" "}
-            <span className="num">{curve.mu_per_g_of_load.toFixed(2)}</span> of ratio
-            per g of load.
-          </p>
-        )}
       </div>
 
       {/* Tooltips enhance, never gate: every plotted value is also here. */}

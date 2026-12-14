@@ -16,13 +16,14 @@
  * never graded (grades rank real laps, card.ts), and the driver's progress
  * never counts it.
  *
- * ITS CLOCK. Every driven lap's clock is rebuilt from its speed and scaled to
- * its recorded time (ledger.elapsedCurve), and that scale differs from lap to
- * lap with the length each one drove. One scale across a joined lap put a
- * corner's share up to 68 ms away from the lap it came from (Miami, measured).
- * So the joined lap carries its own clock (`elapsed_s`): stretch by stretch,
- * the clock of the lap that supplied it. Its corner times are its source laps'
- * corner times exactly, and they add up to the card's ideal time. */
+ * ITS CLOCK. Every driven lap's clock is rebuilt from its speed and the path
+ * it drove, and scaled to its recorded time (ledger.elapsedCurve); that scale
+ * differs a little from lap to lap. One scale across a joined lap put a
+ * corner's share up to 68 ms away from the lap it came from (Miami, measured,
+ * when the clock still ignored the path). So the joined lap carries its own
+ * clock (`elapsed_s`): stretch by stretch, the clock of the lap that supplied
+ * it. Its corner times are its source laps' corner times exactly, and they add
+ * up to the card's ideal time. */
 
 import { idealLap, type IdealLap } from "@/lib/proctor/card";
 import { cornerBoundaries, elapsedCurve } from "@/lib/proctor/ledger";

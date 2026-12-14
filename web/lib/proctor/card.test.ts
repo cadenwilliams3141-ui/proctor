@@ -226,3 +226,150 @@ describe("idealLap", () => {
     expect(idealLap([corner], [best], best.lap_time_s)).toBeNull();
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The 2026-12-14 audit: each of these failed before its fix.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Recompute a test lap's recorded time after its speed was changed. */
+function retimed(t: Trace): Trace {
+  return { ...t, lap_time_s: t.speed.reduce((s, v) => s + LEN / N / v, 0) };
+}
+
+describe("readCorners, phase cuts", () => {
+  // A corner whose share starts long before anyone brakes, as Road Atlanta's
+  // first detected corner does: its window opens 0.08 into the lap and the
+  // brakes come on at 0.19.
+  const long: Corner = { id: 1, start_pct: 0.25, apex_pct: 0.5, end_pct: 0.6, radius_m: 40, dir: "left" };
+
+  it("does not bill a slower run down the approach to braking", () => {
+    // Lap B is 2 m/s slower from 0.26 until both laps brake at 0.40, and
+    // identical from there on: its braking zone cost nothing.
+    const slow = retimed({ ...best, lap_number: 9, speed: best.speed.map((v, i) => (i >= 260 && i < 400 ? v - 2 : v)) });
+    const { reads, split, lapDelta } = readCorners([long], best, slow, LEN / N);
+    expect(lapDelta).toBeGreaterThan(0.1);
+    expect(Math.abs(reads[0].braking)).toBeLessThan(0.004);
+    expect(split.straights).toBeCloseTo(lapDelta, 3);
+  });
+
+  it("starts the braking zone where the first of the two laps braked", () => {
+    // `early` braked from 0.38, the best lap from 0.40, so the zone runs from
+    // 0.38. Slowing `early` down the approach before that changes the
+    // straights by what it cost, and the braking zone not at all.
+    const plain = readCorners([long], best, early, LEN / N);
+    const slowIn = retimed({ ...early, speed: early.speed.map((v, i) => (i >= 260 && i < 380 ? v - 2 : v)) });
+    const both = readCorners([long], best, slowIn, LEN / N);
+    expect(plain.reads[0].braking).toBeGreaterThan(0.05);
+    // To a hundredth of a millisecond: each lap's clock is scaled onto its own
+    // recorded time, which moves every sample by a few parts in ten million.
+    expect(both.reads[0].braking).toBeCloseTo(plain.reads[0].braking, 5);
+    expect(both.split.straights - plain.split.straights).toBeCloseTo(slowIn.lap_time_s - early.lap_time_s, 5);
+  });
+
+  it("closes on the recorded lap gap", () => {
+    const { lapDelta } = readCorners([corner], best, early, LEN / N);
+    expect(lapDelta).toBeCloseTo(early.lap_time_s - best.lap_time_s, 12);
+  });
+});
+
+describe("readCorners, points between grid samples", () => {
+  /** A brake that ramps from 0 to full over 10 samples from `x0`. */
+  const ramped = (t: Trace, lapNumber: number, x0: number): Trace => {
+    const brake = t.brake.map((_, i) => (i >= 380 && i < 480 ? Math.min(1, Math.max(0, (i - x0) / 10)) : 0));
+    return { ...t, lap_number: lapNumber, brake, brake_raw: brake };
+  };
+
+  it("places a braking point between samples, not on the next one", () => {
+    // Braking points 1.5 samples apart: 4.5 m on a 3 m grid. Whole samples
+    // can only say 3 m or 6 m.
+    const a = ramped(best, 5, 401.5);
+    const b = ramped(best, 9, 400);
+    const { reads } = readCorners([corner], a, b, LEN / N);
+    expect(reads[0].brakeAtA! - reads[0].brakeAtB!).toBeCloseTo(4.5, 1);
+  });
+});
+
+describe("buildCard, what counts as a difference", () => {
+  it("does not print a braking difference inside the grid's resolution", () => {
+    // One sample apart (3 m): within one step of the grid and under 5 m.
+    const a = lap({ lap: 5, brakeOn: 0.401, vMin: 22, pickup: 0.52, full: 0.6 });
+    const b = lap({ lap: 9, brakeOn: 0.4, vMin: 21, pickup: 0.52, full: 0.6 });
+    const card = buildCard({ corners: [corner], a, b, clean: [a, b], events: [] });
+    expect(card.lines.find((l) => l.pillar === "braking")!.say).not.toMatch(/\d+ m (later|earlier)/);
+  });
+});
+
+describe("grades, the middle of the field", () => {
+  it("spreads the letters evenly instead of piling laps into F", () => {
+    const all = Array.from({ length: 11 }, (_, i) => i / 10);
+    const letters = all.map((v) => gradeOf(v, all.filter((x) => x !== v)));
+    const count = (g: string) => letters.filter((l) => l === g).length;
+    expect([count("A"), count("B"), count("C"), count("D"), count("F")]).toEqual([2, 2, 3, 2, 2]);
+  });
+
+  it("gives the fifth of six laps a D", () => {
+    const all = [1, 2, 3, 4, 5, 6];
+    expect(gradeOf(5, [1, 2, 3, 4, 6])).toBe("D");
+    expect(gradeOf(6, all.slice(0, 5))).toBe("F");
+    expect(gradeOf(1, all.slice(1))).toBe("A");
+  });
+});
+
+describe("readCorners, steering lock", () => {
+  it("does not count a catch in the other direction as lock", () => {
+    // Both laps hold the same left lock; lap B also snaps the wheel the other
+    // way for two samples (a slide caught). That is not more lock into a left.
+    const steer = best.steer.map((v, i) => (i === 560 || i === 561 ? -2.2 : v));
+    const caught = { ...best, lap_number: 9, steer };
+    const { reads } = readCorners([corner], best, caught, LEN / N);
+    expect(reads[0].lockB).toBeCloseTo(reads[0].lockA, 6);
+  });
+
+  it("reads lock either way when the corner has no direction", () => {
+    const steer = best.steer.map((v, i) => (i === 560 ? -2.2 : v));
+    const caught = { ...best, lap_number: 9, steer };
+    const { reads } = readCorners([{ ...corner, dir: null }], best, caught, LEN / N);
+    expect(reads[0].lockB).toBeCloseTo((2.2 * 180) / Math.PI, 6);
+  });
+});
+
+describe("readCorners, a window holding more than one turn", () => {
+  // The detected corner can hold several turns (Miami's "T3" ran 0.55 to
+  // 0.78 of the lap). Lap A is slowest in the second turn, lap B in the first.
+  const twoTurns: Corner = { id: 1, start_pct: 0.28, apex_pct: 0.35, end_pct: 0.75, radius_m: 40, dir: "left" };
+  /** Speed dips at 0.35 and 0.65, braking from on1 and on2. */
+  const dips = (lapNumber: number, on1: number, v1: number, on2: number, v2: number): Trace => {
+    const t = lap({ lap: lapNumber, brakeOn: 0.4, vMin: 22, pickup: 0.52, full: 0.6 });
+    const speed = t.speed.map((_, i) => {
+      const p = i / N;
+      const dip = (on: number, apex: number, v: number) =>
+        p >= on && p <= apex ? 60 - ((60 - v) * (p - on)) / (apex - on) : p > apex && p <= apex + 0.06 ? v + ((60 - v) * (p - apex)) / 0.06 : 60;
+      return Math.min(dip(on1, 0.35, v1), dip(on2, 0.65, v2));
+    });
+    const brake = speed.map((_, i) => {
+      const p = i / N;
+      return (p >= on1 && p < 0.34) || (p >= on2 && p < 0.64) ? 1 : 0;
+    });
+    return retimed({ ...t, speed, brake, brake_raw: brake, throttle: brake.map((b) => (b ? 0 : 1)) });
+  };
+
+  it("compares the braking for the same turn, not each lap's slowest one", () => {
+    const a = dips(5, 0.3, 27, 0.6, 25); // slowest at 0.65
+    const b = dips(9, 0.298, 26, 0.598, 28); // slowest at 0.35; brakes 2 samples earlier at both
+    const { reads } = readCorners([twoTurns], a, b, LEN / N);
+    expect(reads[0].brakeAtA! - reads[0].brakeAtB!).toBeCloseTo(6, 0);
+    // Slowest points from the same turn too: A's 25 against B's 28 at 0.65.
+    expect((reads[0].minSpeedB - reads[0].minSpeedA) * 1).toBeCloseTo(3, 0);
+  });
+});
+
+describe("sentences when this lap was quicker", () => {
+  it("does not call a phase this lap gained time in 'close to your best lap'", () => {
+    // `early` read as lap A against `best`: the lap being read is the one
+    // that braked later, and gained time braking.
+    const card = buildCard({ corners: [corner], a: early, b: best, clean: [best, early], events: [] });
+    const braking = card.lines.find((l) => l.pillar === "braking")!;
+    expect(braking.mark.tone).toBe("gain");
+    expect(braking.say).not.toMatch(/close to/);
+  });
+});

@@ -19,26 +19,103 @@ import type {
 import { MATCHED_BAND_S } from "@/lib/proctor/channels";
 import { SECTION_LABEL } from "@/lib/proctor/types";
 
-/** Elapsed time at each grid point.
+/** Below this a speed sample is read as this floor rather than inverted: a
+ *  sample at zero (a spin, a stop) would otherwise take forever to cross. */
+export const MIN_SPEED_MS = 0.5;
+
+/** A GPS step this far from the lap's median step is not the car moving: a
+ *  dropout, a glitch, or the open end of a lap whose path does not close. */
+const STEP_PLAUSIBLE: readonly [number, number] = [0.25, 4];
+/** More implausible steps than this share of the lap and its GPS is not
+ *  trusted for distance at all. */
+const STEP_BAD_SHARE = 0.05;
+
+/** How far the car drove across each grid sample, in metres, from its own GPS.
  *
- *  The grid is uniform in DISTANCE, so dt = ds/v. Integrating that gives a lap
- *  time which will not land exactly on the recorded lap_time_s — resampling
- *  loses a little. Rather than let the two disagree, the curve is scaled so its
- *  total IS the recorded lap time. The endpoint of a delta between two laps is
- *  then exactly the difference of their recorded times, which is what the
- *  headline number on screen claims it is. */
-export function elapsedCurve(trace: Trace): number[] {
-  // A lap that carries its own clock (the joined ideal lap) is read by it.
-  if (trace.elapsed_s && trace.elapsed_s.length === trace.speed.length) return trace.elapsed_s;
-  const n = trace.speed.length;
+ *  The grid is uniform in the sim's lap distance, which is measured along the
+ *  track, not along the car: a lap that runs wide through a hairpin drives
+ *  further between the same two grid points, at the same speed, and takes
+ *  longer. So the step is the car's own path: half the way to the previous
+ *  position plus half the way to the next (the lap closes, so the last sample's
+ *  next is the first).
+ *
+ *  Measured on the Long Beach golden file, a clock with a fixed step put a
+ *  corner up to 880 ms away from one built on the path, with the sign flipped
+ *  (corner 8, a lap that drove 13.7 m more). Against a simulated car with a
+ *  known clock, the fixed step was out by up to 320 ms per corner and the path
+ *  by under 13 ms (28 ms with positions stored at single precision).
+ *
+ *  null when the GPS cannot say: missing, or more than STEP_BAD_SHARE of the
+ *  steps implausible. A step that is implausible on its own is read as the
+ *  lap's median step. */
+export function drivenSteps(t: Trace): number[] | null {
+  const n = t.speed.length;
+  if (n < 10 || t.lat_gps.length !== n || t.lon_gps.length !== n) return null;
+  const lat0 = t.lat_gps[0];
+  if (!Number.isFinite(lat0) || Math.abs(lat0) > 89) return null;
+  const sx = 111320 * Math.cos((lat0 * Math.PI) / 180);
+  const seg = new Array<number>(n);
+  for (let i = 0; i < n; i++) {
+    const j = i + 1 === n ? 0 : i + 1;
+    seg[i] = Math.hypot((t.lon_gps[j] - t.lon_gps[i]) * sx, (t.lat_gps[j] - t.lat_gps[i]) * 111320);
+  }
+  const sorted = seg.filter((s) => Number.isFinite(s)).sort((x, y) => x - y);
+  if (sorted.length < n * (1 - STEP_BAD_SHARE)) return null;
+  const med = sorted[sorted.length >> 1];
+  if (!(med > 0)) return null;
+  const lo = med * STEP_PLAUSIBLE[0];
+  const hi = med * STEP_PLAUSIBLE[1];
+  let bad = 0;
+  for (let i = 0; i < n; i++) {
+    if (!(seg[i] >= lo && seg[i] <= hi)) {
+      seg[i] = med;
+      bad++;
+    }
+  }
+  if (bad > n * STEP_BAD_SHARE) return null;
+  const out = new Array<number>(n);
+  for (let i = 0; i < n; i++) out[i] = 0.5 * (seg[i === 0 ? n - 1 : i - 1] + seg[i]);
+  return out;
+}
+
+/** The lap's clock before it is pinned to the stopwatch: the running sum of
+ *  step / speed, each sample crossed at its own speed. `raw[i]` is the time to
+ *  reach sample i from sample 0; `total` is the time to come round to sample 0
+ *  again. With GPS steps both are seconds; without, they are only in
+ *  proportion to time, and `metres` is false. */
+export function integrateClock(t: Trace): { raw: number[]; total: number; metres: boolean } {
+  const n = t.speed.length;
+  const steps = drivenSteps(t);
   const raw = new Array<number>(n).fill(0);
   let acc = 0;
   for (let i = 0; i < n; i++) {
     raw[i] = acc;
-    acc += 1 / Math.max(trace.speed[i], 0.5);
+    acc += (steps ? steps[i] : 1) / Math.max(t.speed[i], MIN_SPEED_MS);
   }
-  const scale = acc > 0 ? trace.lap_time_s / acc : 0;
+  return { raw, total: acc, metres: steps != null };
+}
+
+/** Elapsed time at each grid point, from sample 0.
+ *
+ *  dt = ds/v, with ds the path the car drove (drivenSteps). Integrating that
+ *  will not land exactly on the recorded lap_time_s — resampling loses a
+ *  little — so the curve is scaled until coming round to sample 0 again takes
+ *  the recorded lap time. A lap gap read off two of these is then the
+ *  difference of the recorded times, which is what the headline claims.
+ *
+ *  A lap that carries its own clock (`elapsed_s`) is read by that clock. */
+export function elapsedCurve(trace: Trace): number[] {
+  if (trace.elapsed_s && trace.elapsed_s.length === trace.speed.length) return trace.elapsed_s;
+  const { raw, total } = integrateClock(trace);
+  const scale = total > 0 ? trace.lap_time_s / total : 0;
   return raw.map((v) => v * scale);
+}
+
+/** Lap B's recorded time minus lap A's: what the cumulative delta reaches on
+ *  coming round to sample 0, and what crossing the line adds to it. (Not the
+ *  curve's last sample, which is one cell short of the line.) */
+export function recordedGap(a: Trace, b: Trace): number {
+  return b.lap_time_s - a.lap_time_s;
 }
 
 /** Cumulative time lost by lap B against lap A at each point of the lap.
@@ -111,7 +188,7 @@ export function buildLedger(
   // Reading the cumulative curve across a window that crosses the start/finish
   // line would subtract the whole lap's delta. Unwrap by adding the lap total
   // back on for the part that has already crossed.
-  const lapDelta = delta[n - 1];
+  const lapDelta = recordedGap(a, b);
   const readAt = (i: number): number => {
     const k = wrap(i);
     return i < 0 ? delta[k] - lapDelta : i >= n ? delta[k] + lapDelta : delta[k];

@@ -152,7 +152,9 @@ describe("the notes", () => {
 
   it("pairs braking runs that start before the stretch", () => {
     const p = new Array(100).fill(0).map((_, i) => (i >= 20 && i < 40 ? 1 : 0));
-    expect(brakeRuns(p, 30, 60)).toEqual([{ on: 20, off: 39 }]);
+    // onAt: where the pedal rose through the hold level, between samples 19
+    // and 20 (0 → 1, so a twentieth of the way).
+    expect(brakeRuns(p, 30, 60)).toEqual([{ on: 20, off: 39, onAt: 19.05 }]);
     expect(brakeRuns(p, 50, 60)).toEqual([]);
   });
 
@@ -189,7 +191,8 @@ describe("the notes", () => {
   it("says so when nothing differs past its line", () => {
     const r = read(best);
     expect(r.top).toEqual([]);
-    expect(r.quiet).toMatch(/^Nothing else differed by more than 6 m, 2 km\/h or 5° of lock\.$/);
+    // 5 m: the floor, since one 3 m grid step is shorter. The card's rule.
+    expect(r.quiet).toMatch(/^Nothing else differed by more than 5 m, 2 km\/h or 5° of lock\.$/);
   });
 
   it("gives no distances without a lap length, and says why", () => {
@@ -296,7 +299,7 @@ describe("the line note", () => {
     const b = onCircle({ ...best, lap_number: 7 }, bump(0.2, 500));
     const r = read(b, 0.38, 0.66, { a, corners: leftCorners });
     expect(allNotes(r).some((x) => x.key === "line")).toBe(false);
-    expect(r.quiet).toBe("Nothing else differed by more than 6 m, 2 km/h, 5° of lock or 0.3 m of line.");
+    expect(r.quiet).toBe("Nothing else differed by more than 5 m, 2 km/h, 5° of lock or 0.3 m of line.");
   });
 
   it("says why it was not compared: no apex in the stretch, or no GPS", () => {
@@ -376,7 +379,7 @@ describe("the cornering note", () => {
     const a = withG(best, bump(1.8, 500));
     const close = read(withG({ ...best, lap_number: 7 }, bump(1.75, 500)), 0.38, 0.66, { a });
     expect(allNotes(close).some((x) => x.key === "g")).toBe(false);
-    expect(close.quiet).toBe("Nothing else differed by more than 6 m, 2 km/h, 5° of lock or 0.1 g.");
+    expect(close.quiet).toBe("Nothing else differed by more than 5 m, 2 km/h, 5° of lock or 0.1 g.");
     // The stretch ends before either peak: the end's value is not a peak.
     const cut = read(withG({ ...best, lap_number: 7 }, bump(1.4, 500)), 0.38, 0.47, { a });
     expect(allNotes(cut).some((x) => x.key === "g")).toBe(false);
@@ -389,5 +392,44 @@ describe("stretch titles", () => {
     expect(stretchTitle([corner, corner2], 400, 850, N)).toBe("T1 to T2");
     expect(stretchTitle([corner, corner2], 380, 420, N)).toBe("Into T1");
     expect(stretchTitle([corner, corner2], 560, 620, N)).toBe("Out of T1");
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The 2026-12-14 audit: each of these failed before its fix.
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe("the stretch, measured as the card measures", () => {
+  /** The best lap with its brake ramping from 0 to full over 10 samples from x0. */
+  const ramped = (lapNumber: number, x0: number): Trace => {
+    const brake = best.brake.map((_, i) => (i >= 420 && i < 480 ? Math.min(1, Math.max(0, (i - x0) / 10)) : 0));
+    return { ...best, lap_number: lapNumber, brake, brake_raw: brake };
+  };
+
+  it("places braking points between samples", () => {
+    // 2.5 samples apart: 7.5 m. Whole samples can say only 6 m or 9 m.
+    const r = readStretch({
+      stretch: { from: 0.38, to: 0.66 },
+      a: ramped(4, 442.5),
+      b: ramped(7, 440),
+      corners: [corner, corner2],
+      events: [],
+      metresPerSample: MPS,
+      who: "Your best lap",
+    });
+    expect([...r.top, ...r.more].find((x) => x.key === "brake")?.say).toBe("braked 8 m later");
+  });
+
+  it("does not count a catch the other way as lock, in a stretch of left-handers", () => {
+    const steer = best.steer.map((v, i) => (i === 560 || i === 561 ? -2.2 : v));
+    const r = read({ ...best, lap_number: 7, steer });
+    expect([...r.top, ...r.more].some((x) => x.key === "lock")).toBe(false);
+  });
+
+  it("reads lock either way across corners that turn both ways", () => {
+    // 0.38 to 0.9 holds the left at 0.5 and the right at 0.78.
+    const steer = best.steer.map((v, i) => (i === 560 ? -2.2 : v));
+    const r = read({ ...best, lap_number: 7, steer }, 0.38, 0.9);
+    expect([...r.top, ...r.more].find((x) => x.key === "lock")?.say).toMatch(/^\d+° less lock$/);
   });
 });

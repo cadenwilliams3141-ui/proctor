@@ -79,7 +79,7 @@ export interface Trace {
   /** Seconds from the line at the start of each sample, when the lap carries
    *  its own clock. Only the joined ideal lap does (lib/proctor/ideal.ts): its
    *  clock is its source laps' own clocks, stretch by stretch. Every driven
-   *  lap's is rebuilt from its speed by ledger.elapsedCurve. */
+   *  lap's is rebuilt from its speed and its GPS path by ledger.elapsedCurve. */
   elapsed_s?: number[];
 }
 
@@ -348,9 +348,8 @@ export interface GripCorner {
   dir?: "left" | "right";
 }
 
-/** Demonstrated grip: horizontal force over vertical load, both measured.
- *  It is the grip that was USED, never the grip the tires had. */
-/** One bin of the grip-against-load curve.
+/** One bin of the grip-against-load curve. "Load" here is the vertical
+ *  accelerometer: weight plus bumps and crests, never downforce (grip.ts).
  *
  *  The curve is the measurement the rest of the grip block summarises. A single
  *  `peak_mu` cannot carry it: mu is a RATIO, so its largest values come from the
@@ -374,9 +373,14 @@ export interface GripLoadCurve {
   load_range_g?: [number, number];
   lightest_bin?: { load_g: number; peak_mu: number };
   heaviest_bin?: { load_g: number; peak_mu: number };
-  /** Tick-weighted slope of mu against load. Negative = load-sensitive rubber. */
+  /** Tick-weighted slope of mu against vertical g. Not a reading of the rubber:
+   *  vertical g leaves downforce out (lib/proctor/grip.ts), and the bins mix
+   *  corners and demands. Not shown. */
   mu_per_g_of_load?: number;
   mu_change_across_load?: number;
+  /** The parser's note on the curve. Sessions ingested before 2026-12-14 read
+   *  load-sensitive rubber off it, which these channels cannot show, so it is
+   *  never displayed: grip.ts describeLoadCurve says what the ends measured. */
   load_sensitivity_note?: string;
 }
 
@@ -412,12 +416,13 @@ export interface GripData {
   } | null;
   byLoad: GripLoadCurve | null;
   bands: GripBand[];
-  /** Grip rising with speed is what downforce looks like in these channels. */
+  /** The parser's slowest-against-fastest band comparison. The fastest band
+   *  is usually a straight, so it is not read (grip.ts forceBySpeed compares
+   *  the band with the most force instead), and its load change cannot show
+   *  downforce: the vertical accelerometer does not feel it. */
   downforce: {
     slowest_band: string;
     fastest_band: string;
-    /** Load rising with speed IS the downforce signature. mu falling is the
-     *  tire's load sensitivity answering it, not an absence of downforce. */
     load_change_g: number;
     peak_mu_change: number;
     downforce_note: string;

@@ -10,9 +10,13 @@
  * how small "nothing" is.
  *
  * WHAT COUNTS AS STANDING OUT. A difference is shown only past NOTICE: 5 m (or
- * two grid samples, whichever is longer, since one sample is the grid's own
- * resolution), 2 km/h, 5° of lock, one gear, one slip, 0.3 m of line at an
- * apex, 0.1 g of cornering. The notes are ranked by
+ * one grid step, whichever is longer: card.ts noticeMetres, the card's own
+ * rule), 2 km/h, 5° of lock, one gear, one slip, 0.3 m of line at an apex,
+ * 0.1 g of cornering. Braking and throttle points are read between samples,
+ * where the pedal rose through its level (card.ts crossing), as the card
+ * reads them. Lock is the wheel turned into the corner (card.ts lockInto)
+ * when the corners the stretch holds all turn the same way; either way when
+ * they do not. The notes are ranked by
  * how many times past that line each one is, the top three are shown, and they
  * are put back in road order so they read along the stretch. The ranking only
  * chooses what to show first; it is not a claim about which one cost the time.
@@ -36,7 +40,18 @@
  * Pure, over the shared distance grid, so it is tested. A stretch never wraps
  * across the line: it is dragged out on a chart that runs line to line. */
 
-import { CARD_THRESHOLDS, MIN_OFFSET_M, pedal, readCorners, slipsOn } from "@/lib/proctor/card";
+import {
+  CARD_THRESHOLDS,
+  MIN_OFFSET_M,
+  NOTICE_METRES,
+  PAIR_SAMPLES,
+  crossing,
+  lockInto,
+  noticeMetres,
+  pedal,
+  readCorners,
+  slipsOn,
+} from "@/lib/proctor/card";
 import { MATCHED_BAND_S } from "@/lib/proctor/channels";
 import { cornerLabel, cornerName } from "@/lib/proctor/cornerNames";
 import { cornerBoundaries, cornerWindows, deltaCurve, elapsedCurve } from "@/lib/proctor/ledger";
@@ -53,15 +68,13 @@ export interface Stretch {
 export const MIN_STRETCH_SAMPLES = 4;
 
 /** How big a difference has to be to be shown. Quoted by the (i). */
-export const NOTICE = { metres: 5, kmh: 2, lockDeg: 5, lineM: MIN_OFFSET_M, g: 0.1 } as const;
+export const NOTICE = { metres: NOTICE_METRES, kmh: 2, lockDeg: 5, lineM: MIN_OFFSET_M, g: 0.1 } as const;
 
 /** Road the cornering force is averaged over before its peak is read. */
 export const G_SPAN_M = 20;
 
 const STANDARD_G = 9.80665;
 
-/** Two braking runs are the same braking zone when they start this close. */
-const PAIR_SAMPLES = 30;
 
 export interface StretchNote {
   key: "brake" | "brakes" | "min" | "entry" | "exit" | "top" | "pickup" | "full" | "lock" | "gear" | "slips" | "line" | "g";
@@ -129,13 +142,14 @@ export function toStretch(p: number, q: number, n: number): Stretch | null {
 /** Braking runs touching [i0, i1]: maximal spans above the hold level that
  *  press past the on level somewhere, as the card's brakeRun reads them. The
  *  start may sit before i0, so a stretch that begins mid-braking still pairs
- *  the two laps' braking points instead of seeing one lap's and not the other. */
-export function brakeRuns(p: number[], i0: number, i1: number): { on: number; off: number }[] {
+ *  the two laps' braking points instead of seeing one lap's and not the other.
+ *  `onAt` is where the pedal rose through the hold level, between samples. */
+export function brakeRuns(p: number[], i0: number, i1: number): { on: number; off: number; onAt: number }[] {
   const n = p.length;
   const { brakeOn, brakeHold } = CARD_THRESHOLDS;
   let i = i0;
   while (i > 0 && p[i - 1] >= brakeHold && p[i] >= brakeHold) i--;
-  const runs: { on: number; off: number }[] = [];
+  const runs: { on: number; off: number; onAt: number }[] = [];
   while (i <= i1) {
     if (p[i] < brakeHold) {
       i++;
@@ -147,7 +161,7 @@ export function brakeRuns(p: number[], i0: number, i1: number): { on: number; of
       if (p[i] >= brakeOn) pressed = true;
       i++;
     }
-    if (pressed) runs.push({ on, off: i - 1 });
+    if (pressed) runs.push({ on, off: i - 1, onAt: crossing(p, on, brakeHold, 0) });
   }
   return runs;
 }
@@ -178,10 +192,14 @@ function firstAtLeast(v: number[], from: number, to: number, level: number, hold
   return null;
 }
 
-function peakLockDeg(steer: number[], i0: number, i1: number): { deg: number; at: number } {
+/** The most lock over [i0, i1] and where, read as card.ts lockInto reads it:
+ *  into `dir` when it is known, either way when it is null. */
+function peakLockDeg(steer: number[], i0: number, i1: number, dir: Corner["dir"]): { deg: number; at: number } {
+  const sign = dir === "left" ? 1 : dir === "right" ? -1 : 0;
+  const into = (x: number) => (sign === 0 ? Math.abs(x) : sign * x);
   let at = i0;
-  for (let i = i0; i <= i1; i++) if (Math.abs(steer[i]) > Math.abs(steer[at])) at = i;
-  return { deg: (Math.abs(steer[at]) * 180) / Math.PI, at };
+  for (let i = i0; i <= i1; i++) if (into(steer[i]) > into(steer[at])) at = i;
+  return { deg: lockInto(steer, at, at, dir), at };
 }
 
 /** A gear counts once it is held this many samples. */
@@ -359,7 +377,7 @@ export function readStretch(input: {
   const eb = elapsedCurve(b);
   const change = gap[i1] - gap[i0];
   const metres = (samples: number) => (mps == null ? null : Math.abs(samples) * mps);
-  const noticeM = mps == null ? Infinity : Math.max(NOTICE.metres, 2 * mps);
+  const noticeM = mps == null ? Infinity : noticeMetres(mps);
   const lengthM = mps == null ? null : (i1 - i0) * mps;
   const multi = cornerShares(corners, gap, i0, i1).length > 1;
   // Which corner a braking point was for, said only when the stretch has more
@@ -424,7 +442,7 @@ export function readStretch(input: {
     }
     if (best < 0) continue;
     used.add(best);
-    const d = r.on - rb[best].on; // + : lap A braked further on
+    const d = r.onAt - rb[best].onAt; // + : lap A braked further on
     if (brake == null || Math.abs(d) > Math.abs(brake.d)) brake = { d, at: Math.min(r.on, rb[best].on) };
   }
   if (brake && mps != null) {
@@ -458,7 +476,7 @@ export function readStretch(input: {
     const fa = firstAtLeast(a.throttle, minA, i1, full, fullHold);
     const fb = firstAtLeast(b.throttle, minB, i1, full, fullHold);
     if (fa != null && fb != null) {
-      const m = metres(fb - fa)!;
+      const m = metres(crossing(b.throttle, fb, full, minB) - crossing(a.throttle, fa, full, minA))!;
       if (m >= noticeM) notes.push({ key: "full", say: `flat out ${Math.round(m)} m ${fa < fb ? "sooner" : "later"}`, score: m / noticeM, at: Math.min(fa, fb) });
     } else if (fa != null && fb == null) {
       notes.push({ key: "full", say: "went flat out; this lap didn’t", score: 2, at: fa });
@@ -468,14 +486,23 @@ export function readStretch(input: {
     const pa2 = firstAtLeast(a.throttle, minA, i1, pickup);
     const pb2 = firstAtLeast(b.throttle, minB, i1, pickup);
     if (pa2 != null && pb2 != null) {
-      const m = metres(pb2 - pa2)!;
+      const m = metres(crossing(b.throttle, pb2, pickup, minB) - crossing(a.throttle, pa2, pickup, minA))!;
       if (m >= noticeM) notes.push({ key: "pickup", say: `back on the throttle ${Math.round(m)} m ${pa2 < pb2 ? "sooner" : "later"}`, score: m / noticeM, at: Math.min(pa2, pb2) });
     }
   }
 
-  // Steering.
-  const la = peakLockDeg(a.steer, i0, i1);
-  const lb = peakLockDeg(b.steer, i0, i1);
+  // The corners whose fitted apex the stretch holds, the ones its title names
+  // (read again below for the line and cornering).
+  const within = (i: number) => i >= i0 && i <= i1;
+  const held = corners.length
+    ? readCorners(corners, a, b, mps, input.lineWindow ?? 1).reads.filter((r) => within(Math.round(r.corner.apex_pct * (n - 1))))
+    : [];
+
+  // Steering: into the corners when they all turn the same way.
+  const dirs = new Set(held.map((r) => r.corner.dir));
+  const lockDir = dirs.size === 1 ? held[0].corner.dir : null;
+  const la = peakLockDeg(a.steer, i0, i1, lockDir);
+  const lb = peakLockDeg(b.steer, i0, i1, lockDir);
   const dl = la.deg - lb.deg;
   if (Math.abs(dl) >= NOTICE.lockDeg) {
     notes.push({ key: "lock", say: `${Math.round(Math.abs(dl))}° ${dl < 0 ? "less" : "more"} lock`, score: Math.abs(dl) / NOTICE.lockDeg, at: la.at });
@@ -508,10 +535,6 @@ export function readStretch(input: {
   // turn-in at one end is not that corner. The line is read where the card
   // reads it, lap A's slowest point, so that point must be inside too.
   const unchecked: string[] = [];
-  const within = (i: number) => i >= i0 && i <= i1;
-  const held = corners.length
-    ? readCorners(corners, a, b, mps, input.lineWindow ?? 1).reads.filter((r) => within(Math.round(r.corner.apex_pct * (n - 1))))
-    : [];
   const apexes = held.filter((r) => within(r.apexAt));
   const measuredApexes = apexes.filter((r) => r.apexOffsetM != null);
   if (corners.length && held.length === 0) {

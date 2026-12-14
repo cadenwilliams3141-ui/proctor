@@ -1,0 +1,109 @@
+# Decisions
+
+Settled calls, newest first. Before re-opening one, read it here: if it's Active, state the decision
+and its reason instead of arguing it again. Only the user re-opens a decision.
+
+This file has been the record since 2026-12-14 (first entry below). Decisions logged before that
+are in Notion's Decisions database (hub link in CLAUDE.md). The ones the build log asked to copy to
+Notion are collected here instead.
+
+Each entry: **Decision**, **Why**, and where it's explained in full.
+
+---
+
+## 2026-12-14 · The repo is the record while Notion is disconnected · Active
+- **Decision:** The build log (`docs/redesign/build-log.md`) and this file are the memory between
+  sessions. CLAUDE.md's rituals read and write them, not Notion.
+- **Why:** Cloud sessions here have no Notion connector. Since the redesign began (2026-12-06) every
+  session skipped the Notion steps, and decisions piled up in the build log marked "to copy".
+- **To switch back:**
+  1. Connect Notion at https://claude.ai/customize/connectors and start a new session.
+  2. Copy the build-log entries and the decisions here that Notion doesn't have yet.
+  3. Restore the Notion wording in CLAUDE.md. The last version that had it:
+     `git show 3b3625f:CLAUDE.md` (start and end rituals, and "Before re-opening a settled question").
+  4. Mark this entry Superseded.
+- **More:** build log, "The record moves into the repo".
+
+## 2026-12-14 · Agent instructions live only in CLAUDE.md · Active
+- **Decision:** Next 16 generates a `web/AGENTS.md`; it's switched off in `next.config.ts` rather than
+  kept alongside.
+- **Why:** One source of truth for how to work in this repo, and nothing tool-managed rewriting it.
+- **More:** build log, "Next 16 and React 19.3".
+
+## 2026-12-14 · Patch dependencies within majors; leave Next's postcss 8.4.31 · Active
+- **Decision:** Advisories are cleared within current major versions. Next's exact-pinned
+  postcss 8.4.31 stays.
+- **Why:** It runs at build time only, on our own CSS; no visitor input reaches it. The only fix was a
+  major Next upgrade, which got its own tested pass (Next 16, same day) rather than an override.
+- **More:** build log, "Web packages patched".
+
+## 2026-12-12 · The Anatomy car follows the Porsche 911 GT3 R (992) · Active
+- **Decision:** Shape after the 911 GT3 R, replacing the Mustang GT3 shape. The package comes from
+  published figures, the shape by eye from photos, and the unpublished layout from 911 practice.
+  No badges, maker names or logos; plain livery (`anatomy.test.ts` enforces the names).
+- **Why:** The driver asked.
+- **Supersedes:** 2026-12-11, the Mustang GT3 shape.
+- **More:** build log, "Highlight a stretch, fewer words, and a 911-shaped car" and
+  "The car's nose and tail"; `tools/car-model/README.md`.
+
+## 2026-12-12 · The Lap screen layout is the driver's · Active
+- **Decision:** A panel workspace with Track first and Traces first presets, plus up to four saved
+  layouts. Kept per browser, not per account. Replaces round two's fixed card beside the map and the
+  car as the tab picker; the car is an optional panel.
+- **Why:** The driver asked. The fixed page scrolled, the map was a third of the width, and the car
+  took 300 px of every visit. There are no accounts, and a rig monitor and a laptop want different
+  layouts.
+- **More:** build log, "The Lap screen as panels you arrange" and "Saved layouts".
+
+## 2026-12-12 · The joined ideal lap · Active
+- **Decision:** "Your ideal lap" is the driver's own quickest stretch of each corner, copied unchanged
+  and joined halfway between corners. It can be lap A. It's never called "your best", never graded,
+  keeps each stretch's own lap clock, and its joins are marked.
+- **Why:** One shared clock drifted a corner's time by up to 68 ms. Hiding the joins would claim a
+  lap nobody drove.
+- **More:** build log, "The ideal lap as lap A".
+
+## 2026-12-12 · A reference lap is labelled with the name the driver types · Active
+- **Decision:** Never the iRacing name in the file. Grades and the ideal lap stay the driver's own
+  whatever lap A is. Grip used isn't compared across drivers.
+- **Why:** The site has no login and its API is public, so a name typed for the purpose is the only one
+  we know the driver meant to show. Grip is a share of each session's own envelope, so side by side
+  it would mislead.
+- **More:** build log, "Phase 2: laps to compare against".
+
+## 2026-12-12 · Services advertise capabilities, not versions · Active
+- **Decision:** Render's `/health` lists what it can do (`reference_laps`, `gzip`, `timing`,
+  `activity`). Every client checks before relying on one.
+- **Why:** Vercel and Render deploy in either order, and the rig's uploader is updated by hand.
+- **More:** build log, "Phase 3: fast after each stint".
+
+## 2026-12-11 · References: you, plus laps you add · Active
+- **Decision:** Another driver's `.ibt` can be a reference, only in the same car on the same layout.
+  It's named as theirs, never graded, and never feeds the driver's progress. Their own best stays the
+  default.
+- **Why:** The driver chose it in the Delta teardown. It widens the core thesis, and CLAUDE.md says so.
+- **More:** `docs/coaching/delta-teardown.md`, part two.
+
+## 2026-12-11 · Fast after each stint, iRacing only · Active
+- **Decision:** The card should be on the rig monitor about a minute after the driver climbs out. No
+  in-car live overlay, and no other sims, for now.
+- **Why:** The driver chose it. Both need a live app on the rig, and iRacing's live data has no
+  positions, so a live line would be rebuilt rather than measured.
+- **More:** `docs/coaching/delta-teardown.md`, part two.
+
+## 2026-12-11 · `/tools/car-model` is the one Python outside parser and render-service · Active
+- **Decision:** A hand-run Blender script builds the Anatomy car's GLB. Nothing deploys or imports it.
+- **Why:** Blender's scripting API is Python. The rule keeps the services apart; this isn't a service.
+  It runs by hand and makes one asset file.
+- **More:** `docs/anatomy/README.md`, which also says how to undo it.
+
+## 2026-12-11 · The Anatomy car follows the Mustang GT3 · Superseded
+- Superseded on 2026-12-12 by the 911 GT3 R entry above. It had replaced the earlier rule that the car
+  is an original drawing, not any maker's.
+
+## 2026-12-06 · Letter grades on the report card · Active
+- **Decision:** The one exception to "observations, not verdicts". A grade is only a rank among the
+  driver's own clean laps of the same session (quickest fifth = A … slowest fifth = F). It needs 5+
+  clean laps and states its scale in the (i). Sentences still describe, never advise.
+- **Why:** Chosen in redesign round two.
+- **More:** `docs/redesign/round-2-answers.md`, "Decision: letter grades".

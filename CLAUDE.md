@@ -7,19 +7,27 @@ lap as a labelled reference — same car, same layout only. Their own best stays
 Product identity: observations, not verdicts. This constraint lives in the code AND the UI copy.
 
 ## Start-of-session ritual (do this first, every session)
-1. Read the latest Proctor **Build Log** entry in Notion (via Notion MCP — the workspace hub is
-   the "Proctor" page; Build Log is a child database). State "here's where we left off, here's
-   what's next" before starting work. If you can't reach Notion, say so and proceed.
+1. Read the latest entry of the build log, `docs/redesign/build-log.md` (newest at the bottom), and
+   skim `docs/decisions.md` (newest at the top). State "here's where we left off, here's what's
+   next" before starting work. (The record lives in the repo for now; see "Where the record lives".)
 2. Confirm the four MCP connections respond with a quick read: Neon, Vercel, GitHub, Render.
    If any fails, tell the user which one — don't build on an unverified connection.
    (Known state: the GitHub MCP server is often unauthenticated here; the `gh` CLI is the
    sanctioned fallback and is logged in as cadenwilliams3141-ui.)
 
 ## End-of-session ritual (do this at natural stopping points)
-- Append a Build Log entry via Notion MCP: what got built, what broke, what's next, commit/PR.
-- If a real decision or approach change was made, add it to the **Decisions** database with
-  rationale. (The weekly parachute routine backstops build-STATE sync, but it may NOT catch
-  reasoning — logging a decision is your job, not the parachute's.)
+- Append an entry to `docs/redesign/build-log.md`: what got built, what broke, what's next,
+  commit/PR. Commit it with the work it describes.
+- If a real decision or approach change was made, add it to the top of `docs/decisions.md` with
+  its rationale, and mark any decision it replaces Superseded. Nothing else catches reasoning —
+  logging a decision is your job.
+
+## Where the record lives
+Since 2026-12-14 the repo is the record: the build log and `docs/decisions.md` above. Cloud
+sessions had no Notion connector, so the Notion steps were being skipped (docs/decisions.md,
+first entry). Notion still holds everything logged before that, read-only until reconnected.
+To switch back to Notion, follow "To switch back" in that entry: connect the Notion connector,
+copy the repo entries across, and restore the old wording (`git show 3b3625f:CLAUDE.md`).
 
 ## Architecture (locked)
 - Python only in /render-service and /parser. TypeScript only in /web. They talk through Neon.
@@ -83,8 +91,9 @@ Product identity: observations, not verdicts. This constraint lives in the code 
   per-tire split is unavailable. `contact_patch.per_tire_load` says so in the payload.
 
 ## Before re-opening a settled question
-Check the Decisions database in Notion first. If it's there and Active, don't re-litigate —
-state the prior decision and its rationale. Only revisit if the user explicitly wants to.
+Check `docs/decisions.md` first (and Notion's Decisions database for anything older, if Notion is
+reachable). If it's there and Active, don't re-litigate — state the prior decision and its
+rationale. Only revisit if the user explicitly wants to.
 
 ## Honesty rules (code + copy)
 Observations not verdicts. Describe don't prescribe. Missing ≠ zero. Report negative results.

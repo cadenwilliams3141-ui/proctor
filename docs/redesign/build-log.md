@@ -1,8 +1,9 @@
 # Redesign build log
 
-Kept in the repo because Notion was not reachable from the sessions that did the
-work. Copy each entry to the Notion Build Log (and the grades decision to
-Decisions) when it is.
+The project's build log, newest entry at the bottom. Since 2026-12-14 this file and
+`docs/decisions.md` are the record between sessions, instead of Notion (see the first
+entry in `docs/decisions.md`, which also says how to switch back). Older entries below
+say "copy to Notion"; those decisions are now collected in `docs/decisions.md`.
 
 ## 2026-12-06 — Lap screen and four-screen shell
 
@@ -980,3 +981,32 @@ advisories (Next 15 pinned postcss 8.4.31).
 
 **Next**
 - The list from the 2026-12 redesign is done.
+
+## 2026-12-14 — The record moves into the repo
+
+**Built**
+- `docs/decisions.md`: every settled call in one place, newest first, each with its reason and where it's
+  explained. It collects the decisions the build log had marked "copy to Notion" (911 car, Lap layout,
+  packages, AGENTS.md, references, grades and others). The Mustang car is marked Superseded.
+- `CLAUDE.md`:
+  - The start ritual reads this log's latest entry and `docs/decisions.md`.
+  - The end ritual writes to them.
+  - "Before re-opening a settled question" checks `docs/decisions.md` first.
+  - A new "Where the record lives" section says how to switch back.
+- This log's header and `docs/weekly-reconciliation-routine.md` say the same.
+
+**Decided**
+- **The repo is the record while Notion is disconnected** (top entry in `docs/decisions.md`). Cloud
+  sessions have no Notion connector, so the Notion steps were being skipped every session. The user may
+  switch back. The steps are in that entry: connect Notion, copy the entries across, restore the
+  wording from `git show 3b3625f:CLAUDE.md`.
+
+**Not changed**
+- `docs/caden-claude-project-instructions.md` (pasted into the claude.ai Project) still says Notion.
+  Chats there may have a Notion connector that these code sessions don't.
+
+**Next**
+- Proposed, not yet agreed: per-corner history across sessions (same car, same layout). For each corner,
+  how the driver's own time, braking point and minimum speed moved from session to session. Delta compares
+  one lap with a pro's; it doesn't show whether the driver is learning. Needs the rig's re-ingest (Phase 0)
+  so older sessions carry a layout and car.

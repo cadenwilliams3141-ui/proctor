@@ -1,5 +1,8 @@
 # §D — The Parachute: Proctor weekly reconciliation routine
 
+> **Paused 2026-12-14.** The repo is now the record (`docs/decisions.md`, first entry), so there is
+> nothing in Notion to reconcile. Only relevant again if the project switches back to Notion.
+
 A weekly **cloud** Claude Code routine (claude.ai/code/routines) that catches anything
 built but never logged to Notion after a late session. Not yet created — blocked on two
 access grants (see bottom). This doc is the spec so it can be created the moment access lands.

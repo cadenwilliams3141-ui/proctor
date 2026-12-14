@@ -697,3 +697,61 @@ feedback. Also change the mustang to a Porsche 911 GT3."
 - Stretch notes: add the lateral-g and line-distance channels.
 - Next 16 (with React 19.2), as its own tested upgrade; it clears the last 2 advisories.
 - Corner charts that fill their panel's height; saved layouts; the car's nose and tail.
+
+## 2026-12-14 — Stretch notes read the line and cornering
+
+**Asked for.** The next item: add the lateral-g and line-distance channels to the stretch notes.
+
+**Built**
+- **Line, at each apex the stretch holds.**
+  - "ran 0.8 m wider at the apex"; on a stretch with several corners, "at the C3 apex".
+  - The figure is the card's own reading (`readCorners` apexOffsetM, at lap A's slowest point, with the
+    card's smoothing), so a one-corner stretch and the card's Line row say the same number.
+  - It is listed from the card's 0.3 m.
+- **Cornering, from lateral g.**
+  - "0.23 g more cornering"; with several corners, "… in Turn 6".
+  - The car's measured sideways force, averaged over 20 m before its peak is read, so a one-sample kerb
+    strike is not a corner.
+  - Compared corner by corner, both laps in the same window. It is listed from 0.1 g.
+- **Both read only the corners whose fitted apex the stretch holds**, the ones its title names.
+- **The (i) says why something wasn't compared:** no apex inside the stretch, a line that can't be measured,
+  or lateral g missing. A lap without the channel, or with only zeros there, gets no cornering note:
+  missing is not zero.
+- **The quiet sentence names only what was checked:** "within 6 m, 2 km/h, 5° of lock, 0.3 m of line or
+  0.1 g".
+
+**How the lines were set (Road Atlanta, 24 clean laps)**
+- **Cornering.**
+  - Raw single-sample peaks spread 0.19 g lap to lap; averaged over 20 m, 0.06–0.10 g.
+  - 0.1 g is passed by 27–50% of clean pairs per corner; speeds pass 2 km/h on 71–86%.
+- **Line.**
+  - Across a whole corner window, two clean laps' widest gap is 1–4 m, mostly wander on the approach,
+    which is why the note reads the apex.
+  - At the apex the median is 0.5–1 m, and 0.3 m is passed on 64–86% of pairs: the same footing as speeds.
+
+**Broke, and fixed before commit**
+- **A first version compared each lap's highest g anywhere in the stretch.**
+  - Lap 22's 2.33 g in the Esses was set against lap 21's 1.89 g at Turn 6, and read "0.45 g more".
+  - The same corner gives 0.23 g. It is now window by window.
+- **A stretch titled "C3" said "more cornering in Turn 7".** The stretch's last four samples clipped T7's
+  turn-in. Corners are now included by their fitted apex.
+- **The Vercel production build of d8d2b23 (the package patch) failed.**
+  - Next's Google Fonts loader crashed (`Cannot read properties of null (reading '1')`): Google's
+    stylesheet gave a font URL without a file extension.
+  - The branch preview of the same commit had built, and two local builds five minutes later fetched the
+    font fine.
+  - Redeployed the same commit. The live site stayed on the last good build throughout.
+
+**Checked**
+- Web: 388 tests (+15: line and cornering notes, the kerb strike, missing channels, one corner against
+  another, a clipped neighbour, the card's own apex figure). tsc and next build are clean.
+- The production build with session 43 mocked in. T6, C3 to T7 and a stretch of straight were highlighted:
+  - the new notes show, and the straight says neither was compared;
+  - the (i) reads its numbers from the code;
+  - there were no console errors.
+
+**Next**
+- The build fetches Inter from Google Fonts each time. If that fails again, ship the font files with the
+  app (next/font/local) so a build never depends on Google.
+- Next 16 (with React 19.2) as its own tested upgrade; corner charts that fill their panel; saved layouts;
+  the car's nose and tail.

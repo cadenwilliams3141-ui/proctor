@@ -9,7 +9,17 @@
 
 import { describe, expect, it } from "vitest";
 
-import { brakeRuns, lowestGear, readStretch, stretchIndices, stretchTitle, toStretch } from "./stretch";
+import { readCorners } from "./card";
+import {
+  brakeRuns,
+  corneringPeak,
+  gWindow,
+  lowestGear,
+  readStretch,
+  stretchIndices,
+  stretchTitle,
+  toStretch,
+} from "./stretch";
 import type { Corner, Trace, TrackEvent } from "./types";
 
 const N = 1000;
@@ -212,6 +222,164 @@ describe("the notes", () => {
 
   it("counts joins of the ideal lap inside the stretch", () => {
     expect(read(best, 0.38, 0.66, { joins: [0.2, 0.4, 0.65, 0.9] }).joins).toBe(2);
+  });
+});
+
+/* The line and cornering notes (2026-12-14). The test track is a circle driven
+ * anticlockwise, so every corner turns left and the inside is the centre. Its
+ * length is the fixture's 3000 m. */
+const R = 3000 / (2 * Math.PI);
+const LAT0 = 34.15;
+const M_PER_DEG = 111320;
+
+/** The lap with GPS on the circle, `inward(i)` metres nearer the centre. */
+function onCircle(t: Trace, inward: (i: number) => number): Trace {
+  const lat: number[] = [];
+  const lon: number[] = [];
+  for (let i = 0; i < N; i++) {
+    const th = (2 * Math.PI * i) / N;
+    const r = R - inward(i);
+    lat.push(LAT0 + (r * Math.sin(th)) / M_PER_DEG);
+    lon.push((r * Math.cos(th)) / (M_PER_DEG * Math.cos((LAT0 * Math.PI) / 180)));
+  }
+  return { ...t, lat_gps: lat, lon_gps: lon };
+}
+
+/** The lap with lateral g, in g, from `g(i)`. */
+const withG = (t: Trace, g: (i: number) => number): Trace => ({
+  ...t,
+  lat_accel: t.speed.map((_, i) => g(i) * 9.80665),
+});
+
+const leftCorners = [corner, { ...corner2, dir: "left" as const }];
+const bump = (peak: number, at: number, width = 30) => (i: number) => peak * Math.exp(-(((i - at) / width) ** 2));
+const allNotes = (r: ReturnType<typeof readStretch>) => [...r.top, ...r.more];
+
+describe("the line note", () => {
+  const a = onCircle(best, () => 0);
+  // Lap A's slowest point in T1 is sample 499 or 500: the line is read there.
+
+  it("reads lap B nearer the inside as lap A running wider, at the apex", () => {
+    const b = onCircle({ ...best, lap_number: 7 }, bump(1.2, 500));
+    const r = read(b, 0.38, 0.66, { a, corners: leftCorners });
+    expect(r.lineChecked).toBe(true);
+    expect(allNotes(r).find((x) => x.key === "line")?.say).toBe("ran 1.2 m wider at the apex");
+  });
+
+  it("reads lap B wider as lap A nearer the inside", () => {
+    const b = onCircle({ ...best, lap_number: 7 }, bump(-0.9, 500));
+    const r = read(b, 0.38, 0.66, { a, corners: leftCorners });
+    expect(allNotes(r).find((x) => x.key === "line")?.say).toBe("ran 0.9 m nearer the inside at the apex");
+  });
+
+  it("is the card's own figure at that apex", () => {
+    const b = onCircle({ ...best, lap_number: 7 }, bump(1.7, 505));
+    const r = read(b, 0.38, 0.66, { a, corners: leftCorners, lineWindow: 5 });
+    const card = readCorners(leftCorners, a, b, MPS, 5).reads[0];
+    expect([499, 500]).toContain(card.apexAt);
+    expect(allNotes(r).find((x) => x.key === "line")?.say).toBe(`ran ${card.apexOffsetM!.toFixed(1)} m wider at the apex`);
+  });
+
+  it("reads only the apex: a gap on the approach is not the line note", () => {
+    const b = onCircle({ ...best, lap_number: 7 }, bump(3, 440, 8));
+    const r = read(b, 0.38, 0.66, { a, corners: leftCorners });
+    expect(allNotes(r).some((x) => x.key === "line")).toBe(false);
+  });
+
+  it("names the corner when the stretch has several", () => {
+    const b = onCircle({ ...best, lap_number: 7 }, bump(1.2, 500));
+    const r = read(b, 0.3, 0.95, { a, corners: leftCorners });
+    expect(allNotes(r).find((x) => x.key === "line")?.say).toBe("ran 1.2 m wider at the T1 apex");
+  });
+
+  it("stays quiet under the card's 0.3 m, and says the line was checked", () => {
+    const b = onCircle({ ...best, lap_number: 7 }, bump(0.2, 500));
+    const r = read(b, 0.38, 0.66, { a, corners: leftCorners });
+    expect(allNotes(r).some((x) => x.key === "line")).toBe(false);
+    expect(r.quiet).toBe("Nothing else differed by more than 6 m, 2 km/h, 5° of lock or 0.3 m of line.");
+  });
+
+  it("says why it was not compared: no apex in the stretch, or no GPS", () => {
+    const b = onCircle({ ...best, lap_number: 7 }, bump(1.2, 500));
+    const entry = read(b, 0.38, 0.47, { a, corners: leftCorners });
+    expect(entry.lineChecked).toBe(false);
+    expect(entry.unchecked).toContain("No apex lies inside the stretch, so lines and cornering aren’t compared.");
+    const noGps = read(best);
+    expect(noGps.lineChecked).toBe(false);
+    expect(noGps.unchecked).toContain("The line can’t be measured at this apex on these laps.");
+  });
+});
+
+describe("the cornering note", () => {
+  it("averages over about 20 m, odd so it stays centred", () => {
+    expect(gWindow(3)).toBe(7);
+    expect(gWindow(4.06)).toBe(5);
+    expect(gWindow(10)).toBe(3);
+    expect(gWindow(null)).toBe(5);
+  });
+
+  it("reads the averaged peak, so a one-sample kerb strike is not a corner", () => {
+    const t = withG(best, (i) => (i === 300 ? 4 : bump(1.5, 500)(i)));
+    const p = corneringPeak(t, 250, 600, 7)!;
+    expect(p.at).toBeGreaterThan(490);
+    // Averaging takes a little off the bump's top; the 4 g sample is gone.
+    expect(p.g).toBeGreaterThan(1.48);
+    expect(p.g).toBeLessThanOrEqual(1.5);
+  });
+
+  it("treats a missing or all-zero channel as unknown, not as no cornering", () => {
+    expect(corneringPeak(best, 380, 660, 7)).toBeNull();
+    expect(corneringPeak({ ...best, lat_accel: [] }, 380, 660, 7)).toBeNull();
+    const r = read(withG({ ...best, lap_number: 7 }, bump(1.5, 500)));
+    expect(r.gChecked).toBe(false);
+    expect(r.unchecked).toContain("Lateral g isn’t recorded on one of these laps here, so cornering isn’t compared.");
+    expect(allNotes(r).some((x) => x.key === "g")).toBe(false);
+  });
+
+  it("reads a higher peak on lap A as more cornering", () => {
+    const a = withG(best, bump(1.8, 500));
+    const b = withG({ ...best, lap_number: 7 }, bump(1.6, 505));
+    const r = read(b, 0.38, 0.66, { a });
+    expect(r.gChecked).toBe(true);
+    expect(allNotes(r).find((x) => x.key === "g")?.say).toBe("0.20 g more cornering");
+    const less = read(withG({ ...best, lap_number: 7 }, bump(2.05, 500)), 0.38, 0.66, { a });
+    expect(allNotes(less).find((x) => x.key === "g")?.say).toBe("0.25 g less cornering");
+  });
+
+  it("compares the same corner on both laps, names it, and leaves the road between corners out", () => {
+    // Lap A pulls 2.5 g between the corners (Road Atlanta's lap 22 in the
+    // Esses); both laps are level there in T2. Only T1's difference is read.
+    const a = withG(best, (i) => bump(1.8, 500)(i) + bump(2.5, 660, 10)(i) + bump(1.2, 780)(i));
+    const b = withG({ ...best, lap_number: 7 }, (i) => bump(1.5, 500)(i) + bump(1.2, 780)(i));
+    const r = read(b, 0.3, 0.95, { a });
+    expect(allNotes(r).find((x) => x.key === "g")?.say).toBe("0.30 g more cornering in T1");
+  });
+
+  it("reads only corners whose apex the stretch holds, not a sliver of the next one", () => {
+    // Lap A pulls 2.5 g on T2's turn-in, which the stretch's far end clips;
+    // T2's apex (0.78) is outside it, and T1 is level on both laps.
+    const a = withG(best, (i) => bump(1.8, 500)(i) + bump(2.5, 715, 5)(i));
+    const b = withG({ ...best, lap_number: 7 }, bump(1.8, 500));
+    const r = read(b, 0.38, 0.73, { a });
+    expect(r.gChecked).toBe(true);
+    expect(allNotes(r).some((x) => x.key === "g")).toBe(false);
+  });
+
+  it("says so when no apex lies inside the stretch", () => {
+    const a = withG(best, bump(1.8, 500));
+    const r = read(withG({ ...best, lap_number: 7 }, bump(1.5, 500)), 0.63, 0.69, { a });
+    expect(r.gChecked).toBe(false);
+    expect(r.unchecked).toEqual(["No apex lies inside the stretch, so lines and cornering aren’t compared."]);
+  });
+
+  it("stays quiet under 0.1 g, and when a peak sits on an end", () => {
+    const a = withG(best, bump(1.8, 500));
+    const close = read(withG({ ...best, lap_number: 7 }, bump(1.75, 500)), 0.38, 0.66, { a });
+    expect(allNotes(close).some((x) => x.key === "g")).toBe(false);
+    expect(close.quiet).toBe("Nothing else differed by more than 6 m, 2 km/h, 5° of lock or 0.1 g.");
+    // The stretch ends before either peak: the end's value is not a peak.
+    const cut = read(withG({ ...best, lap_number: 7 }, bump(1.4, 500)), 0.38, 0.47, { a });
+    expect(allNotes(cut).some((x) => x.key === "g")).toBe(false);
   });
 });
 

@@ -98,6 +98,7 @@ export default function LapScreen() {
       metresPerSample: card.metresPerSample,
       who: whoA,
       joins,
+      lineWindow: card.lineWindow,
     });
     // `joins` is derived from againstLap and idealJoined, both listed.
   }, [state.stretch, bundle, traceA, traceB, whoA, card, againstLap, idealJoined]);

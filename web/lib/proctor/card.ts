@@ -37,7 +37,8 @@ const FULL_HOLD = 3;
 const MIN_METRES = 2;
 const MIN_LOCK_DEG = 5;
 const MIN_KMH = 1;
-const MIN_OFFSET_M = 0.3;
+/** A line gap at an apex under this is "matched". Quoted by the stretch read. */
+export const MIN_OFFSET_M = 0.3;
 
 /** The method's own cut-offs, for the (i) to quote rather than restate, and
  *  for the stretch read (stretch.ts) to measure the same way the card does. */
@@ -90,6 +91,9 @@ export interface CornerRead {
    *  Positive is toward the inside of the corner. null: no usable GPS, or a
    *  corner without a direction. */
   apexOffsetM: number | null;
+  /** Lap A's slowest point in the corner, where apexOffsetM is read: a sample
+   *  on the shared grid, wrapped onto the lap. */
+  apexAt: number;
 }
 
 export type Pillar = "braking" | "steering" | "throttle" | "line" | "grip";
@@ -301,6 +305,7 @@ export function readCorners(
       lockA: maxAbsDeg(a.steer, from, to),
       lockB: maxAbsDeg(b.steer, from, to),
       apexOffsetM: side == null || dir == null ? null : dir === "left" ? side : -side,
+      apexAt: wrap(apexA, n),
     };
   });
 

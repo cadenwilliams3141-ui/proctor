@@ -11,7 +11,7 @@ import { X } from "lucide-react";
 import Fine from "@/components/proctor/lap/Fine";
 import { CARD_THRESHOLDS } from "@/lib/proctor/card";
 import { CH, dim, MATCHED_BAND_S } from "@/lib/proctor/channels";
-import { fmtGap, NOTICE, type StretchRead } from "@/lib/proctor/stretch";
+import { fmtGap, G_SPAN_M, NOTICE, type StretchRead } from "@/lib/proctor/stretch";
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
@@ -67,11 +67,14 @@ export default function StretchCard({
         <Fine label="How a stretch is read">
           The time is how much {nameB} lost (+) or gained (−) on {nameA} between the two ends: {nameA} took{" "}
           {read.timeA.toFixed(2)} s, {nameB} {read.timeB.toFixed(2)} s. A difference is listed only past {NOTICE.metres} m
-          (or two grid steps, if longer), {NOTICE.kmh} km/h, {NOTICE.lockDeg}° of lock, a gear or a slip; the ones furthest
-          past that line come first. Braking starts where the pedal passes {pct(CARD_THRESHOLDS.brakeOn)}; flat out is{" "}
-          {pct(CARD_THRESHOLDS.full)} throttle or more, held. The slowest point counts only inside the stretch, not at an
-          end.
+          (or two grid steps, if longer), {NOTICE.kmh} km/h, {NOTICE.lockDeg}° of lock, a gear, a slip, {NOTICE.lineM} m
+          of line or {NOTICE.g} g of cornering; the ones furthest past that line come first. Braking starts where the pedal
+          passes {pct(CARD_THRESHOLDS.brakeOn)}; flat out is {pct(CARD_THRESHOLDS.full)} throttle or more, held. Line is the
+          gap across the road at each apex, as the card reads it. Cornering is the car&apos;s sideways force (lateral g),
+          averaged over {G_SPAN_M} m and compared corner by corner. The slowest point and the cornering peak count only
+          inside the stretch, not at an end.
           {read.noDistance && " This lap's length is not known from its GPS, so no distances are given."}
+          {read.unchecked.map((u) => ` ${u}`).join("")}
           {read.joins > 0 &&
             ` ${nameA} is joined from several laps, and the stretch crosses a join: the two sides were driven on different laps.`}
         </Fine>

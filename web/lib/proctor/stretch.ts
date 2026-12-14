@@ -11,18 +11,35 @@
  *
  * WHAT COUNTS AS STANDING OUT. A difference is shown only past NOTICE: 5 m (or
  * two grid samples, whichever is longer, since one sample is the grid's own
- * resolution), 2 km/h, 5° of lock, one gear, one slip. The notes are ranked by
+ * resolution), 2 km/h, 5° of lock, one gear, one slip, 0.3 m of line at an
+ * apex, 0.1 g of cornering. The notes are ranked by
  * how many times past that line each one is, the top three are shown, and they
  * are put back in road order so they read along the stretch. The ranking only
  * chooses what to show first; it is not a claim about which one cost the time.
  *
+ * THE LINE AND CORNERING (2026-12-14). Both are read where they mean
+ * something, and both laps at the same place:
+ *   - The line at each apex the stretch holds: the card's own reading
+ *     (card.ts readCorners apexOffsetM, at lap A's slowest point), so a
+ *     one-corner stretch says the card's number. Its line is the card's 0.3 m.
+ *     Across a whole corner window two clean laps differ by 1–4 m, mostly
+ *     wandering on the approach; at the apex the median is 0.5–1 m, so 0.3 m is
+ *     passed about as often as 2 km/h is by speeds.
+ *   - Cornering is lateral g, the car's measured sideways force, averaged over
+ *     G_SPAN_M before its peak is read (one sample is a kerb strike, not a
+ *     corner), and compared corner window by corner window: one lap's peak in
+ *     the Esses is not set against the other's at Turn 6. On Road Atlanta's 24
+ *     clean laps that peak spreads 0.06–0.10 g at each corner, so 0.1 g is about
+ *     one spread. A lap without the channel, or with only zeros over the
+ *     stretch, gets no cornering note: missing is not zero.
+ *
  * Pure, over the shared distance grid, so it is tested. A stretch never wraps
  * across the line: it is dragged out on a chart that runs line to line. */
 
-import { CARD_THRESHOLDS, pedal, slipsOn } from "@/lib/proctor/card";
+import { CARD_THRESHOLDS, MIN_OFFSET_M, pedal, readCorners, slipsOn } from "@/lib/proctor/card";
 import { MATCHED_BAND_S } from "@/lib/proctor/channels";
 import { cornerLabel, cornerName } from "@/lib/proctor/cornerNames";
-import { cornerBoundaries, deltaCurve, elapsedCurve } from "@/lib/proctor/ledger";
+import { cornerBoundaries, cornerWindows, deltaCurve, elapsedCurve } from "@/lib/proctor/ledger";
 import type { LapWho } from "@/lib/proctor/against";
 import type { Corner, Trace, TrackEvent } from "@/lib/proctor/types";
 
@@ -36,13 +53,18 @@ export interface Stretch {
 export const MIN_STRETCH_SAMPLES = 4;
 
 /** How big a difference has to be to be shown. Quoted by the (i). */
-export const NOTICE = { metres: 5, kmh: 2, lockDeg: 5 } as const;
+export const NOTICE = { metres: 5, kmh: 2, lockDeg: 5, lineM: MIN_OFFSET_M, g: 0.1 } as const;
+
+/** Road the cornering force is averaged over before its peak is read. */
+export const G_SPAN_M = 20;
+
+const STANDARD_G = 9.80665;
 
 /** Two braking runs are the same braking zone when they start this close. */
 const PAIR_SAMPLES = 30;
 
 export interface StretchNote {
-  key: "brake" | "brakes" | "min" | "entry" | "exit" | "top" | "pickup" | "full" | "lock" | "gear" | "slips";
+  key: "brake" | "brakes" | "min" | "entry" | "exit" | "top" | "pickup" | "full" | "lock" | "gear" | "slips" | "line" | "g";
   /** A fragment about lap A, to follow the head sentence: "braked 24 m later". */
   say: string;
   /** How many times past its NOTICE line. Ranks; never shown. */
@@ -74,6 +96,13 @@ export interface StretchRead {
   joins: number;
   /** Distances cannot be given: the lap's length is unknown. */
   noDistance: boolean;
+  /** The line was compared at an apex inside the stretch. */
+  lineChecked: boolean;
+  /** Cornering was compared in a corner inside the stretch. */
+  gChecked: boolean;
+  /** Why the line or cornering was not compared, when it was for a reason
+   *  worth saying; for the (i). */
+  unchecked: string[];
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -172,6 +201,44 @@ export function lowestGear(gear: number[], i0: number, i1: number): { gear: numb
     while (j + 1 <= i1 && gear[j + 1] === g) j++;
     if (Number.isFinite(g) && g > 0 && j - i + 1 >= GEAR_HOLD && (best == null || g < best.gear)) best = { gear: g, at: i };
     i = j + 1;
+  }
+  return best;
+}
+
+/** Samples to average lateral g over: G_SPAN_M of road, odd so it stays
+ *  centred. Five when the lap's length is unknown. */
+export function gWindow(metresPerSample: number | null): number {
+  if (metresPerSample == null || !(metresPerSample > 0)) return 5;
+  const w = Math.max(1, Math.round(G_SPAN_M / metresPerSample));
+  return w % 2 === 0 ? w + 1 : w;
+}
+
+/** The highest cornering force over [i0, i1], in g: lateral acceleration
+ *  averaged over `window` samples (centred, round the lap), then read as a
+ *  size. null when the lap has no lateral-g channel, or only zeros over the
+ *  stretch: missing is not zero. */
+export function corneringPeak(t: Trace, i0: number, i1: number, window: number): { g: number; at: number } | null {
+  const v = t.lat_accel;
+  const n = v.length;
+  if (n === 0 || i1 >= n) return null;
+  let any = false;
+  for (let i = i0; i <= i1; i++) if (v[i] !== 0 && Number.isFinite(v[i])) any = true;
+  if (!any) return null;
+  const h = Math.floor(window / 2);
+  let best: { g: number; at: number } | null = null;
+  for (let i = i0; i <= i1; i++) {
+    let sum = 0;
+    let seen = 0;
+    for (let k = -h; k <= h; k++) {
+      const x = v[(((i + k) % n) + n) % n];
+      if (Number.isFinite(x)) {
+        sum += x;
+        seen++;
+      }
+    }
+    if (seen === 0) continue;
+    const g = Math.abs(sum / seen) / STANDARD_G;
+    if (best == null || g > best.g) best = { g, at: i };
   }
   return best;
 }
@@ -278,6 +345,9 @@ export function readStretch(input: {
   who: LapWho | string;
   /** Joins of the joined ideal lap, as lap fractions. */
   joins?: number[];
+  /** Samples to average the line gap over: the card's own (card.lineWindow),
+   *  so the figure at an apex is the card's and the Line tab's. */
+  lineWindow?: number;
 }): StretchRead {
   const { a, b, corners, events, metresPerSample: mps } = input;
   const n = Math.min(a.speed.length, b.speed.length);
@@ -431,13 +501,94 @@ export function readStretch(input: {
     notes.push({ key: "slips", say: `${slipWord(sa)}; this lap ${slipWord(sb).replace("no slips", "none")}`, score: 1.5 * Math.abs(sa - sb), at: Math.round(first * (n - 1)) });
   }
 
+  // The line, at each apex inside the stretch: the card's own reading. Its
+  // apexOffsetM is lap B nearer the inside (+), so + is lap A wider.
+  // Both this and cornering read only the corners whose fitted apex the
+  // stretch holds, the ones its title names: a sliver of the next corner's
+  // turn-in at one end is not that corner. The line is read where the card
+  // reads it, lap A's slowest point, so that point must be inside too.
+  const unchecked: string[] = [];
+  const within = (i: number) => i >= i0 && i <= i1;
+  const held = corners.length
+    ? readCorners(corners, a, b, mps, input.lineWindow ?? 1).reads.filter((r) => within(Math.round(r.corner.apex_pct * (n - 1))))
+    : [];
+  const apexes = held.filter((r) => within(r.apexAt));
+  const measuredApexes = apexes.filter((r) => r.apexOffsetM != null);
+  if (corners.length && held.length === 0) {
+    unchecked.push("No apex lies inside the stretch, so lines and cornering aren’t compared.");
+  } else if (apexes.length && measuredApexes.length === 0) {
+    unchecked.push("The line can’t be measured at this apex on these laps.");
+  }
+  const wide = measuredApexes.reduce<(typeof measuredApexes)[number] | null>(
+    (w, r) => (w == null || Math.abs(r.apexOffsetM!) > Math.abs(w.apexOffsetM!) ? r : w),
+    null,
+  );
+  if (wide && Math.abs(wide.apexOffsetM!) >= NOTICE.lineM) {
+    const m = wide.apexOffsetM!;
+    notes.push({
+      key: "line",
+      say: `ran ${Math.abs(m).toFixed(1)} m ${m > 0 ? "wider" : "nearer the inside"} at the ${multi ? `${cornerName(wide.corner)} ` : ""}apex`,
+      score: Math.abs(m) / NOTICE.lineM,
+      at: wide.apexAt,
+    });
+  }
+
+  // Cornering, in the window of each corner whose apex the stretch holds,
+  // both laps in the same one; the whole stretch when the lap has no corners.
+  // A peak must be inside the stretch, not on an end, as with the slowest point.
+  const gw = gWindow(mps);
+  const spans: { c: Corner | null; from: number; to: number }[] = [];
+  if (corners.length === 0) spans.push({ c: null, from: i0, to: i1 });
+  else {
+    const win = cornerWindows(corners, n);
+    for (const r of held) {
+      const w = win[corners.indexOf(r.corner)];
+      for (const off of [-n, 0, n]) {
+        const from = Math.max(i0, w.from + off);
+        const to = Math.min(i1, w.to + off);
+        if (to - from >= 2) spans.push({ c: r.corner, from, to });
+      }
+    }
+  }
+  let cornering: { d: number; c: Corner | null; at: number } | null = null;
+  let gRecorded = false;
+  for (const sp of spans) {
+    const pa2 = corneringPeak(a, sp.from, sp.to, gw);
+    const pb2 = corneringPeak(b, sp.from, sp.to, gw);
+    if (!pa2 || !pb2) continue;
+    gRecorded = true;
+    if (!interior(pa2.at) || !interior(pb2.at)) continue;
+    const d = pa2.g - pb2.g;
+    if (cornering == null || Math.abs(d) > Math.abs(cornering.d)) cornering = { d, c: sp.c, at: pa2.at };
+  }
+  if (spans.length && !gRecorded) unchecked.push("Lateral g isn’t recorded on one of these laps here, so cornering isn’t compared.");
+  if (cornering && Math.abs(cornering.d) >= NOTICE.g) {
+    const d = cornering.d;
+    notes.push({
+      key: "g",
+      say: `${Math.abs(d).toFixed(2)} g ${d > 0 ? "more" : "less"} cornering${multi && cornering.c ? ` in ${cornerName(cornering.c)}` : ""}`,
+      score: Math.abs(d) / NOTICE.g,
+      at: cornering.at,
+    });
+  }
+
   // Rank, show three, in road order.
   const ranked = [...notes].sort((x, y) => y.score - x.score);
   const top = ranked.slice(0, 3).sort((x, y) => x.at - y.at);
   const more = ranked.slice(3);
+  // The quiet line names only what could be measured here.
+  const lineChecked = wide != null;
+  const gChecked = cornering != null;
+  const checked = [
+    mps == null ? null : `${Math.round(noticeM)} m`,
+    `${NOTICE.kmh} km/h`,
+    `${NOTICE.lockDeg}° of lock`,
+    lineChecked ? `${NOTICE.lineM} m of line` : null,
+    gChecked ? `${NOTICE.g} g` : null,
+  ].filter((x): x is string => x != null);
   const quiet =
     notes.length === 0
-      ? `Nothing else differed by more than ${mps == null ? "" : `${Math.round(noticeM)} m, `}${NOTICE.kmh} km/h or ${NOTICE.lockDeg}° of lock.`
+      ? `Nothing else differed by more than ${checked.slice(0, -1).join(", ")} or ${checked[checked.length - 1]}.`
       : null;
 
   const joins = (input.joins ?? []).filter((p) => p >= from && p <= to).length;
@@ -455,5 +606,8 @@ export function readStretch(input: {
     quiet,
     joins,
     noDistance: mps == null,
+    lineChecked,
+    gChecked,
+    unchecked,
   };
 }

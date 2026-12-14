@@ -1,18 +1,34 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import localFont from "next/font/local";
 
 import "react-grid-layout/css/styles.css";
+import "./fonts/inter-subsets.css";
 import "./globals.css";
 
 /* Inter throughout — headings and body are the same family; hierarchy comes
-   from size and space, never from a heavier weight. next/font inlines and
-   self-hosts it at build time rather than hitting Google at runtime, which is
-   what the design handoff asks for. */
-const inter = Inter({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+   from size and space, never from a heavier weight.
+
+   The font ships with the app (app/fonts, with its licence) instead of being
+   fetched from Google Fonts at build time: on 2026-12-14 Google's stylesheet
+   gave next/font a URL it could not read and a production build failed. These are the
+   same Inter 4.001 files Google serves, one variable file for every weight.
+   This is the Latin one, which nearly every screen needs, so next/font
+   preloads it and sizes a fallback to match while it loads; the rarer subsets
+   are in fonts/inter-subsets.css. */
+const inter = localFont({
+  src: "./fonts/inter-latin-wght-normal.woff2",
+  weight: "100 900",
+  style: "normal",
   variable: "--font-inter",
   display: "swap",
+  declarations: [
+    {
+      prop: "unicode-range",
+      // One literal: next/font reads these options at build time, not by running the code.
+      value:
+        "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD",
+    },
+  ],
 });
 
 export const metadata: Metadata = {

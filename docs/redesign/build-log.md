@@ -950,3 +950,33 @@ advisories (Next 15 pinned postcss 8.4.31).
 
 **Next**
 - Self-host the Inter font if Google Fonts fails a build again.
+
+## 2026-12-14 — Inter ships with the app
+
+**Built**
+- The Inter font now lives in `web/app/fonts`, with its licence (`OFL.txt`), so a build never fetches a
+  font. Before this, every build downloaded Inter from Google Fonts. That broke one production build
+  today (the d8d2b23 entry above).
+  - The files are Google Fonts' own Inter 4.001, as packaged by Fontsource
+    (`@fontsource-variable/inter` 5.3.2). They are not a package dependency.
+  - Checked against what Google served the build: same version, same characters, same outlines and
+    features.
+- The Latin file loads through `next/font/local`, so it keeps what `next/font/google` gave it: a
+  preload, hashed long-cached URLs, and an Arial fallback sized to match while it loads.
+- The other six subsets (Latin Extended, Greek, Cyrillic and Vietnamese, with their extended
+  ranges) are in `fonts/inter-subsets.css`. They use the same character ranges as Google's
+  stylesheet, and a browser fetches each only when a page shows one of its characters.
+
+**Checked**
+- `next build` passes with all outbound network blocked.
+- In the production build with Road Atlanta session 43 mocked in, the Lap screen is pixel-identical
+  to the Next 16 run that used Google's copy.
+  - It loads one font file, the preloaded Latin one, and makes no request to any other site.
+- A test line with Polish, Swedish, Greek and Vietnamese letters fetches only the subsets it needs,
+  and all of it renders in Inter.
+- Web: 402 tests, tsc clean.
+- The new nose and tail (e21ce9f) are live: Vercel production dpl_Ce8uHLfT9FhYhT5ebZCSnrssBFKF
+  READY, Render dep-dcg52trtqb8s73bo6n3g live.
+
+**Next**
+- The list from the 2026-12 redesign is done.

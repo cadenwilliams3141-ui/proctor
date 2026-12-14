@@ -61,9 +61,12 @@
   --color-section-glow: #353b80;
   --color-section-ghost: #4c5397;
 
-  --font-heading: var(--font-inter), "Inter", system-ui, sans-serif;
+  /* "Inter Subsets" (app/fonts/inter-subsets.css) only answers for accented,
+     Greek, Cyrillic and Vietnamese characters; everything else falls through
+     to the Latin file next/font loads as --font-inter. */
+  --font-heading: "Inter Subsets", var(--font-inter), system-ui, sans-serif;
   --font-heading-weight: 500;
-  --font-body: var(--font-inter), "Inter", system-ui, sans-serif;
+  --font-body: "Inter Subsets", var(--font-inter), system-ui, sans-serif;
 
   --space-1: 2.8px;
   --space-2: 5.6px;

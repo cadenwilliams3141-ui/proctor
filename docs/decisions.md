@@ -11,6 +11,18 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
+## 2026-12-15 · Consistency is the middle half of your clean laps · Active
+- **Decision:** How widely the driver's clean laps spread through a corner is the width of their middle
+  half: 25th to 75th percentile, numpy's default reading (`web/lib/proctor/consistency.ts`). It needs 5
+  clean laps (as grades do); below that each lap is drawn and no spread is given. Charts keep their
+  scale to the fence (1.5 middle halves past the slow end) and mark a lap beyond it at the edge.
+  Session to session, the history reads every clean lap of the open session and the newest others,
+  200 laps at most. Described, never graded: a narrow spread is not called good.
+- **Why:** The full range is set by the one lap with a moment in it; the middle half moves by a lap's
+  place at most, so it describes the driving, not the worst lap. A standard deviation would square the
+  moment in. Five laps is the least for which a quarter of them is a whole lap.
+- **More:** build log, "Consistency through each corner".
+
 ## 2026-12-15 · A corner-history row sets lap A; the corner stays · Active
 - **Decision:** Choosing a row or a point in Corner history puts that session's lap in slot A, the same
   as picking it in the "compare against" picker: every view compares against it, named "your best lap

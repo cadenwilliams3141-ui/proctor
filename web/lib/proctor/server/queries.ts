@@ -592,3 +592,52 @@ export async function historyTraces(
 }
 
 export const historyKey = (sessionId: string, lap: number) => `${sessionId}:${lap}`;
+
+/** How many clean laps with a stored trace each session has: what reading
+ *  every lap for the history's spread would cost (SPREAD_LAP_LIMIT). */
+export async function cleanLapCounts(sessionIds: string[]): Promise<Map<string, number>> {
+  if (sessionIds.length === 0) return new Map();
+  const rows = await sql`
+    SELECT l.session_id, count(*)::int AS laps
+    FROM laps l
+    WHERE l.session_id = ANY(${sessionIds}::bigint[])
+      AND l.is_valid AND NOT l.is_out_lap AND NOT l.is_anomalous
+      AND l.lap_time_s IS NOT NULL
+      AND EXISTS (SELECT 1 FROM lap_traces t WHERE t.lap_id = l.id)
+    GROUP BY l.session_id
+  `;
+  return new Map((rows as { session_id: unknown; laps: unknown }[]).map((r) => [String(r.session_id), Number(r.laps)]));
+}
+
+/** Every clean lap of these sessions, with only what its clock is read from:
+ *  the stored clock where the lap has one (with its speed, which the clock is
+ *  checked against), the speed and path where it was read in before clocks
+ *  were kept. Lap order within a session. */
+export async function cleanLapClocks(sessionIds: string[]): Promise<{ session_id: string; trace: Trace }[]> {
+  if (sessionIds.length === 0) return [];
+  const rows = (await hasClockColumn())
+    ? await sql`
+        SELECT l.session_id, l.lap_number, l.lap_time_s, t.speed, t.elapsed_s,
+               CASE WHEN t.elapsed_s IS NULL THEN t.lat_gps END AS lat_gps,
+               CASE WHEN t.elapsed_s IS NULL THEN t.lon_gps END AS lon_gps
+        FROM laps l
+        JOIN lap_traces t ON t.lap_id = l.id
+        WHERE l.session_id = ANY(${sessionIds}::bigint[])
+          AND l.is_valid AND NOT l.is_out_lap AND NOT l.is_anomalous
+          AND l.lap_time_s IS NOT NULL
+        ORDER BY l.session_id, l.lap_number
+      `
+    : await sql`
+        SELECT l.session_id, l.lap_number, l.lap_time_s, t.speed, t.lat_gps, t.lon_gps
+        FROM laps l
+        JOIN lap_traces t ON t.lap_id = l.id
+        WHERE l.session_id = ANY(${sessionIds}::bigint[])
+          AND l.is_valid AND NOT l.is_out_lap AND NOT l.is_anomalous
+          AND l.lap_time_s IS NOT NULL
+        ORDER BY l.session_id, l.lap_number
+      `;
+  return (rows as unknown as (TraceRow & { session_id: unknown })[]).map((r) => ({
+    session_id: String(r.session_id),
+    trace: toTrace(r),
+  }));
+}

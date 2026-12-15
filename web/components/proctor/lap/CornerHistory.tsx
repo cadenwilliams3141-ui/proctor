@@ -9,6 +9,10 @@
  * the ones the chart does not draw included (slowest point, brake point,
  * exit speed), and is how the chart reads without a pointer.
  *
+ * Behind each session's point, faintly, every one of its clean laps through
+ * the corner, and the middle half of them as a bar (lib/proctor/consistency):
+ * how widely the session's laps spread there, beside how quick its best was.
+ *
  * A row, or a point on the chart, also sets that session's lap as A: every
  * view then compares against it (store "against", the Phase 2 picker). A
  * marks the row whose lap is A, and the chart draws that session in lap A's
@@ -22,11 +26,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import Fine from "@/components/proctor/lap/Fine";
-import { CH, INK, dim, inkA } from "@/lib/proctor/channels";
+import { CH, CONTEXT_INK, INK, dim, inkA } from "@/lib/proctor/channels";
+import { MIN_SPREAD_LAPS, fmtMid, spreadCeiling, spreadOf, swarmLanes } from "@/lib/proctor/consistency";
 import { cornerLabel } from "@/lib/proctor/cornerNames";
 import { data } from "@/lib/proctor/data-source";
 import { fmtDay, kmh } from "@/lib/proctor/format";
 import {
+  SPREAD_LAP_LIMIT,
   cornerRows,
   historyPick,
   historySentence,
@@ -41,10 +47,8 @@ import {
 import { niceStep, ticks } from "@/lib/proctor/lapTraces";
 import { pickCorner, useProctor } from "@/lib/proctor/store";
 
-/** Every session but this one. A gray that stands back from lap A's colour
- *  for every kind of colour vision on the panel's surface (dataviz palette
- *  validator: ΔE 24 from CH.a, and 3:1 against the surface). */
-const CONTEXT = "#6b6f80";
+/** Every session but this one (channels.CONTEXT_INK). */
+const CONTEXT = CONTEXT_INK;
 /** This session when another session's lap is A: the text ink, lighter than
  *  every other session's gray, and still not lap A's colour. */
 const HERE = inkA(0.86);
@@ -86,6 +90,8 @@ export default function CornerHistory() {
   const rows = useMemo(() => (history && corner ? cornerRows(history, corner.id) : []), [history, corner]);
   const summary = useMemo(() => summarize(rows), [rows]);
   const timed = useMemo(() => rows.filter((r): r is Timed => r.mark != null), [rows]);
+  // Every clean lap of each charted session through this corner, where read.
+  const lapTimes = useMemo(() => (corner ? timed.map((r) => r.lap.times?.[corner.id] ?? null) : []), [timed, corner]);
   // Which row's lap every view compares against, and choosing another.
   const isA = (lap: HistoryLap) => isLapA(lap, state.against, state.lapA);
   const choose = (lap: HistoryLap) => {
@@ -112,12 +118,21 @@ export default function CornerHistory() {
         {timed.length > 1 && (
           <Chart
             rows={timed}
+            times={lapTimes}
             label={corner ? cornerLabel(corner) : "this corner"}
             aIndex={timed.findIndex((r) => isA(r.lap))}
             onPick={(i) => choose(timed[i].lap)}
           />
         )}
-        <Table rows={rows} alone={timed.length <= 1} metres={history?.metres ?? true} isA={isA} onPick={choose} />
+        <Table
+          rows={rows}
+          alone={timed.length <= 1}
+          metres={history?.metres ?? true}
+          cornerId={corner?.id ?? null}
+          spreadCapped={history?.spreadCapped ?? false}
+          isA={isA}
+          onPick={choose}
+        />
       </>
     );
 
@@ -169,12 +184,22 @@ export default function CornerHistory() {
             where the lap did not brake for this turn. <b>exit</b>: the speed where the stretch ends.
           </p>
           <p style={{ margin: "0 0 6px" }}>
+            <b>spread</b>: how widely the session&apos;s clean laps spread through this corner, as the middle half of
+            them (25th to 75th percentile) in seconds; — under {MIN_SPREAD_LAPS} clean laps. On the chart the faint dots
+            are those laps, the shaded bar their middle half and the tick in it the middle lap. The line joins each
+            session&apos;s quickest lap, which is not always its quickest through this corner. A lap far slower than the
+            rest of its session is left off the top, marked ▴.
+          </p>
+          <p style={{ margin: "0 0 6px" }}>
             Click a row or a point to set that lap as <b>A</b>: every view then compares against it.
           </p>
           <p style={{ margin: 0 }}>
             Fuel, tyres, temperature and rubber differ between sessions: this shows what each lap did, not why.
             {history?.capped ? " More sessions match than were read; these are the quickest of them." : ""}
             {history && !history.metres ? " This layout's length is not known, so no brake point has metres." : ""}
+            {history?.spreadCapped
+              ? ` Spreads were read for the newest sessions, ${SPREAD_LAP_LIMIT} laps at most; older ones show —.`
+              : ""}
           </p>
         </Fine>
       </div>
@@ -204,14 +229,20 @@ const R = 14;
 const T = 26;
 const B = 20;
 const MIN_H = 120;
+/** A single lap's dot behind a session's point. */
+const DOT = 1.8;
 
 function Chart({
   rows,
+  times,
   label,
   aIndex,
   onPick,
 }: {
   rows: Timed[];
+  /** Every clean lap of each row's session through the corner, seconds; null
+   *  where not read. */
+  times: (number[] | null)[];
   label: string;
   /** The row whose lap is A, or -1. */
   aIndex: number;
@@ -240,22 +271,45 @@ function Chart({
   const m = rows.length;
   // The corner can change under a focused chart ([ and ]): a stale index is dropped.
   const at = hover != null && hover < m ? hover : null;
+  const spreads = useMemo(() => times.map((t) => (t ? spreadOf(t) : null)), [times]);
   const g = useMemo(() => {
-    const [lo, hi] = timeDomain(rows.map((r) => r.mark.timeS));
+    // Every lap on the scale, up to each session's fence: a lap with a
+    // moment in it is left off the top (consistency.spreadCeiling).
+    const ceiling = spreadCeiling(times);
+    const laps = times.flatMap((t) => t ?? []).filter((v) => ceiling == null || v <= ceiling);
+    const [lo, hi] = timeDomain([...rows.map((r) => r.mark.timeS), ...laps]);
     const count = H >= 220 ? 4 : 3;
     const dp = Math.max(0, -Math.floor(Math.log10(niceStep(hi - lo, count)) + 1e-9));
-    const X = (i: number) => (m === 1 ? (L + W - R) / 2 : L + (i / (m - 1)) * (W - L - R));
+    // Clouds need room either side of the first and last sessions.
+    const inset = times.some((t) => t && t.length > 1) ? 10 : 0;
+    const span = W - L - R - 2 * inset;
+    const X = (i: number) => (m === 1 ? (L + W - R) / 2 : L + inset + (i / (m - 1)) * span);
     const Y = (v: number) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
     const path = rows.map((r, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(r.mark.timeS).toFixed(1)}`).join("");
-    return { X, Y, yt: ticks(lo, hi, count), dp, path, lo, hi };
-  }, [rows, W, H, m]);
+    // Each session's laps as dots in lanes either side of its x, as many
+    // lanes as the room between sessions allows; none below 6 px of room.
+    const room = span / Math.max(1, m - 1);
+    const lanes = room >= 30 ? 5 : room >= 14 ? 3 : room >= 6 ? 1 : 0;
+    const clouds = times.map((t, i) => {
+      if (!t) return null;
+      const on = t.filter((v) => v <= hi);
+      const ys = on.map(Y);
+      const lane = lanes ? swarmLanes(ys, 2 * DOT + 0.6, lanes) : [];
+      return {
+        dots: lanes ? ys.map((y, k) => ({ x: X(i) + lane[k] * (2 * DOT + 0.6), y })) : [],
+        above: t.length - on.length,
+      };
+    });
+    const bar = Math.max(3, Math.min(14, room * 0.6));
+    return { X, Y, yt: ticks(lo, hi, count), dp, path, lo, hi, inset, span, clouds, bar };
+  }, [rows, times, W, H, m]);
 
   const open = rows.findIndex((r) => r.lap.open);
   // The oldest on a tie, as the sentence above names it (history.summarize).
   const quick = rows.reduce((q, r, i) => (r.mark.timeS < rows[q].mark.timeS ? i : q), 0);
   // Past about one dot per 9 px the dots touch: only the ones named are drawn.
   const roomy = (W - L - R) / Math.max(1, m - 1) >= 9;
-  const nearest = (x: number) => Math.max(0, Math.min(m - 1, Math.round(((x - L) / (W - L - R)) * (m - 1))));
+  const nearest = (x: number) => Math.max(0, Math.min(m - 1, Math.round(((x - L - g.inset) / g.span) * (m - 1))));
   const move = (to: number) => setAt(Math.max(0, Math.min(m - 1, to)));
 
   // Direct labels on the dots the sentence names and on lap A's, kept off
@@ -361,6 +415,38 @@ function Chart({
         )}
         {at != null && <line x1={g.X(at)} x2={g.X(at)} y1={T - 4} y2={H - B} stroke={inkA(0.28)} />}
 
+        {spreads.map((sp, i) =>
+          sp ? (
+            <g key={`band${rows[i].lap.session_id}`}>
+              <rect
+                x={g.X(i) - g.bar / 2}
+                y={g.Y(sp.q3)}
+                width={g.bar}
+                height={Math.max(2, g.Y(sp.q1) - g.Y(sp.q3))}
+                rx={2}
+                fill={inkA(i === at ? 0.13 : 0.08)}
+              />
+              <line
+                x1={g.X(i) - g.bar / 2}
+                x2={g.X(i) + g.bar / 2}
+                y1={g.Y(sp.median)}
+                y2={g.Y(sp.median)}
+                stroke={inkA(0.32)}
+                strokeWidth={1.5}
+              />
+            </g>
+          ) : null,
+        )}
+        {g.clouds.map((c, i) =>
+          c ? (
+            <g key={`laps${rows[i].lap.session_id}`} fill={CONTEXT} opacity={i === at ? 0.95 : 0.55}>
+              {c.dots.map((d, k) => (
+                <circle key={k} cx={d.x} cy={d.y} r={DOT} />
+              ))}
+              {c.above > 0 && <path d={`M${g.X(i) - 3.5},${T + 1}L${g.X(i)},${T - 4}L${g.X(i) + 3.5},${T + 1}Z`} />}
+            </g>
+          ) : null,
+        )}
         <path d={g.path} fill="none" stroke={CONTEXT} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
         {rows.map((r, i) =>
           i === open || i === aIndex || !(roomy || i === quick || i === at) ? null : (
@@ -403,6 +489,10 @@ function Chart({
             textAnchor={anchor(l.x)}
             fontSize={10.5}
             fill={inkA(0.78)}
+            // A halo of the surface, so a label over a session's laps reads.
+            stroke={INK.surface}
+            strokeWidth={3}
+            paintOrder="stroke"
             className="num"
           >
             {t(rows[l.i].mark.timeS)}
@@ -437,6 +527,20 @@ function Chart({
             {sel.lap.session_type ? ` · ${sel.lap.session_type.toLowerCase()}` : ""}
           </div>
           {sel.lap.open && <div>this session</div>}
+          {spreads[at] ? (
+            <div>
+              {spreads[at]!.n} clean laps · middle half {fmtMid(spreads[at]!)}
+            </div>
+          ) : times[at] ? (
+            <div>
+              {times[at]!.length} clean lap{times[at]!.length === 1 ? "" : "s"}: too few for a middle half
+            </div>
+          ) : null}
+          {(g.clouds[at]?.above ?? 0) > 0 && (
+            <div>
+              {g.clouds[at]!.above} slower lap{g.clouds[at]!.above === 1 ? "" : "s"} off the top ▴
+            </div>
+          )}
           {at === aIndex ? (
             <div>lap A: every view compares against it</div>
           ) : via !== "touch" ? (
@@ -456,12 +560,17 @@ function Table({
   rows,
   alone,
   metres,
+  cornerId,
+  spreadCapped,
   isA,
   onPick,
 }: {
   rows: CornerRow[];
   alone: boolean;
   metres: boolean;
+  cornerId: number | null;
+  /** Some sessions' laps were not read (CornerHistory.spreadCapped). */
+  spreadCapped: boolean;
   isA: (lap: HistoryLap) => boolean;
   onPick: (lap: HistoryLap) => void;
 }) {
@@ -492,6 +601,9 @@ function Table({
           <tr style={{ color: dim(45), fontSize: 10.5, lineHeight: 1.3, verticalAlign: "bottom" }}>
             <th style={{ ...th, textAlign: "left", paddingLeft: 13 }}>date</th>
             <th style={th}>{head("time", "s")}</th>
+            <th style={th} title="how widely the session's clean laps spread through this corner: the middle half of them">
+              {head("spread", "s")}
+            </th>
             <th style={th}>{head("slowest", "km/h")}</th>
             <th style={th} title="metres before the apex the brake went on for this turn">
               {head("brakes", "m")}
@@ -536,6 +648,7 @@ function Table({
               <td className="num" style={td} title={lap.clock === "rebuilt" ? "clock rebuilt from speed and path" : undefined}>
                 {mark ? `${lap.clock === "rebuilt" ? "≈" : ""}${mark.timeS.toFixed(2)}` : "—"}
               </td>
+              <SpreadCell times={cornerId == null ? undefined : lap.times?.[cornerId]} capped={spreadCapped} style={td} />
               <td className="num" style={td}>
                 {mark ? kmh(mark.minSpeed) : "—"}
               </td>
@@ -570,3 +683,20 @@ const rowButton: React.CSSProperties = {
   cursor: "pointer",
   textAlign: "left",
 };
+
+/** A session's middle half through the corner, or why it has none. */
+function SpreadCell({ times, capped, style }: { times: number[] | undefined; capped: boolean; style: React.CSSProperties }) {
+  const sp = times ? spreadOf(times) : null;
+  const why = sp
+    ? `the middle half of ${sp.n} clean laps: ${sp.q1.toFixed(2)} to ${sp.q3.toFixed(2)} s`
+    : times
+      ? `${times.length} clean lap${times.length === 1 ? "" : "s"}: a middle half needs ${MIN_SPREAD_LAPS}`
+      : capped
+        ? `not read: spreads are read for the newest sessions, ${SPREAD_LAP_LIMIT} laps at most`
+        : "not read";
+  return (
+    <td className="num" style={style} title={why}>
+      {sp ? sp.mid.toFixed(2) : "—"}
+    </td>
+  );
+}

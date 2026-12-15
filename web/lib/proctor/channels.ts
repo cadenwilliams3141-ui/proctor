@@ -43,6 +43,12 @@ export const INK = {
   accent900: "#2b2741",
 } as const;
 
+/** Every lap or session that is neither A nor B, drawn for context. A gray
+ *  that stands back from both laps' colours for every kind of colour vision
+ *  on the panel's surface (dataviz palette validator, dark, surface
+ *  #232532: CH.a and CH.b ΔE 20.6 apart at worst, all three ≥ 3:1). */
+export const CONTEXT_INK = "#6b6f80";
+
 /** Text at N% opacity. Muted text is a mix, never its own token.
  *  60 secondary · 45-50 tertiary · 34-42 caveats · 28-30 disabled. */
 export function dim(pct: number): string {

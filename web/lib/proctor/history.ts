@@ -57,6 +57,10 @@ export interface HistoryLap {
   clock: "measured" | "rebuilt";
   /** Keyed by the open session's corner id. */
   corners: Record<number, CornerMark>;
+  /** Every clean lap of the session through each corner, seconds,
+   *  ascending, keyed like `corners` (consistency.lapTimesByCorner). Absent
+   *  when the session's laps were not read: see CornerHistory.spreadCapped. */
+  times?: Record<number, number[]>;
 }
 
 export interface CornerHistory {
@@ -67,6 +71,47 @@ export interface CornerHistory {
   /** Whether this layout's length is known. Without it no brake point has
    *  metres, and a missing one says nothing about whether the lap braked. */
   metres: boolean;
+  /** Some sessions' laps were not read for their spread: reading every lap
+   *  stops at SPREAD_LAP_LIMIT, newest sessions first. Absent from an answer
+   *  given before spreads were kept. */
+  spreadCapped?: boolean;
+}
+
+/** Clean laps the history reads, across sessions, for their spread. The
+ *  open session always, then the newest first while the laps fit; a session
+ *  is read whole or not at all, because part of a session's laps would draw
+ *  a spread it never had. */
+export const SPREAD_LAP_LIMIT = 200;
+
+/** Which sessions' laps to read for their spread, and whether any were left
+ *  out. `counts` is each session's clean laps (queries.cleanLapCounts). */
+export function spreadSessions(
+  rows: Pick<HistoryLap, "session_id" | "recorded_at" | "open">[],
+  counts: Map<string, number>,
+  limit = SPREAD_LAP_LIMIT,
+): { ids: string[]; capped: boolean } {
+  const order = [...rows].sort(
+    (a, b) =>
+      Number(b.open) - Number(a.open) ||
+      (b.recorded_at ?? "").localeCompare(a.recorded_at ?? "") ||
+      Number(b.session_id) - Number(a.session_id),
+  );
+  const ids: string[] = [];
+  let used = 0;
+  let capped = false;
+  for (const r of order) {
+    const laps = counts.get(r.session_id) ?? 0;
+    if (laps === 0) continue;
+    // The open session is first and always read; past the limit, every
+    // older session is left out, so what is read is the newest run of them.
+    if (used + laps > limit && !r.open) {
+      capped = true;
+      break;
+    }
+    ids.push(r.session_id);
+    used += laps;
+  }
+  return { ids, capped };
 }
 
 const wrap = (i: number, n: number) => ((i % n) + n) % n;
@@ -77,6 +122,22 @@ const wrap = (i: number, n: number) => ((i % n) + n) % n;
  *  lap-corner of the saved sessions the gain was 0. */
 export const RESPEED = 1.5;
 
+/** Seconds through each corner's window (cornerWindows) by one lap's clock,
+ *  in corner order: the `timeS` readCornerMarks reports. A window can open
+ *  before the line or close after it, so the clock is unwrapped across it.
+ *  Empty for a lap with no recorded time. The spread of a session's laps
+ *  (consistency.ts) reads its laps through this, so a lap's time through a
+ *  corner is one number wherever it is shown. */
+export function windowTimes(corners: Corner[], clock: number[], lapTime: number): number[] {
+  const n = clock.length;
+  if (n === 0 || corners.length === 0 || !(lapTime > 0)) return [];
+  const at = (i: number) => {
+    const k = wrap(i, n);
+    return i < 0 ? clock[k] - lapTime : i >= n ? clock[k] + lapTime : clock[k];
+  };
+  return cornerWindows(corners, n).map(({ from, to }) => at(to) - at(from));
+}
+
 /** Read every corner of one lap. Empty for a lap with no recorded time: its
  *  clock cannot be pinned, and a time through a corner is not invented. */
 export function readCornerMarks(
@@ -86,12 +147,7 @@ export function readCornerMarks(
 ): Record<number, CornerMark> {
   const n = t.speed.length;
   if (n === 0 || corners.length === 0 || !(t.lap_time_s > 0)) return {};
-  const clock = elapsedCurve(t);
-  // Unwrapped across the line: a window can open before it or close after it.
-  const at = (i: number) => {
-    const k = wrap(i, n);
-    return i < 0 ? clock[k] - t.lap_time_s : i >= n ? clock[k] + t.lap_time_s : clock[k];
-  };
+  const times = windowTimes(corners, elapsedCurve(t), t.lap_time_s);
   const win = cornerWindows(corners, n);
   const bound = cornerBoundaries(corners, n);
   const last = corners.length - 1;
@@ -111,7 +167,7 @@ export function readCornerMarks(
     if (run) for (let k = run.off; k <= apex; k++) gain = Math.max(gain, t.speed[wrap(k, n)] - t.speed[wrap(run.off, n)]);
     const forThis = run != null && gain <= RESPEED;
     out[corner.id] = {
-      timeS: at(to) - at(from),
+      timeS: times[i],
       minSpeed: t.speed[wrap(apex, n)],
       brakeM: forThis && metresPerSample != null && metresPerSample > 0 ? (apexAt - run.onAt) * metresPerSample : null,
       exitSpeed: t.speed[wrap(to, n)],

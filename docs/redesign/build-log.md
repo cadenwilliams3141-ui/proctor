@@ -1187,3 +1187,48 @@ advisories (Next 15 pinned postcss 8.4.31).
   laps spread through it, this session and session to session. The history shows each session's
   quickest lap; the spread shows the rest, and nothing measures it yet.
 - If the re-ingest log shows valid laps timed by ticks, look at those files first.
+
+## 2026-12-15 — Consistency through each corner
+
+**Built: how widely your clean laps spread, corner by corner** (this entry's commit)
+- A new Lap-screen panel, Consistency (Panels menu). One row per corner, widest spread first. Each dot
+  is one clean lap's time through the corner's stretch (the one the card and the history use), in
+  seconds behind that corner's quickest lap, so one scale serves every row. The shaded bar is the
+  middle half of the laps, the tick in it the middle lap, and the number is the bar's width.
+- The middle half is the 25th to 75th percentile, read between laps as numpy does
+  (`web/lib/proctor/consistency.ts`). One lap with a moment in it moves the full range as far as the
+  moment went, but the middle half by one lap's place at most. It needs 5 clean laps, the same as a
+  grade; with fewer, each lap is drawn and no bar is.
+- The scale stops at the furthest fence (Tukey: 1.5 middle halves past the slow end of the bar). A lap
+  past it is drawn as one caret at the edge; the tooltip names it and the others past the edge.
+- Laps A and B are drawn in their colours. Clicking a dot puts that lap in B and keeps the corner
+  picked; clicking elsewhere on a row picks the corner. On a touchscreen a tap reads a dot and picks the
+  corner, never changes lap B. Under the list, the picked corner in one line: its middle half, and the
+  spread of its braking point and slowest point (braking over the laps that braked for the turn).
+- Real numbers, Road Atlanta session 43, 24 clean laps: T3 0.46 s, T6 0.20 s, T7 0.16 s, C3 0.15 s.
+  T3: braking point spread 13 m, slowest point 9 km/h; quickest 17.80 s (lap 33), which is not the
+  best lap's 17.96 s.
+- Corner history shows the same thing session to session: behind each session's point, faintly, every
+  one of its clean laps through the corner, the middle half as a bar, and a new "spread" column. The
+  server reads every clean lap's clock for the open session and then the newest sessions, 200 laps at
+  most (`spreadSessions`); an older session past that shows —, and the (i) says so.
+- `CONTEXT_INK` moved to `channels.ts`, shared by both panels.
+
+**Fixed on the way**
+- The panel's rows were a button beside a dot strip. Each row is now one button with its strip inside.
+  A touchscreen's tap adjustment looks for the nearest clickable element, and the strip was not one.
+  The first test run did send taps near a row's edge to the next row, but a re-run showed the panel had
+  still been sliding into place when the tap was aimed, so that miss was the test's. The one-button
+  row stays: it is the sounder structure.
+
+**Checked**
+- Web 476 (17 new). tsc clean, `next build` passes. No parser or render-service change.
+- Production build with saved Road Atlanta sessions 43 (open) and 32 (16 Jul, 4 clean laps, so no bar):
+  a dot click sets B and keeps the corner, a row click picks it, a tap changes nothing, no page errors.
+  Layout also checked with a made-up 11-session history (layout only, not real data).
+
+**Decided** (top of `docs/decisions.md`)
+- Consistency is the middle half of the clean laps, needs 5, and is described, never graded.
+
+**Next**
+- Track limits and a better map (asked for in the same message): see the next entry.

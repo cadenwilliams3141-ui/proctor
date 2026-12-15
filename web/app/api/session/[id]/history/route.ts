@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 
 import { lapLengthM } from "@/lib/proctor/card";
-import { readCornerMarks, type CornerHistory, type HistoryLap } from "@/lib/proctor/history";
+import { lapTimesByCorner } from "@/lib/proctor/consistency";
+import { readCornerMarks, spreadSessions, type CornerHistory, type HistoryLap } from "@/lib/proctor/history";
 import { guarded } from "@/lib/proctor/server/respond";
 import {
   COMPARE_LIMIT,
   bestCleanLap,
+  cleanLapClocks,
+  cleanLapCounts,
   compareOptions,
   cornerMetrics,
   historyKey,
@@ -24,7 +27,11 @@ import type { MetricPayloads } from "@/lib/proctor/types";
  * clean lap, read through THIS session's corners and metre scale, so every
  * row is the same stretch of road measured the same way. Reference laps from
  * other drivers are left out: this is the driver against themselves. Only the
- * numbers travel; no trace leaves the server. */
+ * numbers travel; no trace leaves the server.
+ *
+ * Each session also carries every clean lap's time through each corner, for
+ * how widely its laps spread (consistency.ts): the open session's and then the
+ * newest, up to SPREAD_LAP_LIMIT laps in all (history.spreadSessions). */
 
 export const dynamic = "force-dynamic";
 
@@ -79,7 +86,27 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       (a, b) =>
         (a.recorded_at ?? "").localeCompare(b.recorded_at ?? "") || Number(a.session_id) - Number(b.session_id),
     );
-    const body: CornerHistory = { laps, capped: others.length >= COMPARE_LIMIT, metres: mps != null };
+    // Every clean lap of the sessions that fit, through the same corners.
+    const counts = await cleanLapCounts(laps.map((l) => l.session_id));
+    const pick = spreadSessions(laps, counts);
+    const clocks = await cleanLapClocks(pick.ids);
+    for (const lap of laps) {
+      if (!pick.ids.includes(lap.session_id)) continue;
+      // A lap on another grid, or one whose clock can be read neither from a
+      // stored clock nor from its path, is left out rather than read worse.
+      const mine = clocks
+        .filter((c) => c.session_id === lap.session_id)
+        .map((c) => c.trace)
+        .filter((t) => t.speed.length === n && (t.elapsed_s != null || t.lat_gps.length === n));
+      lap.times = lapTimesByCorner(corners, mine);
+    }
+
+    const body: CornerHistory = {
+      laps,
+      capped: others.length >= COMPARE_LIMIT,
+      metres: mps != null,
+      spreadCapped: pick.capped,
+    };
     return NextResponse.json(body);
   });
 }

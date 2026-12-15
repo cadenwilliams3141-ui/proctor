@@ -18,6 +18,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Info } from "lucide-react";
 
+import Consistency from "@/components/proctor/lap/Consistency";
 import CornerHistory from "@/components/proctor/lap/CornerHistory";
 import LapList, { excludedReason } from "@/components/proctor/lap/LapList";
 import LapMap from "@/components/proctor/lap/LapMap";
@@ -237,6 +238,8 @@ export default function LapScreen() {
         return <CarPicker card={card} hint={hint} fill />;
       case "history":
         return <CornerHistory />;
+      case "consistency":
+        return <Consistency metresPerSample={card.metresPerSample} />;
     }
   };
 

@@ -78,11 +78,100 @@ def grid_clock(dist_pct: np.ndarray, tick_rate: int) -> np.ndarray:
     This is the lap's own clock, measured. The alternative, integrating 1/speed
     across the grid, has to assume how far apart grid points are, and the same
     distance for every lap; a lap that ran wide was billed as if it had not.
+
+    dist_pct is the lap counter's run of ticks, or, where the line was found
+    at both ends, the lap as the line bounds it (line_to_line: one tick
+    either side, unwrapped to just under 0 and just over 1). Read that way
+    grid point 0 and the last grid point are timed between ticks even when
+    the run's first tick is already past grid point 0.
     """
     grid = (np.arange(GRID_POINTS, dtype=np.float64) + 0.5) / GRID_POINTS
     d = np.maximum.accumulate(np.asarray(dist_pct, dtype=np.float64))
     at = np.interp(grid, d, np.arange(len(d), dtype=np.float64) / tick_rate)
     return at - at[0]
+
+
+# How far either side of a lap counter's change to look for the line itself.
+# The counter can turn over a tick or two after the car crossed; a tenth of a
+# second covers that and is still nothing like a lap.
+LINE_SEARCH_S = 0.1
+# No car laps any track in under four seconds, so no car covers more than a
+# quarter of a lap in a second. A bigger step across the line was the car
+# being moved there (a reset, a tow), not driven.
+MAX_LAPS_PER_S = 0.25
+
+
+def _line_reach(tick_rate: int) -> int:
+    return max(1, round(LINE_SEARCH_S * tick_rate))
+
+
+def _line_near(
+    dist_pct: np.ndarray, at: int, lo: int, hi: int, tick_rate: int
+) -> tuple[int, float] | None:
+    """(k, f): the car crossed the line f of the way from tick k-1 to tick k.
+
+    The line is where LapDistPct turns over from just under 1 to just over 0.
+    From p at one tick to q at the next the car covered (1 - p) + q of a lap,
+    and at a steady pace reached the line (1 - p) / ((1 - p) + q) of the way
+    across. A tick is a sixtieth of a second: the pace barely changes in it.
+
+    Only a crossing within LINE_SEARCH_S of tick `at` is read, between ticks
+    lo and hi (end exclusive: one session's), and only if it is the only one
+    there. None when there is none, more than one, or a step across the line
+    that no car could drive in one tick.
+    """
+    if not tick_rate:
+        return None
+    reach = _line_reach(tick_rate)
+    k_lo, k_hi = max(lo + 1, at - reach), min(hi - 1, at + reach)
+    if k_hi < k_lo:
+        return None
+    before = np.asarray(dist_pct[k_lo - 1:k_hi], dtype=np.float64)
+    after = np.asarray(dist_pct[k_lo:k_hi + 1], dtype=np.float64)
+    step = after + 1.0 - before
+    wraps = np.flatnonzero(
+        (after < before) & (step > 0.0) & (step <= MAX_LAPS_PER_S / tick_rate)
+    )
+    if wraps.size != 1:
+        return None
+    i = int(wraps[0])
+    return k_lo + i, float(np.clip((1.0 - before[i]) / step[i], 0.0, 1.0))
+
+
+def line_crossing(
+    dist_pct: np.ndarray, at: int, lo: int, hi: int, tick_rate: int
+) -> float | None:
+    """When the car crossed the line near tick `at`, in ticks: between two of
+    them, read as _line_near says. None if it cannot be read there."""
+    near = _line_near(dist_pct, at, lo, hi, tick_rate)
+    return None if near is None else near[0] - 1 + near[1]
+
+
+def line_to_line(
+    dist_pct: np.ndarray, a: int, b: int, lo: int, hi: int, tick_rate: int
+) -> tuple[float, np.ndarray] | None:
+    """The lap counter's run [a, b) timed at the line.
+
+    Returns the ticks from the crossing near a to the crossing near b, and the
+    lap's distance from the last tick short of the first crossing to the first
+    tick past the second, unwrapped to run from just under 0 to just over 1:
+    the lap as the line bounds it, wherever the counter turned over.
+
+    None unless the line is found once at each end, and for a run too short
+    for its two ends to be told apart (a reset's one-tick run). The lap is
+    then timed by its ticks, as before.
+    """
+    if b - a <= 2 * _line_reach(tick_rate):
+        return None
+    start = _line_near(dist_pct, a, lo, hi, tick_rate)
+    end = _line_near(dist_pct, b, lo, hi, tick_rate)
+    if start is None or end is None:
+        return None
+    (k_start, f_start), (k_end, f_end) = start, end
+    dist = np.array(dist_pct[k_start - 1:k_end + 1], dtype=np.float64)
+    dist[0] -= 1.0   # short of the line the lap starts at
+    dist[-1] += 1.0  # past the line it ends at
+    return (k_end + f_end) - (k_start + f_start), dist
 
 
 def anomalous_by_profile(grid_speeds: dict[int, np.ndarray]) -> set[int]:

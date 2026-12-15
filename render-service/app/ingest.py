@@ -86,6 +86,17 @@ def _write_session(
         ).fetchone()[0]
         lap_ids.append(lap_id)
 
+    # Laps are timed from line to line where the line is found at both ends,
+    # and by the lap counter's ticks otherwise (proctor_parser.laps). A valid
+    # lap timed by ticks is worth knowing about: say which.
+    valid = [lap for lap in ps.laps if lap.is_valid]
+    by_ticks = [lap.lap_number for lap in valid if not lap.timed_at_line]
+    log.info(
+        "session %s: %d of %d valid laps timed at the line%s",
+        session_id, len(valid) - len(by_ticks), len(valid),
+        f"; by ticks: {by_ticks}" if by_ticks else "",
+    )
+
     # Traces go in via COPY, never row-by-row INSERT.
     cols = ", ".join(TRACE_COLUMNS)
     with conn.cursor() as cur:

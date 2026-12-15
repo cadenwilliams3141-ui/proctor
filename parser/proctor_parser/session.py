@@ -18,6 +18,7 @@ from proctor_parser.laps import (
     anomalous_by_profile,
     contiguous_runs,
     grid_clock,
+    line_to_line,
     resample_to_grid,
 )
 from proctor_parser.meta import parse_yaml_meta
@@ -140,6 +141,10 @@ class ParsedLap:
     is_anomalous: bool
     raw: dict[str, np.ndarray]   # per-tick arrays, all equal length
     grid: dict[str, np.ndarray]  # fixed GRID_POINTS-length arrays
+    # lap_time_s runs from line to line, read between ticks (laps.line_to_line).
+    # False: the line was not found at both ends (an out lap from the pits, a
+    # reset), and lap_time_s counts the lap counter's ticks, good to one tick.
+    timed_at_line: bool = False
 
 
 @dataclass
@@ -216,8 +221,21 @@ def parse_ibt(data: bytes | IbtFile, recorded_at: datetime | None = None) -> lis
                 and plausible_duration
             )
 
+            # Timed from line to line, between ticks, where the line can be
+            # found at both ends (laps.line_to_line); otherwise by counting
+            # the lap counter's ticks, which is good to one tick.
+            at_line = (
+                line_to_line(raw_full["dist"], a, b, s_start, s_end, tick_rate)
+                if tick_rate and not is_partial
+                else None
+            )
             # Partial laps have no closing boundary, so no honest time exists.
-            lap_time_s = None if (is_partial or not tick_rate) else n_ticks / tick_rate
+            if is_partial or not tick_rate:
+                lap_time_s = None
+            elif at_line is not None:
+                lap_time_s = at_line[0] / tick_rate
+            else:
+                lap_time_s = n_ticks / tick_rate
             incident_delta = int(incidents[b - 1] - incidents[a])
 
             raw = {key: arr[a:b] for key, arr in raw_full.items()}
@@ -226,8 +244,12 @@ def parse_ibt(data: bytes | IbtFile, recorded_at: datetime | None = None) -> lis
                 {key: raw[key].astype(np.float64) for key in GRID_CHANNELS},
             )
             if tick_rate:
-                # The lap's own clock at each grid point (laps.grid_clock).
-                grid["elapsed_s"] = grid_clock(raw["dist"], tick_rate)
+                # The lap's own clock at each grid point (laps.grid_clock), read
+                # over the lap as the line bounds it when the line was found,
+                # so grid point 0 and the last one are timed between ticks too
+                # and coming round to grid point 0 again takes lap_time_s.
+                clock_dist = at_line[1] if at_line is not None else raw["dist"]
+                grid["elapsed_s"] = grid_clock(clock_dist, tick_rate)
 
             parsed_laps.append(ParsedLap(
                 lap_number=lap_number,
@@ -238,6 +260,7 @@ def parse_ibt(data: bytes | IbtFile, recorded_at: datetime | None = None) -> lis
                 is_anomalous=incident_delta > 0,  # profile pass may add more below
                 raw=raw,
                 grid=grid,
+                timed_at_line=at_line is not None,
             ))
 
         profile_flagged = anomalous_by_profile({

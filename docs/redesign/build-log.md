@@ -1101,5 +1101,50 @@ advisories (Next 15 pinned postcss 8.4.31).
 
 **Next**
 - Sub-tick lap times. Lap times are whole 60 Hz ticks, up to 16.7 ms off; reading the line crossing
-  between ticks would make them exact.
+  between ticks would make them exact. (Done in the next entry.)
 - A history row could open that lap as "compare against".
+
+## 2026-12-15 — Exact lap times
+
+**Built: laps timed at the line** (this entry's commit)
+- A lap's time was its lap counter's ticks over 60: a whole 60th of a second, up to 16.7 ms off, and two
+  laps a few ms apart could swap or tie. Now the parser finds where LapDistPct turns over, from just
+  under 1 to just over 0, near each end of the lap. It reads each crossing between the two ticks either
+  side (at a steady pace: a tick is a 60th of a second) and times the lap from one to the next.
+- The line is read only where it is unmistakable: one crossing within 0.1 s of where the counter
+  changed, in a step a car could drive in one tick. Anything else (an out lap from the pits, a reset or
+  tow, a run too short to have two ends) keeps its tick count as before, with `timed_at_line` false.
+- The lap's clock (`elapsed_s`) is read over the same span, one tick past the line at each end, so grid
+  point 0 and the last grid point are timed between ticks too, and coming round to grid point 0 takes
+  the lap time. Before, a run whose first tick was already past grid point 0 started its clock late: by
+  up to 11 ms on the test session, and 41 ms with a counter that turns over two ticks late.
+- Checked against crossings solved exactly: 243 laps, pace varying ±60% round the lap, the counter's lag
+  changing lap to lap between 0 and 1 tick, distance stored as float32. All timed at the line; worst
+  error 7 µs.
+- The six saved production sessions show the counter never turns over before the line (that would
+  flatten a lap's whole grid). How many ticks after is unknown until a re-ingest stores the clock, so
+  the ingest log now says per session how many valid laps were timed at the line, and which were not.
+- The golden test now requires every valid lap in the fixtures to be timed at the line.
+
+**Checked**
+- Parser 170 collected: 164 pass, 6 golden skip (14 new). Render service 76 (1 new). Web 450, no web
+  change: the clock check (`measuredClock`) still holds, since the last grid point comes before the line.
+
+**Needs the rig**
+- Times change only when a file is parsed again: new uploads, or `uploader/reingest.bat` for stored
+  sessions. Each lap moves by under a tick (17 ms). Laps that tied now have an order, so a grade can
+  move between two laps a few ms apart.
+- The Long Beach tripwire figure "pace improved 0.213 s" was measured on tick counts and will move by a
+  few ms. Re-measure it with the fixtures and correct CLAUDE.md.
+- After the re-ingest, Render's log should say "N of N valid laps timed at the line" for every session.
+  A valid lap "by ticks" means either a counter more than 0.1 s late (widen `LINE_SEARCH_S`) or a lap the
+  counter cut somewhere other than the line. iRacing documents one such flicker at race starts: the
+  counter goes up at the line and back a second later. The lap after it would be timed by ticks a
+  second short and still count as valid, so find it before trusting that session's best lap.
+
+**Decided** (top of `docs/decisions.md`)
+- Laps are timed at the line, between ticks; by the tick count only where the line can't be found.
+
+**Next**
+- A history row could open that lap as "compare against".
+- If the re-ingest log shows valid laps timed by ticks, look at those files first.

@@ -158,6 +158,21 @@ class TestIngestRoles:
         assert inserts and all(p[-2:] == ("own", None) for _, p in inserts)
         assert len(merges) == len(inserts)
 
+    def test_the_log_says_which_valid_laps_were_timed_at_the_line(self, wired, ibt_bytes, caplog):
+        conn, _ = wired
+        with caplog.at_level("INFO", logger="proctor.ingest"):
+            ingest.process_file(6, "t 2026-12-15 10-00-00.ibt", ibt_bytes, "caden")
+        assert _final_status(conn)[0] == "done"
+        assert "5 of 5 valid laps timed at the line" in caplog.text
+
+        # Around lap 3's first tick (2160) the car sits mid-track: no line there.
+        ch = make_core_channels(slow_lap=None, incident_lap=None)
+        ch["LapDistPct"][2150:2170] = 0.5
+        caplog.clear()
+        with caplog.at_level("INFO", logger="proctor.ingest"):
+            ingest.process_file(7, "t 2026-12-15 11-00-00.ibt", build_ibt(ch), "caden")
+        assert "3 of 5 valid laps timed at the line; by ticks: [2, 3]" in caplog.text
+
     def test_every_trace_row_carries_the_laps_own_clock(self, wired, ibt_bytes):
         conn, _ = wired
         ingest.process_file(5, "t 2026-12-14 10-00-00.ibt", ibt_bytes, "caden")

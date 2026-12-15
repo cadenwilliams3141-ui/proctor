@@ -11,6 +11,19 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
+## 2026-12-15 · Laps are timed at the line, between ticks · Active
+- **Decision:** A lap's time runs from where LapDistPct turns over at its start to where it turns over
+  at its end, each read between the two ticks either side (`parser/proctor_parser/laps.py`,
+  `line_to_line`). The line is used only where it is unmistakable: one crossing within 0.1 s of where
+  the lap counter changed, in a step a car could drive in one tick. Anywhere else (an out lap from the
+  pits, a reset, a tow) the lap keeps its tick count, and `timed_at_line` says which it got. The lap's
+  clock is read over the same span, so it starts at grid point 0 and comes round in the lap time.
+  Ticks are still taken as exactly 1/tick_rate apart; SessionTime is not read.
+- **Why:** Counting the counter's ticks made every time a whole 60th of a second, up to 16.7 ms off, and
+  two laps a few ms apart could swap or tie. Reading the line only where it is clean means a file that
+  breaks the pattern falls back to what we had, never to something worse.
+- **More:** build log, "Exact lap times".
+
 ## 2026-12-15 · Corner history: your own sessions, same car and layout · Active
 - **Decision:** A Lap-screen panel shows each corner across the driver's own sessions in the same car
   on the same layout, each session by its quickest clean lap, all read through the open session's

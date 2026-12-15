@@ -76,5 +76,11 @@ def test_golden_parse(token):
     # Real driving: any valid lap has a plausible lap time.
     for lap in valid:
         assert 30.0 < lap.lap_time_s < 600.0
+    # Every valid lap is timed from line to line, between ticks
+    # (laps.line_to_line). One that is not was cut where the lap counter
+    # changed with no line crossing near it, and its time is the counter's.
+    for lap in valid:
+        assert lap.timed_at_line, f"lap {lap.lap_number}: no line crossing at both ends"
+        assert lap.grid["elapsed_s"][-1] < lap.lap_time_s
     # First lap of the file is never valid (out lap by definition).
     assert all_laps[0].is_valid is False

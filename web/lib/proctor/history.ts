@@ -1,0 +1,167 @@
+/* Each corner across the driver's sessions (2026-12-14).
+ *
+ * One row per session in the same car on the same layout: that session's
+ * quickest clean lap, read through the OPEN session's corners, so every
+ * session is measured over the same stretch of road and by the rules the
+ * report card uses for a corner (card.ts):
+ *
+ *   time     the lap's clock through the corner's window, from where braking
+ *            for it could begin to where it is left (ledger.cornerWindows).
+ *            The measured clock where the lap has one, else the one rebuilt
+ *            from speed and path (ledger.elapsedCurve).
+ *   slowest  the lowest speed inside the window.
+ *   brakes   where the pedal passed 5% on its way past 10% for this corner,
+ *            read between samples, as metres before the corner's apex. null
+ *            when the lap did not brake for it: no braking point is not a
+ *            braking point at the apex.
+ *   exit     the speed where the window ends.
+ *
+ * Laps from other sessions line up with this one by lap fraction (checked
+ * across sessions in Phase 2a), and metres come from one scale, the open
+ * session's (card.ts lapLengthM), so a braking point moves only when the
+ * driver's braking did. Nothing here is graded or ranked. */
+
+import { argMin, brakeRun, pedal } from "@/lib/proctor/card";
+import { fmtDay, fmtDelta } from "@/lib/proctor/format";
+import { cornerBoundaries, cornerWindows, elapsedCurve } from "@/lib/proctor/ledger";
+import type { Corner, Trace } from "@/lib/proctor/types";
+
+export interface CornerMark {
+  /** Seconds through the corner's window. */
+  timeS: number;
+  /** m/s. */
+  minSpeed: number;
+  /** Metres before the corner's apex the braking began (negative: after it).
+   *  null when the lap did not brake for the corner, or no metre scale. */
+  brakeM: number | null;
+  /** m/s where the window ends. */
+  exitSpeed: number;
+}
+
+/** One session's quickest clean lap, as the history panel lists it. */
+export interface HistoryLap {
+  session_id: string;
+  recorded_at: string | null;
+  session_type: string | null;
+  lap_number: number;
+  lap_time_s: number;
+  /** The session open on screen. */
+  open: boolean;
+  /** Whether the lap carried its own measured clock or one was rebuilt. */
+  clock: "measured" | "rebuilt";
+  /** Keyed by the open session's corner id. */
+  corners: Record<number, CornerMark>;
+}
+
+export interface CornerHistory {
+  /** Oldest first. */
+  laps: HistoryLap[];
+  /** More sessions match than were read; these are the quickest of them. */
+  capped: boolean;
+}
+
+const wrap = (i: number, n: number) => ((i % n) + n) % n;
+
+/** Read every corner of one lap. Empty for a lap with no recorded time: its
+ *  clock cannot be pinned, and a time through a corner is not invented. */
+export function readCornerMarks(
+  corners: Corner[],
+  t: Trace,
+  metresPerSample: number | null,
+): Record<number, CornerMark> {
+  const n = t.speed.length;
+  if (n === 0 || corners.length === 0 || !(t.lap_time_s > 0)) return {};
+  const clock = elapsedCurve(t);
+  // Unwrapped across the line: a window can open before it or close after it.
+  const at = (i: number) => {
+    const k = wrap(i, n);
+    return i < 0 ? clock[k] - t.lap_time_s : i >= n ? clock[k] + t.lap_time_s : clock[k];
+  };
+  const win = cornerWindows(corners, n);
+  const bound = cornerBoundaries(corners, n);
+  const last = corners.length - 1;
+  const brake = pedal(t);
+  const out: Record<number, CornerMark> = {};
+  corners.forEach((corner, i) => {
+    const { from, to } = win[i];
+    const lo = i === 0 ? bound[last] - n : bound[i - 1];
+    const apex = argMin(t.speed, from, to);
+    const run = brakeRun(brake, lo, apex, to);
+    // The corner's own apex, on the same side of the line as its window.
+    const fixed = Math.round(corner.apex_pct * (n - 1));
+    const mid = (from + to) / 2;
+    const apexAt = fixed + n * Math.round((mid - fixed) / n);
+    out[corner.id] = {
+      timeS: at(to) - at(from),
+      minSpeed: t.speed[wrap(apex, n)],
+      brakeM: run && metresPerSample != null && metresPerSample > 0 ? (apexAt - run.onAt) * metresPerSample : null,
+      exitSpeed: t.speed[wrap(to, n)],
+    };
+  });
+  return out;
+}
+
+/** One session's line for one corner. `mark` is null when its lap could not
+ *  be read through the corner, and the panel then says so rather than
+ *  leaving the session out or drawing it at zero. */
+export interface CornerRow {
+  lap: HistoryLap;
+  mark: CornerMark | null;
+}
+
+/** Every session, oldest first, for one corner. */
+export function cornerRows(h: CornerHistory, cornerId: number): CornerRow[] {
+  return h.laps.map((lap) => ({ lap, mark: lap.corners[cornerId] ?? null }));
+}
+
+/** What the panel's one sentence is made of. */
+export interface CornerSummary {
+  /** Sessions with a time through the corner. */
+  timed: number;
+  /** The quickest time through it; the oldest such session on a tie. */
+  quickest: CornerRow | null;
+  /** The open session's row, when its lap was read through the corner. */
+  open: CornerRow | null;
+  /** The open session's time less the quickest, s. null without both. */
+  gapS: number | null;
+}
+
+export function summarize(rows: CornerRow[]): CornerSummary {
+  const timed = rows.filter((r): r is CornerRow & { mark: CornerMark } => r.mark != null);
+  let quickest: (typeof timed)[number] | null = null;
+  for (const r of timed) if (!quickest || r.mark.timeS < quickest.mark.timeS) quickest = r;
+  const open = timed.find((r) => r.lap.open) ?? null;
+  return {
+    timed: timed.length,
+    quickest,
+    open,
+    gapS: quickest && open ? open.mark.timeS - quickest.mark.timeS : null,
+  };
+}
+
+/** The chart's time range: every time drawn, with a tenth of their spread
+ *  either side and never less than 0.05 s, so two sessions a hundredth apart
+ *  do not fill the height and read as a large change. */
+export function timeDomain(times: number[]): [number, number] {
+  const ok = times.filter(Number.isFinite);
+  if (ok.length === 0) return [0, 1];
+  const lo = Math.min(...ok);
+  const hi = Math.max(...ok);
+  const pad = Math.max((hi - lo) * 0.1, 0.05);
+  return [lo - pad, hi + pad];
+}
+
+/** The panel's one sentence: the quickest of the driver's sessions through
+ *  the corner, and where this session sits against it. It describes; it
+ *  never says what to do about it. */
+export function historySentence(s: CornerSummary): string {
+  const { quickest, open } = s;
+  if (!quickest) return "No lap here could be timed through this corner.";
+  const t = (r: CornerRow) => `${r.mark!.timeS.toFixed(2)} s`;
+  if (open && s.timed === 1) return `Only this session so far: ${t(open)}.`;
+  if (quickest.lap.open) return `This session is the quickest of ${s.timed}: ${t(quickest)}.`;
+  const day = quickest.lap.recorded_at ? fmtDay(quickest.lap.recorded_at) : null;
+  const best = `Quickest of ${s.timed}: ${t(quickest)}${day && day !== "—" ? ` on ${day}` : ""}.`;
+  if (!open) return `${best} This session has no clean lap to set beside it.`;
+  return `${best} This session: ${t(open)} (${fmtDelta(s.gapS, 2)}).`;
+}

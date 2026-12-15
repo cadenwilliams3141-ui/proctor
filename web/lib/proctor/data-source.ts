@@ -24,6 +24,7 @@ import type {
   SessionRow,
   Trace,
 } from "@/lib/proctor/types";
+import type { CornerHistory } from "@/lib/proctor/history";
 
 export type SourceKind = "neon";
 
@@ -63,6 +64,9 @@ export interface DataSource {
   loadAgainst(sessionId: string | number, otherId: string, lap: number): Promise<AgainstLap>;
   /** Reference laps the driver has added, for the Sessions screen. */
   listReferences(): Promise<SessionRow[]>;
+  /** Each corner of this session across the driver's other sessions in the
+   *  same car on the same layout, each by its quickest clean lap. */
+  loadHistory(sessionId: string | number): Promise<CornerHistory>;
 }
 
 /** A failed read has to reach the screen as a sentence, not as an empty panel —
@@ -128,6 +132,11 @@ const neonSource: DataSource = {
     const res = await fetch(`/api/references`);
     if (!res.ok) throw await failure(res, "reference laps");
     return (await res.json()) as SessionRow[];
+  },
+  async loadHistory(sessionId) {
+    const res = await fetch(`/api/session/${sessionId}/history`);
+    if (!res.ok) throw await failure(res, "your other sessions here");
+    return (await res.json()) as CornerHistory;
   },
 };
 

@@ -199,7 +199,7 @@ export function pedal(t: Trace): number[] {
   return t.brake_raw.some((v) => v > 0) ? t.brake_raw : t.brake;
 }
 
-function argMin(v: number[], from: number, to: number): number {
+export function argMin(v: number[], from: number, to: number): number {
   const n = v.length;
   let best = from;
   for (let i = from; i <= to; i++) if (v[wrap(i, n)] < v[wrap(best, n)]) best = i;
@@ -223,7 +223,7 @@ export function crossing(v: number[], i: number, level: number, lo = -Infinity):
  *  of brake earlier on the straight is a different run and is not it.
  *  `on`/`off` are whole samples, for cutting phases; `onAt` is where the pedal
  *  rose through the hold level, between samples, for distances. */
-function brakeRun(b: number[], lo: number, apex: number, hi: number): { on: number; off: number; onAt: number } | null {
+export function brakeRun(b: number[], lo: number, apex: number, hi: number): { on: number; off: number; onAt: number } | null {
   const n = b.length;
   let last = -Infinity;
   for (let i = apex; i >= lo; i--) {

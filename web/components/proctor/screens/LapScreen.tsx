@@ -18,6 +18,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Info } from "lucide-react";
 
+import CornerHistory from "@/components/proctor/lap/CornerHistory";
 import LapList, { excludedReason } from "@/components/proctor/lap/LapList";
 import LapMap from "@/components/proctor/lap/LapMap";
 import LapTraces from "@/components/proctor/lap/LapTraces";
@@ -234,6 +235,8 @@ export default function LapScreen() {
         return <LapList />;
       case "car":
         return <CarPicker card={card} hint={hint} fill />;
+      case "history":
+        return <CornerHistory />;
     }
   };
 

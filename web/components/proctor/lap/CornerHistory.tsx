@@ -1,0 +1,410 @@
+"use client";
+
+/* Corner history (2026-12-14).
+ *
+ * One corner of this session beside the same corner in each of the driver's
+ * other sessions in this car on this layout, each by that session's quickest
+ * clean lap. The time through it is drawn session by session in date order,
+ * this session in lap A's colour; the table under it carries every number,
+ * the ones the chart does not draw included (slowest point, brake point,
+ * exit speed), and is how the chart reads without a pointer.
+ *
+ * Every number is the server's (app/api/session/[id]/history, measured by
+ * lib/proctor/history.ts). The panel invents none and grades none: the
+ * driver's own sessions side by side, described. */
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+
+import Fine from "@/components/proctor/lap/Fine";
+import { CH, INK, dim, inkA } from "@/lib/proctor/channels";
+import { cornerLabel } from "@/lib/proctor/cornerNames";
+import { data } from "@/lib/proctor/data-source";
+import { fmtDay, kmh } from "@/lib/proctor/format";
+import {
+  cornerRows,
+  historySentence,
+  summarize,
+  timeDomain,
+  type CornerHistory as History,
+  type CornerMark,
+  type CornerRow,
+} from "@/lib/proctor/history";
+import { niceStep, ticks } from "@/lib/proctor/lapTraces";
+import { pickCorner, useProctor } from "@/lib/proctor/store";
+
+/** Every session but this one. A gray that stands back from lap A's colour
+ *  for every kind of colour vision on the panel's surface (dataviz palette
+ *  validator: ΔE 24 from CH.a, and 3:1 against the surface). */
+const CONTEXT = "#6b6f80";
+
+type Load = { id: string; history: History } | { id: string; error: string };
+type Timed = CornerRow & { mark: CornerMark };
+
+export default function CornerHistory() {
+  const { bundle, selectedCornerId, dispatch } = useProctor();
+  const sessionId = bundle ? String(bundle.session.id) : null;
+  const reference = bundle?.session.role === "reference";
+  const [load, setLoad] = useState<Load | null>(null);
+
+  useEffect(() => {
+    if (!sessionId || reference) return;
+    let live = true;
+    data.loadHistory(sessionId).then(
+      (history) => live && setLoad({ id: sessionId, history }),
+      (e: unknown) => live && setLoad({ id: sessionId, error: e instanceof Error ? e.message : String(e) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [sessionId, reference]);
+
+  const corners = useMemo(() => bundle?.corners ?? [], [bundle]);
+  const found = corners.findIndex((c) => c.id === selectedCornerId);
+  const index = found < 0 ? 0 : found;
+  const corner = corners[index] ?? null;
+  const step = (d: number) => {
+    if (corners.length === 0) return;
+    dispatch(pickCorner(corners, corners[(index + d + corners.length) % corners.length].id));
+  };
+
+  // Only ever the open session's answer: a switch of session shows the
+  // reading state, never the last session's rows.
+  const got = load && load.id === sessionId ? load : null;
+  const history = got && "history" in got ? got.history : null;
+  const rows = useMemo(() => (history && corner ? cornerRows(history, corner.id) : []), [history, corner]);
+  const summary = useMemo(() => summarize(rows), [rows]);
+  const timed = useMemo(() => rows.filter((r): r is Timed => r.mark != null), [rows]);
+
+  const say = (text: string) => <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: dim(62) }}>{text}</p>;
+  let body: React.ReactNode;
+  if (reference) body = say("This is a reference lap, so it has no history of yours.");
+  else if (corners.length === 0) body = say("No corners were found on this lap, so there is nothing to follow across sessions.");
+  else if (!got) body = say("Reading your sessions in this car here…");
+  else if ("error" in got) body = say(`Your sessions here could not be read: ${got.error}`);
+  else if (rows.length === 0) body = say("No clean lap in this car here has a trace to read yet.");
+  else
+    body = (
+      <>
+        {say(historySentence(summary))}
+        {timed.length > 1 && <Chart rows={timed} label={corner ? cornerLabel(corner) : "this corner"} />}
+        <Table rows={rows} fill={timed.length <= 1} />
+      </>
+    );
+
+  return (
+    <section
+      aria-label="Corner history"
+      style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: 8, padding: "8px 12px 10px" }}
+    >
+      <div style={{ flex: "none", display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+        <button type="button" className="pk" aria-label="Previous corner" onClick={() => step(-1)} style={arrow}>
+          <ChevronLeft size={15} />
+        </button>
+        <span style={{ font: "500 15px var(--font-heading)", minWidth: 40, textAlign: "center" }}>
+          {corner ? cornerLabel(corner) : "—"}
+        </span>
+        <button type="button" className="pk" aria-label="Next corner" onClick={() => step(1)} style={arrow}>
+          <ChevronRight size={15} />
+        </button>
+        {corner?.name && (
+          <span
+            style={{ fontSize: 12, color: dim(55), minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+          >
+            {corner.name}
+          </span>
+        )}
+        <span style={{ flex: 1 }} />
+        <Fine width={330}>
+          <p style={{ margin: "0 0 6px" }}>
+            One row per session of yours in this car on this layout, each by its quickest clean lap, read through this
+            session&apos;s corner and metre scale, so every row is the same stretch of road measured the same way.
+          </p>
+          <p style={{ margin: "0 0 6px" }}>
+            <b>time</b>: from where braking for the corner can begin to where the corner ends, by the lap&apos;s own
+            clock. ≈ marks a clock rebuilt from speed and path, for a lap read in before the clock was kept. The clock
+            ticks 60 times a second, so under about 0.02 s is within one tick.
+          </p>
+          <p style={{ margin: "0 0 6px" }}>
+            <b>slowest</b>: the lowest speed in that stretch. <b>brakes</b>: metres before the apex the brake went on;
+            — where the lap did not brake for it. <b>exit</b>: the speed where the stretch ends.
+          </p>
+          <p style={{ margin: 0 }}>
+            Fuel, tyres, temperature and rubber differ between sessions: this shows what each lap did, not why.
+            {history?.capped ? " More sessions match than were read; these are the quickest of them." : ""}
+          </p>
+        </Fine>
+      </div>
+      {body}
+    </section>
+  );
+}
+
+const arrow: React.CSSProperties = {
+  width: 26,
+  height: 26,
+  borderRadius: 7,
+  border: 0,
+  display: "grid",
+  placeItems: "center",
+  color: dim(70),
+  background: dim(6),
+};
+
+// ─── The chart ──────────────────────────────────────────────────────────────
+
+/* Drawn at the size it is shown at, measured, so its text is real 10px text.
+   Sessions sit evenly in date order, not on a calendar: two sessions an hour
+   apart would otherwise sit on top of each other. */
+const L = 40;
+const R = 14;
+const T = 26;
+const B = 20;
+const MIN_H = 120;
+
+function Chart({ rows, label }: { rows: Timed[]; label: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [{ W, H }, setSize] = useState({ W: 360, H: 160 });
+  const [at, setAt] = useState<number | null>(null);
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => {
+      const next = { W: Math.max(220, Math.round(e.contentRect.width)), H: Math.max(MIN_H, Math.round(e.contentRect.height)) };
+      setSize((s) => (s.W === next.W && s.H === next.H ? s : next));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const m = rows.length;
+  const g = useMemo(() => {
+    const [lo, hi] = timeDomain(rows.map((r) => r.mark.timeS));
+    const count = H >= 220 ? 4 : 3;
+    const dp = Math.max(0, -Math.floor(Math.log10(niceStep(hi - lo, count)) + 1e-9));
+    const X = (i: number) => (m === 1 ? (L + W - R) / 2 : L + (i / (m - 1)) * (W - L - R));
+    const Y = (v: number) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+    const path = rows.map((r, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(r.mark.timeS).toFixed(1)}`).join("");
+    return { X, Y, yt: ticks(lo, hi, count), dp, path, lo, hi };
+  }, [rows, W, H, m]);
+
+  const open = rows.findIndex((r) => r.lap.open);
+  // The oldest on a tie, as the sentence above names it (history.summarize).
+  const quick = rows.reduce((q, r, i) => (r.mark.timeS < rows[q].mark.timeS ? i : q), 0);
+  // Past about one dot per 9 px the dots touch: only the ones named are drawn.
+  const roomy = (W - L - R) / Math.max(1, m - 1) >= 9;
+  const nearest = (x: number) => Math.max(0, Math.min(m - 1, Math.round(((x - L) / (W - L - R)) * (m - 1))));
+  const move = (to: number) => setAt(Math.max(0, Math.min(m - 1, to)));
+
+  // Direct labels on the two dots the sentence names, kept off each other.
+  const anchor = (x: number) => (x < L + 24 ? "start" : x > W - R - 24 ? "end" : "middle");
+  const labels = [...new Set([open, quick].filter((i) => i >= 0))].map((i) => {
+    const x = g.X(i);
+    const y = g.Y(rows[i].mark.timeS);
+    return { i, x, y, below: y - 9 < T + 2 };
+  });
+  if (labels.length === 2) {
+    const [a, b] = labels;
+    if (Math.abs(a.x - b.x) < 48 && Math.abs(a.y - b.y) < 16 && a.below === b.below) b.below = !b.below;
+  }
+
+  const t = (v: number) => v.toFixed(2);
+  const sel = at == null ? null : rows[at];
+  const tipLeft = at != null && g.X(at) < W * 0.6;
+  const openRow = open >= 0 ? rows[open] : null;
+  const aria =
+    `Time through ${label} in ${m} sessions, oldest first: from ${t(Math.min(...rows.map((r) => r.mark.timeS)))} ` +
+    `to ${t(Math.max(...rows.map((r) => r.mark.timeS)))} s` +
+    (openRow ? `; this session ${t(openRow.mark.timeS)} s.` : ".");
+
+  return (
+    <div
+      ref={box}
+      tabIndex={0}
+      aria-label={`${aria} Arrow keys step through the sessions.`}
+      onFocus={() => setAt((i) => i ?? (open >= 0 ? open : m - 1))}
+      onBlur={() => setAt(null)}
+      onKeyDown={(e) => {
+        const to =
+          e.key === "ArrowLeft" ? (at ?? m) - 1 : e.key === "ArrowRight" ? (at ?? -1) + 1 : e.key === "Home" ? 0 : e.key === "End" ? m - 1 : null;
+        if (to != null) {
+          move(to);
+          e.preventDefault();
+          e.stopPropagation();
+        } else if (e.key === "Escape" && at != null) {
+          setAt(null);
+          e.stopPropagation();
+        }
+      }}
+      style={{ position: "relative", flex: "1 1 0", minHeight: MIN_H, outlineOffset: 2, borderRadius: 6 }}
+    >
+      <svg
+        width={W}
+        height={H}
+        style={{ position: "absolute", inset: 0, display: "block", touchAction: "pan-y" }}
+        role="img"
+        aria-label={aria}
+        onPointerMove={(e) => setAt(nearest(e.clientX - e.currentTarget.getBoundingClientRect().left))}
+        onPointerDown={(e) => setAt(nearest(e.clientX - e.currentTarget.getBoundingClientRect().left))}
+        onPointerLeave={() => setAt(null)}
+      >
+        {g.yt.map((v) => (
+          <g key={v}>
+            <line x1={L} x2={W - R} y1={g.Y(v)} y2={g.Y(v)} stroke={inkA(0.06)} />
+            <text x={L - 6} y={g.Y(v) + 3} textAnchor="end" fontSize={10} fill={inkA(0.38)} className="num">
+              {v.toFixed(g.dp)}
+            </text>
+          </g>
+        ))}
+        <text x={4} y={11} fontSize={10} fill={inkA(0.36)}>
+          s
+        </text>
+        <text x={g.X(0)} y={H - 5} textAnchor="start" fontSize={10} fill={inkA(0.36)}>
+          {fmtDay(rows[0].lap.recorded_at)}
+        </text>
+        <text x={g.X(m - 1)} y={H - 5} textAnchor="end" fontSize={10} fill={inkA(0.36)}>
+          {fmtDay(rows[m - 1].lap.recorded_at)}
+        </text>
+
+        {open >= 0 && (
+          <g>
+            <line x1={g.X(open)} x2={g.X(open)} y1={T - 4} y2={H - B} stroke={inkA(0.16)} strokeDasharray="3 3" />
+            <text x={g.X(open)} y={12} textAnchor={anchor(g.X(open))} fontSize={10} fill={inkA(0.5)}>
+              this session
+            </text>
+          </g>
+        )}
+        {at != null && <line x1={g.X(at)} x2={g.X(at)} y1={T - 4} y2={H - B} stroke={inkA(0.28)} />}
+
+        <path d={g.path} fill="none" stroke={CONTEXT} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+        {rows.map((r, i) =>
+          i === open || !(roomy || i === quick || i === at) ? null : (
+            <circle
+              key={r.lap.session_id}
+              cx={g.X(i)}
+              cy={g.Y(r.mark.timeS)}
+              r={i === at ? 5 : 4}
+              fill={CONTEXT}
+              stroke={INK.surface}
+              strokeWidth={2}
+            />
+          ),
+        )}
+        {openRow && (
+          <circle cx={g.X(open)} cy={g.Y(openRow.mark.timeS)} r={at === open ? 6.5 : 5.5} fill={CH.a} stroke={INK.surface} strokeWidth={2} />
+        )}
+        {labels.map((l) => (
+          <text
+            key={l.i}
+            x={l.x}
+            y={l.below ? l.y + 16 : l.y - 9}
+            textAnchor={anchor(l.x)}
+            fontSize={10.5}
+            fill={inkA(0.78)}
+            className="num"
+          >
+            {t(rows[l.i].mark.timeS)}
+          </text>
+        ))}
+      </svg>
+
+      {sel && at != null && (
+        <div
+          role="status"
+          style={{
+            position: "absolute",
+            top: T - 6,
+            ...(tipLeft ? { left: g.X(at) + 10 } : { right: W - g.X(at) + 10 }),
+            pointerEvents: "none",
+            padding: "6px 9px",
+            borderRadius: "var(--radius-sm)",
+            background: "var(--color-bg)",
+            boxShadow: "var(--shadow-md)",
+            whiteSpace: "nowrap",
+            fontSize: 11,
+            color: dim(60),
+            lineHeight: 1.45,
+          }}
+        >
+          <div className="num" style={{ font: "600 13px var(--font-heading)", color: dim(92) }}>
+            {sel.lap.clock === "rebuilt" ? "≈" : ""}
+            {t(sel.mark.timeS)} s
+          </div>
+          <div>
+            {fmtDay(sel.lap.recorded_at)} · lap {sel.lap.lap_number}
+            {sel.lap.session_type ? ` · ${sel.lap.session_type.toLowerCase()}` : ""}
+          </div>
+          {sel.lap.open && <div>this session</div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── The table ──────────────────────────────────────────────────────────────
+
+function Table({ rows, fill }: { rows: CornerRow[]; fill: boolean }) {
+  const newest = [...rows].reverse();
+  const th: React.CSSProperties = {
+    position: "sticky",
+    top: 0,
+    background: "var(--color-surface)",
+    fontWeight: 400,
+    padding: "4px 0 4px 10px",
+    textAlign: "right",
+    whiteSpace: "nowrap",
+  };
+  const unit = (u: string) => <span style={{ color: dim(32) }}> {u}</span>;
+  const td: React.CSSProperties = { padding: "4px 0 4px 10px", textAlign: "right" };
+  return (
+    <div style={{ flex: fill ? "1 1 auto" : "1 1 0", minHeight: 64, overflowY: "auto" }}>
+      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+        <thead>
+          <tr style={{ color: dim(45), fontSize: 10.5 }}>
+            <th style={{ ...th, textAlign: "left", paddingLeft: 0 }}>date</th>
+            <th style={th}>time{unit("s")}</th>
+            <th style={th}>slowest{unit("km/h")}</th>
+            <th style={th} title="metres before the apex the brake went on">
+              brakes{unit("m")}
+            </th>
+            <th style={th}>exit{unit("km/h")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {newest.map(({ lap, mark }) => (
+            <tr key={lap.session_id} style={{ background: lap.open ? dim(5) : undefined, color: dim(lap.open ? 92 : 76) }}>
+              <td style={{ ...td, textAlign: "left", paddingLeft: 0, whiteSpace: "nowrap" }}>
+                <span
+                  aria-hidden
+                  style={{
+                    display: "inline-block",
+                    width: 7,
+                    height: 7,
+                    marginRight: 6,
+                    borderRadius: "50%",
+                    background: lap.open ? CH.a : "transparent",
+                  }}
+                />
+                {fmtDay(lap.recorded_at)}
+                {lap.open && <span style={{ color: dim(45) }}> · this</span>}
+              </td>
+              <td className="num" style={td} title={lap.clock === "rebuilt" ? "clock rebuilt from speed and path" : undefined}>
+                {mark ? `${lap.clock === "rebuilt" ? "≈" : ""}${mark.timeS.toFixed(2)}` : "—"}
+              </td>
+              <td className="num" style={td}>
+                {mark ? kmh(mark.minSpeed) : "—"}
+              </td>
+              <td className="num" style={td} title={mark && mark.brakeM == null ? "did not brake for this corner" : undefined}>
+                {mark?.brakeM != null ? Math.round(mark.brakeM) : "—"}
+              </td>
+              <td className="num" style={td}>
+                {mark ? kmh(mark.exitSpeed) : "—"}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

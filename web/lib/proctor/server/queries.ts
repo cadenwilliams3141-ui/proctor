@@ -415,6 +415,9 @@ function againstRow(r: Record<string, unknown>): AgainstRow {
   };
 }
 
+/** How many matching sessions compareOptions reads at most. */
+export const COMPARE_LIMIT = 60;
+
 /** Each matching session's fastest clean lap that has a stored trace,
  *  quickest first. Empty when the open session is itself a reference. */
 export async function compareOptions(sessionId: string): Promise<AgainstRow[]> {
@@ -453,7 +456,7 @@ export async function compareOptions(sessionId: string): Promise<AgainstRow[]> {
         OR ((me.car_id IS NULL OR s.car_id IS NULL) AND s.car_name = me.car_name)
       )
     ORDER BY b.lap_time_s, s.id
-    LIMIT 60
+    LIMIT ${COMPARE_LIMIT}
   `;
   return (rows as unknown as Record<string, unknown>[]).map(againstRow);
 }
@@ -537,3 +540,55 @@ export async function referenceSummaries(): Promise<SessionSummaryRow[]> {
   return rows as unknown as SessionSummaryRow[];
 }
 
+
+/** One session's own quickest clean lap that has a stored trace, as an
+ *  AgainstRow. null when it has none. */
+export async function bestCleanLap(sessionId: string): Promise<AgainstRow | null> {
+  const rows = await sql`
+    SELECT s.id AS session_id, 'own' AS kind, NULL AS label,
+           s.recorded_at, s.session_type, s.ingest_file_id,
+           l.lap_number, l.lap_time_s
+    FROM sessions s
+    JOIN laps l ON l.session_id = s.id
+    WHERE s.id = ${sessionId}::bigint
+      AND l.is_valid AND NOT l.is_out_lap AND NOT l.is_anomalous
+      AND l.lap_time_s IS NOT NULL
+      AND EXISTS (SELECT 1 FROM lap_traces t WHERE t.lap_id = l.id)
+    ORDER BY l.lap_time_s, l.lap_number
+    LIMIT 1
+  `;
+  return rows.length > 0 ? againstRow(rows[0] as Record<string, unknown>) : null;
+}
+
+/** The channels the corner history reads (lib/proctor/history.ts), for one
+ *  lap of each of several sessions, in one round trip. Keyed by
+ *  historyKey(session, lap). The channels it does not read come back empty. */
+export async function historyTraces(
+  pairs: { session_id: string; lap_number: number }[],
+): Promise<Map<string, Trace>> {
+  if (pairs.length === 0) return new Map();
+  const ids = pairs.map((p) => p.session_id);
+  const laps = pairs.map((p) => p.lap_number);
+  const rows = (await hasClockColumn())
+    ? await sql`
+        SELECT l.session_id, l.lap_number, l.lap_time_s,
+               t.speed, t.brake, t.brake_raw, t.lat_gps, t.lon_gps, t.elapsed_s
+        FROM unnest(${ids}::bigint[], ${laps}::int[]) AS want(session_id, lap_number)
+        JOIN laps l ON l.session_id = want.session_id AND l.lap_number = want.lap_number
+        JOIN lap_traces t ON t.lap_id = l.id
+      `
+    : await sql`
+        SELECT l.session_id, l.lap_number, l.lap_time_s,
+               t.speed, t.brake, t.brake_raw, t.lat_gps, t.lon_gps
+        FROM unnest(${ids}::bigint[], ${laps}::int[]) AS want(session_id, lap_number)
+        JOIN laps l ON l.session_id = want.session_id AND l.lap_number = want.lap_number
+        JOIN lap_traces t ON t.lap_id = l.id
+      `;
+  const out = new Map<string, Trace>();
+  for (const r of rows as unknown as (TraceRow & { session_id: unknown })[]) {
+    out.set(historyKey(String(r.session_id), Number(r.lap_number)), toTrace(r));
+  }
+  return out;
+}
+
+export const historyKey = (sessionId: string, lap: number) => `${sessionId}:${lap}`;

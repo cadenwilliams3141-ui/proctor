@@ -1,0 +1,85 @@
+import { NextResponse } from "next/server";
+
+import { lapLengthM } from "@/lib/proctor/card";
+import { readCornerMarks, type CornerHistory, type HistoryLap } from "@/lib/proctor/history";
+import { guarded } from "@/lib/proctor/server/respond";
+import {
+  COMPARE_LIMIT,
+  bestCleanLap,
+  compareOptions,
+  cornerMetrics,
+  historyKey,
+  historyTraces,
+  sessionSummaries,
+} from "@/lib/proctor/server/queries";
+import { cornersFrom, mapFrom } from "@/lib/proctor/server/shape";
+import type { MetricPayloads } from "@/lib/proctor/types";
+
+/* Each corner across the driver's sessions (2026-12-14).
+ *
+ *   GET /api/session/{id}/history → CornerHistory (lib/proctor/history.ts)
+ *
+ * Every one of the driver's own sessions in the same car on the same layout
+ * (the match compareOptions enforces on every read), each by its quickest
+ * clean lap, read through THIS session's corners and metre scale, so every
+ * row is the same stretch of road measured the same way. Reference laps from
+ * other drivers are left out: this is the driver against themselves. Only the
+ * numbers travel; no trace leaves the server. */
+
+export const dynamic = "force-dynamic";
+
+export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  if (!/^\d{1,12}$/.test(id)) {
+    return NextResponse.json({ error: `not a session id: ${id}` }, { status: 400 });
+  }
+
+  return guarded(async () => {
+    const [summary] = await sessionSummaries(id);
+    if (!summary) {
+      return NextResponse.json({ error: `session ${id} not found` }, { status: 404 });
+    }
+    if (summary.role === "reference") {
+      return NextResponse.json(
+        { error: `Session ${id} is a reference lap, not one of your sessions, so it has no history of yours.` },
+        { status: 409 },
+      );
+    }
+
+    const [mine, others, metrics] = await Promise.all([bestCleanLap(id), compareOptions(id), cornerMetrics(id)]);
+    const rows = [...(mine ? [mine] : []), ...others.filter((r) => r.kind === "own")];
+    const traces = await historyTraces(rows);
+
+    // This session's grid, corners and metre scale; its quickest clean lap
+    // sets the scale, as it does on the report card.
+    const base = (mine && traces.get(historyKey(mine.session_id, mine.lap_number))) ?? traces.values().next().value;
+    const n = base?.speed.length ?? 0;
+    const corners = cornersFrom(metrics as MetricPayloads, mapFrom(metrics as MetricPayloads, n));
+    const len = base ? lapLengthM(base, summary.track_length_km ?? null) : null;
+    const mps = len == null || n === 0 ? null : len / n;
+
+    const laps: HistoryLap[] = rows.flatMap((r) => {
+      const t = traces.get(historyKey(r.session_id, r.lap_number));
+      // A lap on another grid cannot be read through these corners.
+      if (!t || t.speed.length !== n) return [];
+      return [
+        {
+          session_id: r.session_id,
+          recorded_at: r.recorded_at,
+          session_type: r.session_type,
+          lap_number: r.lap_number,
+          lap_time_s: r.lap_time_s,
+          open: r.session_id === id,
+          clock: t.elapsed_s ? "measured" : "rebuilt",
+          corners: readCornerMarks(corners, t, mps),
+        },
+      ];
+    });
+    laps.sort(
+      (a, b) =>
+        (a.recorded_at ?? "").localeCompare(b.recorded_at ?? "") || Number(a.session_id) - Number(b.session_id),
+    );
+    const body: CornerHistory = { laps, capped: others.length >= COMPARE_LIMIT };
+    return NextResponse.json(body);
+  });
+}

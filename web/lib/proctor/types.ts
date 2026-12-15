@@ -125,6 +125,12 @@ export interface Corner {
   /** When two or more corners share a name, the name before its a/b letter:
    *  "Esses" for "Esses b". Absent for a corner whose name is its own. */
   name_base?: string | null;
+  /** "lift": a bend the reference lap lifted through without a dip in speed
+   *  (Road America's Carousel, on half throttle while speed rose). Its apex is
+   *  where the line is tightest, and every lap's speed there is read at that
+   *  point (card.ts apexIndex), since the slowest point of such a bend is
+   *  wherever it began. Absent for a corner found by its dip in speed. */
+  kind?: "lift";
 }
 
 /** The four sub-sections a corner's delta is split across, in order. */

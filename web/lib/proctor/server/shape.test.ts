@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   contactPatchFrom,
+  cornersFrom,
   absencesFrom,
   eventPatternsFrom,
   eventsFrom,
@@ -527,5 +528,18 @@ describe("contactPatchFrom", () => {
   it("is null when the module never ran", () => {
     expect(contactPatchFrom({})).toBeNull();
     expect(contactPatchFrom({ contact_patch: { insufficient_data: true } })).toBeNull();
+  });
+});
+
+describe("cornersFrom", () => {
+  it("keeps a bend lifted through as one, and nothing else as a kind", () => {
+    const corner = (id: number, kind?: unknown) => ({
+      id, start_pct: 0.1 * id, apex_pct: 0.1 * id + 0.02, end_pct: 0.1 * id + 0.05,
+      radius_m: 90, dir: "right", ...(kind === undefined ? {} : { kind }),
+    });
+    const metrics = { corner_sections: { corners: [corner(1), corner(2, "lift"), corner(3, "nonsense")] } };
+    const out = cornersFrom(metrics, { x_m: [], y_m: [] });
+    expect(out.map((c) => c.kind)).toEqual([undefined, "lift", undefined]);
+    expect("kind" in out[0]).toBe(false);
   });
 });

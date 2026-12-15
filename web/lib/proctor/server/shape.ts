@@ -258,6 +258,8 @@ export function cornersFrom(
         // Null, not a sentinel: a corner whose geometry did not fit says so.
         radius_m: geom?.radius_m ?? null,
         dir: geom?.dir ?? null,
+        // A bend lifted through, its apex the tightest point (types.ts).
+        ...(c.kind === "lift" ? { kind: "lift" as const } : {}),
       },
     ];
   });

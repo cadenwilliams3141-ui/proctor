@@ -215,7 +215,13 @@ def _by_corner(
     ref = _reference_lap(session)
     if ref is None:
         return {"available": False, "reason": "no reference lap to place corners on"}
-    corners = detect_corners(ref.grid["speed"], ref.grid["grid_pct"])
+    corners = detect_corners(
+        ref.grid["speed"],
+        ref.grid["grid_pct"],
+        ref.grid.get("lat_gps"),
+        ref.grid.get("lon_gps"),
+        ref.grid.get("throttle"),
+    )
     if not corners:
         return {
             "available": False,

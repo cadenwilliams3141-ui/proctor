@@ -274,3 +274,19 @@ describe("choosing a session as lap A", () => {
     expect(isLapA(july, { session: "77", lap: 3 }, 12)).toBe(false);
   });
 });
+
+describe("a bend lifted through", () => {
+  it("reads the lap's speed at the apex, not at the start of the stretch", () => {
+    const t = lap(0.4, { brakes: false });
+    const speed = t.speed.map((_, i) => 40 + (20 * i) / N);
+    const climb = { ...t, speed, lap_time_s: speed.reduce((s, v) => s + MPS / v, 0) };
+    const k = Math.round(0.5 * (N - 1));
+    const lifted = readCornerMarks([{ ...corner, kind: "lift" }], climb, MPS)[corner.id];
+    expect(lifted.minSpeed).toBeCloseTo(speed[k], 9);
+    expect(lifted.brakeM).toBeNull();
+    // Read as a corner found by speed, the slowest point near the apex is the
+    // edge of the search, PAIR_SAMPLES before it.
+    const plain = readCornerMarks([corner], climb, MPS)[corner.id];
+    expect(plain.minSpeed).toBeLessThan(lifted.minSpeed);
+  });
+});

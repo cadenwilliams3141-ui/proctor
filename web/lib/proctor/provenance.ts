@@ -55,7 +55,7 @@ export const FIELD_PROVENANCE: Record<string, FieldNote> = {
   },
   "corner.boundaries": {
     provenance: "derived",
-    note: "Corner boundaries come from the reference lap's own curvature.",
+    note: "Corners are found on your reference lap, from its own speed, throttle and line: where its speed dips (one braked into and left flat out counts, however soon the next corner comes), and bends it lifted through without slowing much, like a long fast sweeper on part throttle. A corner ends where its line runs straight again, or where speed has come back, whichever is first. They are the corners your driving made this session, not the circuit's official list.",
   },
   "traction.envelope": {
     provenance: "derived",

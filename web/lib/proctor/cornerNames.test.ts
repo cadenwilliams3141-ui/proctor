@@ -55,6 +55,27 @@ describe("seedFor", () => {
   });
 });
 
+describe("Road Atlanta", () => {
+  it("names both sessions' corners alike, T1 wherever its slowest point falls", () => {
+    // Apexes and directions the parser finds on the best laps of sessions 32
+    // and 43 since 2026-12-15, when T1 stopped vanishing into T3.
+    const ra = seedFor("Road Atlanta", 4057)!;
+    expect(ra).toBeTruthy();
+    const found = [
+      [0.1045, 0.2045, 0.3495, 0.4815, 0.5255, 0.8595],
+      [0.1085, 0.2035, 0.3495, 0.4835, 0.5255, 0.8605],
+    ];
+    const dirs: Corner["dir"][] = ["right", "right", "left", "right", "right", "left"];
+    for (const apexes of found) {
+      const named = nameCorners(
+        apexes.map((a, i) => corner(i + 1, a, dirs[i])),
+        { seed: ra, saved: [] },
+      );
+      expect(named.map(cornerLabel)).toEqual(["T1", "T3", "T6", "C4", "T7", "T10a"]);
+    }
+  });
+});
+
 describe("turnNumberIn / cleanName", () => {
   it("reads typed turn numbers", () => {
     expect(turnNumberIn("7")).toBe("7");

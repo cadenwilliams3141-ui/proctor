@@ -129,6 +129,7 @@ export default function CornerHistory() {
           alone={timed.length <= 1}
           metres={history?.metres ?? true}
           cornerId={corner?.id ?? null}
+          lifted={corner?.kind === "lift"}
           spreadCapped={history?.spreadCapped ?? false}
           isA={isA}
           onPick={choose}
@@ -180,8 +181,10 @@ export default function CornerHistory() {
             marks a clock rebuilt from speed and path, for a lap read in before the clock was kept: less exact.
           </p>
           <p style={{ margin: "0 0 6px" }}>
-            <b>slowest</b>: the lowest speed in this turn. <b>brakes</b>: metres before the apex the brake went on; —
-            where the lap did not brake for this turn. <b>exit</b>: the speed where the stretch ends.
+            <b>slowest</b>: the lowest speed in this turn; <b>apex</b> instead for a bend your best lap lifted
+            through without slowing much, where speed can climb all the way round, so its speed is read where the line
+            is tightest. <b>brakes</b>: metres before the apex the brake went on; — where the lap did not brake for this
+            turn. <b>exit</b>: the speed where the stretch ends.
           </p>
           <p style={{ margin: "0 0 6px" }}>
             <b>spread</b>: how widely the session&apos;s clean laps spread through this corner, as the middle half of
@@ -561,6 +564,7 @@ function Table({
   alone,
   metres,
   cornerId,
+  lifted,
   spreadCapped,
   isA,
   onPick,
@@ -569,6 +573,8 @@ function Table({
   alone: boolean;
   metres: boolean;
   cornerId: number | null;
+  /** A bend lifted through: its speed is read at the apex (types.ts). */
+  lifted: boolean;
   /** Some sessions' laps were not read (CornerHistory.spreadCapped). */
   spreadCapped: boolean;
   isA: (lap: HistoryLap) => boolean;
@@ -604,7 +610,9 @@ function Table({
             <th style={th} title="how widely the session's clean laps spread through this corner: the middle half of them">
               {head("spread", "s")}
             </th>
-            <th style={th}>{head("slowest", "km/h")}</th>
+            <th style={th} title={lifted ? "the speed at the apex of this bend, which was lifted through" : "the lowest speed in this turn"}>
+              {head(lifted ? "apex" : "slowest", "km/h")}
+            </th>
             <th style={th} title="metres before the apex the brake went on for this turn">
               {head("brakes", "m")}
             </th>

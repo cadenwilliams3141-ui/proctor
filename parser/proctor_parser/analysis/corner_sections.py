@@ -83,6 +83,7 @@ def compute(session: ParsedSession) -> dict:
         ref.grid["grid_pct"],
         ref.grid.get("lat_gps"),
         ref.grid.get("lon_gps"),
+        ref.grid.get("throttle"),
     )
 
     # Equal-track-length quarters between start and end. The true apex is carried
@@ -113,6 +114,10 @@ def compute(session: ParsedSession) -> dict:
         if "radius_m" in c:
             block["radius_m"] = c["radius_m"]
             block["dir"] = c["dir"]
+        # A bend the reference lap lifted through (corners._lift_corners): its
+        # apex is where the line is tightest, and the web reads speed there.
+        if "kind" in c:
+            block["kind"] = c["kind"]
         corners_payload.append(block)
         section_masks[c["id"]] = masks
 

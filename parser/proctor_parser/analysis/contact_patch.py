@@ -445,6 +445,7 @@ def _by_corner(session: ParsedSession) -> dict:
         ref.grid["grid_pct"],
         ref.grid.get("lat_gps"),
         ref.grid.get("lon_gps"),
+        ref.grid.get("throttle"),
     )
     if not corners:
         return _unmeasured("no corners were detected on the reference lap")

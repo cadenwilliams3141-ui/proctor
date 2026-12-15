@@ -1,10 +1,28 @@
 """Corner detection from a reference lap's grid speed (shared helper).
 
 Observes where the fastest lap's speed dips into a prominent local minimum and
-walks back out to the flanking straights. Purely geometric and self-referential:
-these are the corners *this* driver's reference lap carved this session, derived
-from resampled speed alone — not the track's surveyed corners. No METRIC_KEY;
-this module is imported by the grid metrics, not registered as one.
+walks back out to the flanking straights. Self-referential: these are the
+corners *this* driver's reference lap carved this session — not the track's
+surveyed corners. No METRIC_KEY; this module is imported by the grid metrics,
+not registered as one.
+
+Speed finds the corners. Two more of the same lap's channels, when given, make
+the answer better (2026-12-15):
+  - its line (GPS): a corner ends where that line runs straight again, not
+    where speed has climbed back to 90% of the next straight's. After a slow
+    corner onto a long straight the speed rule ran hundreds of metres down the
+    straight (Road Atlanta's T7 to 0.69 of the lap, Miami's T4-T8 over 1.2 km),
+    so "exit speed" was read near top speed and the corner's time was mostly
+    straight.
+  - its throttle: a dip the car braked hard into and drove out of flat out is a
+    corner even where the next corner comes before speed has risen much. Road
+    Atlanta's T1 rose 2.8 m/s before the braking for T3, under the 3 m/s noise
+    floor, so T1 to T5 were one 770 m corner.
+  - both together: a bend the lap lifted through without a dip deep enough to
+    see is a corner too ("kind": "lift", _lift_corners). Road America's
+    Carousel, on half throttle for 250 m while speed rose, was in no corner
+    once corners ended where the line straightens, and its time went to the
+    straights.
 
 Corners that straddle the 0/1 start-finish boundary are not detected in v1: the
 grid is treated as an open interval, so a dip wrapping the line is missed rather
@@ -24,6 +42,35 @@ MIN_PROMINENCE_MS = 3.0    # a dip shallower than this against its flanks is noi
 MERGE_DISTANCE_BINS = 25   # minima nearer than this collapse to their deepest
 RECOVERY_FRACTION = 0.90   # corner ends where speed climbs back to 90% of a flank,
 MIN_RECOVERED_SHARE = 0.5  # and no sooner than half the speed it lost has come back
+
+# A dip the car slowed into by MIN_PROMINENCE_MS needs only this much rise after
+# it, when the reference lap was flat out on the way out of it: full throttle
+# held for FULL_RUN_BINS grid points (about 30 m on a 4 km lap). Full is
+# FULL_THROTTLE of the lap's own highest throttle, so a pedal that tops out
+# short of 1.0 still reads as flat out; a lap whose throttle never passed
+# MIN_TOP_THROTTLE is not read at all.
+MIN_RISE_MS = 1.0
+FULL_THROTTLE = 0.95
+FULL_RUN_BINS = 8
+MIN_TOP_THROTTLE = 0.5
+
+# A bend the reference lap lifted through without slowing into a dip deep
+# enough to see (MIN_PROMINENCE_MS) is a corner too (_lift_corners): Road
+# America's Carousel, on half throttle for 250 m while speed rose; Mugello's
+# first Arrabbiata, 2.5 m/s off. A bend is the line tighter than BEND_RADIUS_M
+# for STRAIGHT_RUN_M or more; a lift is the throttle under full for LIFT_MIN_M
+# or more, in the bend or within LIFT_LEAD_M before it.
+BEND_RADIUS_M = 250.0
+LIFT_MIN_M = 15.0
+LIFT_LEAD_M = 60.0
+
+# The line is out of the corner where it has run this straight for this far:
+# a radius of STRAIGHT_RADIUS_M or more, or a quarter of the corner's own
+# tightest curvature for a sweeper gentler than that, for STRAIGHT_RUN_M.
+STRAIGHT_RADIUS_M = 250.0
+STRAIGHT_RUN_M = 40.0
+EXIT_CHORD_M = 20.0
+APEX_NEIGHBOURHOOD_BINS = 10
 
 # Degrees of latitude per metre is ~constant; longitude shrinks by cos(lat).
 # Same local equirectangular projection track_map writes as x_m/y_m — the two
@@ -82,6 +129,129 @@ def _local_minima(s: np.ndarray) -> np.ndarray:
     return ((lo + hi) // 2).astype(np.int64)
 
 
+def _sides(s: np.ndarray, m: int) -> tuple[float, float, int]:
+    """The drop into the dip at `m` and the rise out of it, each against the
+    col on its side (see _prominence), and the grid point where the rise ends:
+    the first after `m` lower than it, or the lap's end."""
+    v = s[m]
+    below_l = np.flatnonzero(s[:m] < v)
+    left = s[below_l[-1] + 1:m + 1] if below_l.size else s[:m + 1]
+    below_r = np.flatnonzero(s[m + 1:] < v)
+    stop = m + 1 + int(below_r[0]) if below_r.size else len(s)
+    right = s[m:stop]
+    return float(left.max() - v), float(right.max() - v), stop
+
+
+def _flat_out(throttle: np.ndarray, full: float, lo: int, hi: int) -> bool:
+    """Whether the throttle was held at `full` or more for FULL_RUN_BINS grid
+    points in a row somewhere in [lo, hi)."""
+    run = 0
+    for v in throttle[lo:hi]:
+        run = run + 1 if v >= full else 0
+        if run >= FULL_RUN_BINS:
+            return True
+    return False
+
+
+def _is_corner(s: np.ndarray, m: int, throttle: np.ndarray | None, full: float = FULL_THROTTLE) -> bool:
+    """A dip is a corner when it is deep against the ground either side of it
+    (_prominence), or when the car slowed hard into it and then drove out of it
+    flat out, however soon the next corner's braking began: Road Atlanta's T1."""
+    drop, rise, stop = _sides(s, m)
+    if min(drop, rise) >= MIN_PROMINENCE_MS:
+        return True
+    if throttle is None or drop < MIN_PROMINENCE_MS or rise < MIN_RISE_MS:
+        return False
+    return _flat_out(throttle, full, m, stop)
+
+
+def _runs(mask: np.ndarray) -> list[tuple[int, int]]:
+    """First and last index (both inclusive) of each run of True in `mask`."""
+    edges = np.diff(np.concatenate(([0], mask.astype(np.int8), [0])))
+    return list(zip(np.flatnonzero(edges == 1).tolist(), (np.flatnonzero(edges == -1) - 1).tolist()))
+
+
+def _lift_corners(
+    x: np.ndarray,
+    y: np.ndarray,
+    spacing: float,
+    throttle: np.ndarray,
+    full: float,
+    taken: list[tuple[int, int]],
+) -> list[tuple[int, int, int, int | None]]:
+    """(start, apex, end, follows) of each bend the throttle was lifted for,
+    outside the corners in `taken` (each an inclusive start and end). `follows`
+    is the index in `taken` of a corner that ends where this bend's free part
+    begins (the line was still turning when that corner ended by speed), else
+    None.
+
+    A bend is where the line is tighter than BEND_RADIUS_M for STRAIGHT_RUN_M
+    or more; a straight shorter than that between two bends joins them, as
+    _line_straightens reads a corner's exit, so an S lifted through is one
+    corner. It counts when the throttle was under `full` for LIFT_MIN_M or more
+    inside it, or within LIFT_LEAD_M before it, and came back up before the
+    next corner began: a lift that runs on into a corner is that corner's
+    lift-off for its brakes. Road Atlanta's esses, taken flat with the lift for
+    T6 at their end, are not a corner; with a lift to half throttle in the
+    middle, on another day, they are.
+
+    The corner runs from the lift or the turn, whichever came first, to where
+    the line is straight again. Its apex is where the line is tightest: through
+    a bend taken on part throttle the speed may rise all the way, so the
+    slowest point would be wherever the bend began.
+    """
+    n = len(x)
+    h = max(2, round(EXIT_CHORD_M / spacing))
+    run = max(2, round(STRAIGHT_RUN_M / spacing))
+    lead = round(LIFT_LEAD_M / spacing)
+    shortest = max(2, round(LIFT_MIN_M / spacing))
+
+    kappa = np.zeros(n)
+    for i in range(n):
+        k = _signed_curvature(x, y, i, h)
+        kappa[i] = abs(k) if k is not None else 0.0
+    curved = kappa >= 1.0 / BEND_RADIUS_M
+    for a, b in _runs(~curved):
+        if a > 0 and b < n - 1 and b - a + 1 < run:
+            curved[a:b + 1] = True
+
+    covered = np.zeros(n, dtype=bool)
+    owner = np.full(n, -1)
+    for j, (s, e) in enumerate(taken):
+        covered[max(0, s):min(n, e + 1)] = True
+        owner[max(0, s):min(n, e + 1)] = j
+
+    lifts: list[tuple[int, int]] = []
+    for u, v in _runs(throttle < full):
+        if covered[v] or (v + 1 < n and covered[v + 1]):
+            continue  # runs on into a corner: its lift-off
+        inside = np.flatnonzero(covered[u:v + 1])
+        if inside.size:
+            u += int(inside[-1]) + 1  # began in a corner: only the part after it
+        lifts.append((u, v))
+
+    found: list[tuple[int, int, int, int | None]] = []
+    for a, b in _runs(curved & ~covered):
+        if b - a + 1 < run:
+            continue
+        hits = [
+            u for u, v in lifts
+            if min(v, b) - max(u, a - lead) + 1 >= shortest and not covered[min(u, a):a].any()
+        ]
+        if not hits:
+            continue
+        # From the lift, but no more than LIFT_LEAD_M before the turn: a long
+        # coast down the straight before it is not the corner.
+        start = max(min(a, min(hits)), a - lead, 0)
+        if found:
+            start = max(start, found[-1][2] + 1)
+        apex = a + int(np.argmax(kappa[a:b + 1]))
+        end = b + 1 if b + 1 < n and not covered[b + 1] else b
+        follows = int(owner[a - 1]) if a > 0 and covered[a - 1] else None
+        found.append((start, apex, end, follows))
+    return found
+
+
 def _prominence(s: np.ndarray, m: int) -> float:
     """How far the dip at `m` sits below the lower of the two cols around it.
 
@@ -104,6 +274,45 @@ def _prominence(s: np.ndarray, m: int) -> float:
     below_r = np.flatnonzero(s[m + 1:] < v)
     right = s[m:m + 1 + below_r[0]] if below_r.size else s[m:]
     return float(min(left.max(), right.max()) - v)
+
+
+def _line_straightens(x: np.ndarray, y: np.ndarray, apex: int, end: int, spacing: float) -> int | None:
+    """The first grid point after the apex, up to `end`, where the line has run
+    straight for STRAIGHT_RUN_M: the corner is behind the car there. None when
+    it does not straighten before `end`, or the line is too short to read.
+
+    "Straight" is a radius of STRAIGHT_RADIUS_M or more, or, for a sweeper
+    gentler than that, a quarter of the corner's own tightest curvature near
+    its apex. A quick change of direction between the bends of an S is shorter
+    than the run, so a complex is not cut between its bends.
+    """
+    n = len(x)
+    if n < 8 or not spacing > 0:
+        return None
+    h = max(2, round(EXIT_CHORD_M / spacing))
+    run = max(2, round(STRAIGHT_RUN_M / spacing))
+    near = [
+        abs(k)
+        for k in (
+            _signed_curvature(x, y, i, h)
+            for i in range(apex - APEX_NEIGHBOURHOOD_BINS, apex + APEX_NEIGHBOURHOOD_BINS + 1)
+        )
+        if k is not None
+    ]
+    peak = max(near) if near else 0.0
+    limit = 1.0 / STRAIGHT_RADIUS_M
+    if peak > 0:
+        limit = min(limit, peak / 4.0)
+    straight = 0
+    for j in range(apex + 1, end + 1):
+        k = _signed_curvature(x, y, j, h)
+        if k is not None and abs(k) <= limit:
+            straight += 1
+            if straight >= run:
+                return j - run + 1
+        else:
+            straight = 0
+    return None
 
 
 def _recovered(apex_speed: float, flank: float) -> float:
@@ -203,6 +412,7 @@ def detect_corners(
     grid_pct: np.ndarray,
     lat_gps: np.ndarray | None = None,
     lon_gps: np.ndarray | None = None,
+    throttle: np.ndarray | None = None,
 ) -> list[dict]:
     """Detect corners as prominent local minima of the reference grid speed.
 
@@ -211,9 +421,21 @@ def detect_corners(
     An empty list is a valid, honest answer (e.g. a constant-speed profile).
 
     Pass the same lap's `lat_gps`/`lon_gps` grids to also get "radius_m" and
-    "dir" per corner, fitted to the line the driver drove. Those two keys appear
+    "dir" per corner, fitted to the line the driver drove, and to end each
+    corner where that line runs straight again. "radius_m" and "dir" appear
     ONLY when GPS was supplied — a caller that did not ask for geometry gets no
     geometry, rather than a pair of nulls it has to interpret.
+
+    Pass the same lap's grid `throttle` (0..1) to keep a corner the car braked
+    hard into and left flat out, however soon the next one came (_is_corner).
+
+    With both, a bend the lap lifted through without a dip is a corner as well
+    (_lift_corners). It carries "kind": "lift", its apex is where the line is
+    tightest rather than slowest, and "min_speed_ms" is the slowest speed
+    anywhere in it. Every other corner carries no "kind".
+
+    Every module that reads corners passes all of these, so they agree on where
+    each corner is.
     """
     speed = np.asarray(grid_speed, dtype=np.float64)
     pct = np.asarray(grid_pct, dtype=np.float64)
@@ -226,9 +448,18 @@ def detect_corners(
     if minima.size == 0:
         return []
 
-    # A dip is a corner when it is deep enough against the ground around it;
-    # see _prominence for why that is not the bump to the next dip.
-    kept = [int(m) for m in minima if _prominence(smoothed, int(m)) >= MIN_PROMINENCE_MS]
+    # A dip is a corner when it is deep enough against the ground around it
+    # (see _prominence for why that is not the bump to the next dip), or the
+    # car braked into it and drove out of it flat out (_is_corner).
+    pedal = None
+    full = FULL_THROTTLE
+    if throttle is not None:
+        pedal = np.asarray(throttle, dtype=np.float64)
+        if len(pedal) != n or not np.isfinite(pedal).all() or pedal.max() < MIN_TOP_THROTTLE:
+            pedal = None
+        else:
+            full = FULL_THROTTLE * float(pedal.max())
+    kept = [int(m) for m in minima if _is_corner(smoothed, int(m), pedal, full)]
 
     if not kept:
         return []
@@ -255,7 +486,7 @@ def detect_corners(
             steps = np.hypot(np.diff(geo_x, append=geo_x[0]), np.diff(geo_y, append=geo_y[0]))
             spacing = float(np.mean(steps))
 
-    corners: list[dict] = []
+    spans: list[tuple[int, int, int, str | None]] = []
     for idx, apex in enumerate(apexes):
         left_bound = apexes[idx - 1] if idx > 0 else 0
         right_bound = apexes[idx + 1] if idx < len(apexes) - 1 else n - 1
@@ -275,17 +506,48 @@ def detect_corners(
         right_seg = smoothed[apex + 1:right_bound + 1]
         recovered_r = np.flatnonzero(right_seg >= _recovered(floor, right_peak))
         end = int(apex + 1 + recovered_r[0]) if recovered_r.size else int(right_bound)
+        # The corner is over where the line runs straight again, if that comes
+        # first: speed goes on climbing down the straight long after.
+        if geo_x is not None:
+            straight = _line_straightens(geo_x, geo_y, apex, end, spacing)
+            if straight is not None:
+                end = straight
 
+        spans.append((start, apex, end, None))
+
+    # Bends lifted through, in the stretches no corner above holds. One that
+    # carries on a corner's own bend, after that corner ended by speed, is
+    # still that corner when it is no longer than the corner itself (Road
+    # Atlanta's T1, lifted for the crest at its end): the corner ends where its
+    # line straightens. A longer one is a corner of its own.
+    if geo_x is not None and pedal is not None:
+        taken = [(start, end) for start, _, end, _ in spans]
+        lifted = []
+        for s, a, e, follows in _lift_corners(geo_x, geo_y, spacing, pedal, full, taken):
+            if follows is not None:
+                f_start, f_apex, f_end, f_kind = spans[follows]
+                if e - f_end <= f_end - f_start:
+                    spans[follows] = (f_start, f_apex, e, f_kind)
+                    continue
+            lifted.append((s, a, e, "lift"))
+        spans = sorted(spans + lifted, key=lambda span: span[0])
+
+    corners: list[dict] = []
+    for idx, (start, apex, end, kind) in enumerate(spans):
+        slowest = float(speed[apex]) if kind is None else float(speed[start:end + 1].min())
         corner = {
             "id": idx + 1,
             "start_pct": round(float(pct[start]), 4),
             "apex_pct": round(float(pct[apex]), 4),
             "end_pct": round(float(pct[end]), 4),
-            "min_speed_ms": round(float(speed[apex]), 3),
+            "min_speed_ms": round(slowest, 3),
         }
+        if kind is not None:
+            corner["kind"] = kind
         if geo_x is not None:
             # The apex is the slowest point, which is where the line is
-            # tightest — the right place to measure the radius.
+            # tightest — the right place to measure the radius. A lift
+            # corner's apex is the tightest point itself.
             corner.update(_fit_geometry(geo_x, geo_y, apex, spacing))
         corners.append(corner)
     return corners

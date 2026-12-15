@@ -73,8 +73,8 @@ copy the repo entries across, and restore the old wording (`git show 3b3625f:CLA
   (measured on tick-counted lap times; laps are timed at the line since 2026-12-15, so this moves by a
   few ms. Re-measure with the fixtures and correct it here).
 - If you change the parser or a module, RE-RUN `cd parser && python -m pytest tests -q`
-  (**177 collected: 171 pass, 6 golden skip** without the .ibt fixtures on the machine) AND
-  `cd web && npx vitest run` (**539 tests**). If you touch /render-service, also
+  (**198 collected: 192 pass, 6 golden skip** without the .ibt fixtures on the machine) AND
+  `cd web && npx vitest run` (**546 tests**). If you touch /render-service, also
   `cd render-service && PYTHONPATH=../parser python -m pytest tests -q` (**78 pass**; needs
   render-service/requirements.txt installed, psycopg included). If you touch /uploader, also
   `cd uploader && python -m pytest tests -q` (**17 pass**; needs requests and watchdog).

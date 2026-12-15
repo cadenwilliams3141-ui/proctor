@@ -1353,3 +1353,63 @@ advisories (Next 15 pinned postcss 8.4.31).
   then look at them on Road Atlanta.
 - Corner detection: write up the merged-complex finding with options.
 - A professional-level ideal lap: write up the options for a decision.
+
+## 2026-12-15 — Corners: where they end, and the ones speed could not see
+
+**Built**
+- Corners still come from the reference lap's speed, but now read two more of its own channels
+  (`parser/proctor_parser/analysis/corners.py`):
+  - **The line ends a corner.** A corner ends where the line has run straight for 40 m (straighter
+    than a 250 m radius, or than a quarter of the corner's own tightest curvature for a gentler
+    sweeper), when that comes before speed is back to 90% of the next straight's. Before, a slow
+    corner onto a straight ran on down it, so its exit speed was read near top speed and its time was
+    mostly straight: Road Atlanta's T7 734 → 154 m, Road America's T8 1007 → 186 m, Miami's T4-T8
+    (session 41) 1265 → 641 m, Long Beach's C6 387 → 138 m.
+  - **The throttle keeps a braked-for corner.** A dip braked into (3 m/s or more) and left flat out
+    is a corner even when the next corner's braking comes before speed has risen 3 m/s: Road Atlanta's
+    T1 had vanished into a 771 m "T3" in session 43. One more appeared at the Hungaroring (0.419,
+    braked 198 → 162 km/h, then flat out). Flat out is 95% of the lap's own top throttle.
+  - **Bends lifted through are corners** (`"kind": "lift"`): the line tighter than 250 m for 40 m or
+    more, the throttle off full for 15 m or more in it or up to 60 m before it, and back on before the
+    next corner (a lift that runs on into a corner is that corner's lift-off). Its apex is where the
+    line is tightest, since speed can climb all the way round. Found: Road America's T7, the Carousel
+    (513 m, half throttle) and T13; Mugello's first Arrabbiata (T8); Road Atlanta's esses (T5) in
+    session 32, where the best lap went to half throttle (flat in session 43, so not there); two fast
+    lefts at Navarra (session 35). Flat-out bends stay out: Road America's Kink, Long Beach's
+    Shoreline Drive, the left before the Hungaroring's T9.
+  - **A lift late in a corner's own bend** after speed had come back runs that corner on to where its
+    line straightens, when no longer than the corner: Road Atlanta's T1 in session 32, lifted for the
+    crest, 207 → 325 m (session 43's T1 is 292 m). Longer, it is a corner of its own.
+- Every module that reads corners now passes the same channels. input_overlay passed speed alone, so
+  its corners were not the card's; the test now finds every reader of `detect_corners` by itself.
+- input_overlay's brake-onset search ran back 15% of a lap from a corner's start, so a corner taken
+  without braking reported the corner before's braking as its own. It stops at the previous apex.
+- Web: `Corner.kind`. In a lift corner the card, the ledger, the history and consistency read both
+  laps' speed at its apex, labelled "Apex speed" / "apex" (types.ts, ledger.ts `apexIndex`). The note
+  on how corners are found (provenance.ts) is rewritten; it said "the reference lap's curvature",
+  which was never how they were found.
+- Road Atlanta's T1 seed span opens at 0.095: its slowest point is 0.1045 on session 32's best lap.
+
+**Measured** (reference laps of 13 saved sessions, `detect_corners` old against new)
+- Mean corner length 229–696 m before, 158–435 m now; the share of the lap inside corners 54–65%
+  before, 33–58% now. Road America: 7 corners → 10, 519 → 233 m. Corner names hold: both Road Atlanta
+  sessions name T1 and T3 alike now; Road America's new ones are T7, T9 (Carousel) and T13.
+
+**Checked**
+- Parser 198 collected: 192 pass, 6 golden skip (21 new; 7 of the first 9 fail on the old detector,
+  the brake-onset test on the old search). Render service 78. Web 546 (7 new). tsc clean, `next build`
+  passes.
+
+**Not done / known**
+- Sessions already stored keep the corners they were ingested with. Re-ingest (`uploader/reingest.bat`)
+  to see these. Corner ids, and the T#/C# labels on circuits with no seed (Navarra, Okayama), move
+  where corners were added; names typed by the driver follow the apex, not the id.
+- The card has no sentence of its own for a lift corner ("your best lap stayed flat through the
+  Carousel"); it reads like any corner, without a braking zone.
+
+**Decided** (top of `docs/decisions.md`)
+- Corners come from the reference lap's speed, throttle and line, and end where the line runs straight.
+
+**Next**
+- A professional-level ideal lap: write up the options for a decision.
+- Card sentences for lift corners: where the throttle came off and how far, against the best lap.

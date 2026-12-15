@@ -57,7 +57,13 @@ def compute(session: ParsedSession) -> dict:
             "caveat": _CAVEAT,
         }
 
-    corners = detect_corners(ref.grid["speed"], ref.grid["grid_pct"])
+    corners = detect_corners(
+        ref.grid["speed"],
+        ref.grid["grid_pct"],
+        ref.grid.get("lat_gps"),
+        ref.grid.get("lon_gps"),
+        ref.grid.get("throttle"),
+    )
     dist = ref.raw["dist"].astype(np.float64)
     speed = ref.raw["speed"].astype(np.float64)
     steer = ref.raw["steer"].astype(np.float64)

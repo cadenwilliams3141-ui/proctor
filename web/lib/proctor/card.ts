@@ -15,7 +15,7 @@
 import { MATCHED_BAND_S } from "@/lib/proctor/channels";
 import { cornerName } from "@/lib/proctor/cornerNames";
 import { smoothRing } from "@/lib/proctor/geometry";
-import { cornerBoundaries, cornerWindows, deltaCurve, elapsedCurve, recordedGap } from "@/lib/proctor/ledger";
+import { apexIndex, cornerBoundaries, cornerWindows, deltaCurve, elapsedCurve, recordedGap } from "@/lib/proctor/ledger";
 import { sidewaysSeries, smoothingWindow } from "@/lib/proctor/line";
 import type { LapWho } from "@/lib/proctor/against";
 import type { Corner, Trace, TrackEvent } from "@/lib/proctor/types";
@@ -103,12 +103,13 @@ export interface CornerRead {
   /** Most steering lock used in the corner, degrees. */
   lockA: number;
   lockB: number;
-  /** Lap B's sideways distance from lap A at A's slowest point, metres.
+  /** Lap B's sideways distance from lap A at apexAt, metres.
    *  Positive is toward the inside of the corner. null: no usable GPS, or a
    *  corner without a direction. */
   apexOffsetM: number | null;
-  /** Lap A's slowest point in the corner, where apexOffsetM is read: a sample
-   *  on the shared grid, wrapped onto the lap. */
+  /** Lap A's slowest point in the corner (the corner's own apex, for a bend
+   *  lifted through), where apexOffsetM is read: a sample on the shared grid,
+   *  wrapped onto the lap. */
   apexAt: number;
 }
 
@@ -329,10 +330,14 @@ export function readCorners(
     const { from, to } = win[i];
     const lo = i === 0 ? bound[last] - n : bound[i - 1];
     const hi = bound[i];
-    const apexA = argMin(a.speed, from, to);
+    // A bend lifted through is read at its own apex, both laps at the same
+    // point: speed can rise all the way round it, so its slowest point is
+    // wherever the window began.
+    const lift = corner.kind === "lift";
+    const apexA = lift ? apexIndex(corner, from, to, n) : argMin(a.speed, from, to);
     // Lap B's slowest point in the same turn as lap A's, not elsewhere in a
     // window that holds several.
-    const apexB = argMin(b.speed, Math.max(from, apexA - PAIR_SAMPLES), Math.min(to, apexA + PAIR_SAMPLES));
+    const apexB = lift ? apexA : argMin(b.speed, Math.max(from, apexA - PAIR_SAMPLES), Math.min(to, apexA + PAIR_SAMPLES));
     const runA = brakeRun(pa, lo, apexA, to);
     const foundB = brakeRun(pb, lo, apexB, to);
     // Braking points far apart are for different turns: not compared.

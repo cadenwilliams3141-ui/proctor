@@ -11,6 +11,22 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
+## 2026-12-15 · Corners come from the reference lap's speed, throttle and line · Active
+- **Decision:** A corner is found on the reference lap: a dip in its speed deep against both sides
+  (3 m/s), or a dip braked into and left flat out (95% of the lap's own top throttle) however soon the
+  next corner comes, or a bend its line turned through (tighter than 250 m for 40 m) that it lifted
+  for and was back on the throttle before the next corner (`"kind": "lift"`, apex where the line is
+  tightest, speed read there). A corner ends where its line runs straight for 40 m, or where speed is
+  back to 90%, whichever is first; a lift later in its own bend runs it on to where the line
+  straightens, unless that stretch is longer than the corner. Every module asks with the same channels.
+- **Why:** Corners frame every per-corner number. Ended by speed alone, a slow corner onto a straight
+  ran hundreds of metres down it (exit speed read near top speed); a corner left flat out vanished into
+  the next; a sweeper taken on half throttle with speed rising (the Carousel) was in no corner and its
+  time went to the straights. Throttle and line are the driver's own channels from the same lap, so
+  the corners stay the ones this driver's driving made, with no track survey and no per-car constant.
+- **More:** build log, "Corners: where they end, and the ones speed could not see";
+  `parser/proctor_parser/analysis/corners.py` header; `parser/tests/test_corners.py`.
+
 ## 2026-12-15 · Kerbs, the white line and trips off the track come from the sim's surface flags · Active
 - **Decision:** The Road panel draws kerbs, white-line crossings and trips off the track only from
   what the sim said was under the middle of the car: TrackSurfaceMaterial (kerb 11-14, paint 9-10)

@@ -14,7 +14,8 @@
  *            PAIR_SAMPLES of its apex, the rule the card pairs two laps' apexes
  *            by. A detected corner can hold several turns (Miami's ran 0.55 to
  *            0.78 of the lap), and the lowest speed anywhere in it landed in a
- *            different turn on 4 of 319 lap-corners in the saved sessions.
+ *            different turn on 4 of 319 lap-corners in the saved sessions. In a
+ *            bend lifted through (Corner.kind "lift"), the speed at its apex.
  *   brakes   where the pedal passed 5% on its way past 10% before that
  *            slowest point, read between samples, as metres before the
  *            corner's apex. null when the lap did not brake for the turn: no
@@ -29,7 +30,7 @@
 
 import { PAIR_SAMPLES, argMin, brakeRun, pedal } from "@/lib/proctor/card";
 import { fmtDay, fmtDelta } from "@/lib/proctor/format";
-import { cornerBoundaries, cornerWindows, elapsedCurve } from "@/lib/proctor/ledger";
+import { apexIndex, cornerBoundaries, cornerWindows, elapsedCurve } from "@/lib/proctor/ledger";
 import type { Corner, Trace } from "@/lib/proctor/types";
 
 export interface CornerMark {
@@ -160,8 +161,12 @@ export function readCornerMarks(
     const fixed = Math.round(corner.apex_pct * (n - 1));
     const mid = (from + to) / 2;
     const apexAt = fixed + n * Math.round((mid - fixed) / n);
-    // This lap's slowest point in that turn, not elsewhere in the window.
-    const apex = argMin(t.speed, Math.max(from, apexAt - PAIR_SAMPLES), Math.min(to, apexAt + PAIR_SAMPLES));
+    // This lap's slowest point in that turn, not elsewhere in the window; in
+    // a bend lifted through, the apex itself (card.ts readCorners).
+    const apex =
+      corner.kind === "lift"
+        ? apexIndex(corner, from, to, n)
+        : argMin(t.speed, Math.max(from, apexAt - PAIR_SAMPLES), Math.min(to, apexAt + PAIR_SAMPLES));
     const run = brakeRun(brake, lo, apex, to);
     let gain = 0;
     if (run) for (let k = run.off; k <= apex; k++) gain = Math.max(gain, t.speed[wrap(k, n)] - t.speed[wrap(run.off, n)]);

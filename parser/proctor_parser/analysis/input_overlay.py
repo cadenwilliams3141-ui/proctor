@@ -30,14 +30,16 @@ def _reference_lap(session: ParsedSession) -> ParsedLap | None:
     return min(pool, key=lambda lap: lap.lap_time_s)
 
 
-def _brake_onset(brake: np.ndarray, pct: np.ndarray, corner: dict) -> float | None:
+def _brake_onset(brake: np.ndarray, pct: np.ndarray, corner: dict, floor: float = -1.0) -> float | None:
     """Track-% where braking for this corner begins, or None if it never does.
 
     Search window: from ONSET_LOOKBACK_PCT before the corner start up to the
-    apex. Walking back from the apex, take the last contiguous run of ticks with
-    brake above threshold and report where that run began.
+    apex, but never back past `floor`, the apex of the corner before: braking
+    there was for that corner. Walking back from the apex, take the last
+    contiguous run of ticks with brake above threshold and report where that
+    run began.
     """
-    lower = corner["start_pct"] - ONSET_LOOKBACK_PCT
+    lower = max(corner["start_pct"] - ONSET_LOOKBACK_PCT, floor)
     window = np.flatnonzero((pct >= lower) & (pct <= corner["apex_pct"]))
     if window.size == 0:
         return None
@@ -59,12 +61,23 @@ def compute(session: ParsedSession) -> dict:
             "reason": "no valid laps in this session to serve as a reference",
         }
 
-    corners = detect_corners(ref.grid["speed"], ref.grid["grid_pct"])
+    # The same five channels every module passes (tests/test_corners.py), so the
+    # onsets compared here are for the corners the card and the ledger show.
+    corners = detect_corners(
+        ref.grid["speed"],
+        ref.grid["grid_pct"],
+        ref.grid.get("lat_gps"),
+        ref.grid.get("lon_gps"),
+        ref.grid.get("throttle"),
+    )
     ref_pct = ref.grid["grid_pct"].astype(np.float64)
     ref_throttle = ref.grid["throttle"].astype(np.float64)
     ref_brake = ref.grid["brake"].astype(np.float64)
     ref_steer = ref.grid["steer"].astype(np.float64)
-    ref_onsets = {c["id"]: _brake_onset(ref_brake, ref_pct, c) for c in corners}
+    # A corner taken without braking (a bend lifted through) found the corner
+    # before's braking when the search ran back 15% of a lap unchecked.
+    floors = {c["id"]: (corners[i - 1]["apex_pct"] if i > 0 else -1.0) for i, c in enumerate(corners)}
+    ref_onsets = {c["id"]: _brake_onset(ref_brake, ref_pct, c, floors[c["id"]]) for c in corners}
 
     laps: dict[str, dict] = {}
     for lap in session.laps:
@@ -76,7 +89,7 @@ def compute(session: ParsedSession) -> dict:
 
         shifts: dict[str, float | None] = {}
         for c in corners:
-            lap_onset = _brake_onset(brake, ref_pct, c)
+            lap_onset = _brake_onset(brake, ref_pct, c, floors[c["id"]])
             ref_onset = ref_onsets[c["id"]]
             if lap_onset is None or ref_onset is None:
                 shifts[str(c["id"])] = None

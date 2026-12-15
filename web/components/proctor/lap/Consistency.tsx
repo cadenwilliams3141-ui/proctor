@@ -460,7 +460,7 @@ function Detail({ r, hoverLap }: { r: CornerSpread; hoverLap: number | null }) {
   const parts: string[] = [];
   if (r.time) parts.push(`middle half ${r.time.q1.toFixed(2)}–${r.time.q3.toFixed(2)} s`);
   if (r.brake) parts.push(`braking point spread ${Math.round(r.brake.mid)} m`);
-  if (r.slowest) parts.push(`slowest point spread ${kmh(r.slowest.mid)} km/h`);
+  if (r.slowest) parts.push(`${r.corner.kind === "lift" ? "apex speed" : "slowest point"} spread ${kmh(r.slowest.mid)} km/h`);
   if (r.quickest) parts.push(`quickest ${r.quickest.mark.timeS.toFixed(2)} s (lap ${r.quickest.lap})`);
   return (
     <p

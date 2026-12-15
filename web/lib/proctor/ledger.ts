@@ -180,6 +180,20 @@ export function cornerBoundaries(corners: Corner[], n: number): number[] {
   );
 }
 
+/** A corner's own apex as a grid index inside its window [from, to],
+ *  unwrapped as the window is (below 0 or past n where it crosses the line). */
+export function apexIndex(corner: Pick<Corner, "apex_pct">, from: number, to: number, n: number): number {
+  const fixed = Math.round(corner.apex_pct * (n - 1));
+  const at = fixed + n * Math.round((from + to) / 2 / n - fixed / n);
+  return Math.min(to, Math.max(from, at));
+}
+
+/** Where a corner's speed is read, in words: its slowest point, or the apex
+ *  of a bend lifted through (types.ts Corner.kind), whose speed may rise all
+ *  the way round. */
+export const speedPointOf = (c: Pick<Corner, "kind">): "slowest point" | "apex" =>
+  c.kind === "lift" ? "apex" : "slowest point";
+
 export function cornerWindows(corners: Corner[], n: number): { from: number; to: number }[] {
   const at = (pct: number) => Math.round(pct * (n - 1));
   const seg = corners.map((c) => ({ s: at(c.start_pct), e: at(c.end_pct) }));
@@ -227,10 +241,17 @@ export function buildLedger(
 
     let minA = Infinity;
     let minB = Infinity;
-    for (let i = from; i <= to; i++) {
-      const k = wrap(i);
-      minA = Math.min(minA, a.speed[k]);
-      minB = Math.min(minB, b.speed[k]);
+    if (corner.kind === "lift") {
+      // A bend lifted through: both laps at its apex (speedPointOf).
+      const k = wrap(apexIndex(corner, from, to, n));
+      minA = a.speed[k];
+      minB = b.speed[k];
+    } else {
+      for (let i = from; i <= to; i++) {
+        const k = wrap(i);
+        minA = Math.min(minA, a.speed[k]);
+        minB = Math.min(minB, b.speed[k]);
+      }
     }
 
     // "Most of it" means the sub-section that contributed most in the direction
@@ -278,7 +299,7 @@ export function observation(c: CornerDelta): string {
   if (c.delta > MATCHED_BAND_S) {
     const kmh = Math.abs((c.minSpeedA - c.minSpeedB) * 3.6).toFixed(0);
     const sense = c.minSpeedB < c.minSpeedA ? "slower" : "faster";
-    return `${ms} ms, most of it ${where} · ${kmh} km/h ${sense} at the slowest point`;
+    return `${ms} ms, most of it ${where} · ${kmh} km/h ${sense} at the ${speedPointOf(c.corner)}`;
   }
   if (c.delta < -MATCHED_BAND_S) {
     return `${ms} ms taken back, mostly ${where}`;

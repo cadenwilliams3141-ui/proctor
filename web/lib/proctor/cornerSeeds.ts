@@ -96,7 +96,9 @@ export const SEEDS: SeedTrack[] = [
     names: ["road atlanta"],
     lengthM: 4064,
     corners: [
-      { pct: 0.122, span: [0.105, 0.14], dir: "right", num: "1" },
+      // The slowest point of T1 moves with the lap: 0.1045 on session 32's
+      // best, 0.1085 on session 43's (2026-12-15), so the span opens at 0.095.
+      { pct: 0.122, span: [0.095, 0.14], dir: "right", num: "1" },
       { pct: 0.181, dir: "left", num: "2" },
       { pct: 0.205, dir: "right", num: "3" },
       { pct: 0.224, dir: "left", num: "4" },

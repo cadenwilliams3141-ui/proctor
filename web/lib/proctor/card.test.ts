@@ -401,3 +401,32 @@ describe("grip when a session's slip counts are incomplete", () => {
     expect(card.slipsCompleteA).toBe(false);
   });
 });
+
+describe("readCorners, a bend lifted through", () => {
+  // Speed climbs all the way through it (Road America's Carousel), so its
+  // slowest point is wherever its window began. A lift corner is read at its
+  // own apex, both laps at the same point.
+  const bend: Corner = { ...corner, kind: "lift" };
+  const climb = (lapNumber: number, v0: number): Trace => {
+    const t = lap({ lap: lapNumber, brakeOn: 0.4, vMin: 22, pickup: 0.52, full: 0.6 });
+    const speed = t.speed.map((_, i) => v0 + (20 * i) / N);
+    const off = speed.map(() => 0);
+    return retimed({ ...t, speed, brake: off, brake_raw: off, throttle: speed.map((_, i) => (i > 450 && i < 550 ? 0.5 : 1)) });
+  };
+  const a = climb(5, 40);
+  const b = climb(9, 38);
+
+  it("reads both laps' speed at the apex", () => {
+    const { reads } = readCorners([bend], a, b, LEN / N);
+    const k = Math.round(0.5 * (N - 1));
+    expect(reads[0].apexAt).toBe(k);
+    expect(reads[0].minSpeedA).toBeCloseTo(a.speed[k], 9);
+    expect(reads[0].minSpeedB).toBeCloseTo(b.speed[k], 9);
+  });
+
+  it("where a corner found by speed reads the first sample of its window", () => {
+    const plain = readCorners([corner], a, b, LEN / N).reads[0];
+    const lifted = readCorners([bend], a, b, LEN / N).reads[0];
+    expect(plain.minSpeedA).toBeLessThan(lifted.minSpeedA - 1);
+  });
+});

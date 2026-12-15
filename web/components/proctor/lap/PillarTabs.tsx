@@ -473,7 +473,11 @@ function Braking({ bundle, card, a, b, read, span, apex, cursorAt, onCursor, joi
               value={moved(read.brakeAtA, read.brakeAtB) ?? "—"}
               sub={read.brakeAtB == null ? "no braking found here on this lap" : `vs ${card.nameA}`}
             />
-            <Stat label="Slowest point" value={kmhOf(read.minSpeedB)} sub={`${card.nameA}: ${kmhOf(read.minSpeedA)}`} />
+            <Stat
+              label={read.corner.kind === "lift" ? "Apex speed" : "Slowest point"}
+              value={kmhOf(read.minSpeedB)}
+              sub={`${card.nameA}: ${kmhOf(read.minSpeedA)}`}
+            />
             <Stat label="Braking zone" value={signedS(read.braking)} tone={toneOf(read.braking)} />
           </Stats>
           <CornerTrace

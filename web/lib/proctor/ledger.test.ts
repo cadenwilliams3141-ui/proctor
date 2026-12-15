@@ -12,7 +12,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { buildLedger, deltaCurve, drivenSteps, elapsedCurve, measuredClock } from "./ledger";
+import { buildLedger, deltaCurve, drivenSteps, elapsedCurve, measuredClock, observation } from "./ledger";
 import type { Corner, Trace } from "./types";
 
 const N = 1000;
@@ -156,5 +156,26 @@ describe("measuredClock", () => {
     expect(measuredClock([0.2, 1, 2, 4, 7], n, 8)).toBeNull(); // not from sample 0
     expect(measuredClock(good, n, 7.25)).toBeNull(); // past the lap time
     expect(measuredClock(good, n, 0)).toBeNull(); // no lap time to close on
+  });
+});
+
+describe("buildLedger, a bend lifted through", () => {
+  const bend: Corner = { id: 1, start_pct: 0.4, apex_pct: 0.5, end_pct: 0.6, radius_m: 110, dir: "right", kind: "lift" };
+  const a = lap(1, () => 4, (i) => 40 + (20 * i) / N);
+  const b = lap(2, () => 4, (i) => 38 + (20 * i) / N);
+
+  it("compares the two laps' speed at its apex", () => {
+    const l = buildLedger([bend], a, b);
+    const k = Math.round(0.5 * (N - 1));
+    expect(l.corners[0].minSpeedA).toBeCloseTo(a.speed[k], 9);
+    expect(l.corners[0].minSpeedB).toBeCloseTo(b.speed[k], 9);
+  });
+
+  it("and says so", () => {
+    const c = buildLedger([bend], a, b).corners[0];
+    expect(c.delta).toBeGreaterThan(0.004);
+    expect(observation(c)).toMatch(/km\/h slower at the apex$/);
+    const plain = buildLedger([{ ...bend, kind: undefined }], a, b).corners[0];
+    expect(observation(plain)).toMatch(/at the slowest point$/);
   });
 });

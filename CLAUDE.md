@@ -74,7 +74,7 @@ copy the repo entries across, and restore the old wording (`git show 3b3625f:CLA
   few ms. Re-measure with the fixtures and correct it here).
 - If you change the parser or a module, RE-RUN `cd parser && python -m pytest tests -q`
   (**170 collected: 164 pass, 6 golden skip** without the .ibt fixtures on the machine) AND
-  `cd web && npx vitest run` (**476 tests**). If you touch /render-service, also
+  `cd web && npx vitest run` (**494 tests**). If you touch /render-service, also
   `cd render-service && PYTHONPATH=../parser python -m pytest tests -q` (**76 pass**; needs
   render-service/requirements.txt installed, psycopg included). If you touch /uploader, also
   `cd uploader && python -m pytest tests -q` (**17 pass**; needs requests and watchdog).

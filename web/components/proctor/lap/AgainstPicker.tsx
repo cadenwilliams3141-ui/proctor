@@ -27,6 +27,7 @@ import {
   optionKey,
   optionWhere,
   pickAfterUpload,
+  pickedOffList,
   whoForAgainst,
 } from "@/lib/proctor/against";
 import { fmtLap } from "@/lib/proctor/format";
@@ -80,6 +81,11 @@ export default function AgainstPicker() {
   const bestTime = best?.lap_time_s ?? null;
   const own = (againstOptions ?? []).filter((o) => o.kind === "own");
   const refs = (againstOptions ?? []).filter((o) => o.kind === "reference");
+  // A lap in slot A that the list does not offer (the corner history can pick
+  // any of the driver's other sessions): shown, selected, where it belongs.
+  const offList = pickedOffList(againstLap, againstOptions);
+  const offOwn = offList?.kind === "own" ? offList : null;
+  const offRef = offList?.kind === "reference" ? offList : null;
   const pickedKey = state.against ? optionKey({ session_id: state.against.session, lap_number: state.against.lap }) : null;
   const sessionLapA = !againstLap && !state.against ? state.lapA : null;
   const otherSessionLap = sessionLapA != null && sessionLapA !== referenceLap ? sessionLapA : null;
@@ -229,30 +235,42 @@ export default function AgainstPicker() {
           <Group title="Your other sessions" note="same car, same layout">
             {againstOptions == null ? (
               <Empty>Looking…</Empty>
-            ) : own.length === 0 ? (
+            ) : own.length === 0 && !offOwn ? (
               <Empty>No other session of yours in this car on this layout yet.</Empty>
             ) : (
-              own.map((o) => (
-                <Option
-                  key={optionKey(o)}
-                  selected={pickedKey === optionKey(o)}
-                  onClick={() => pick(o)}
-                  name={whoForAgainst(o).sentence}
-                  right={fmtLap(o.lap_time_s)}
-                  delta={bestTime != null ? o.lap_time_s - bestTime : null}
-                  sub={[`lap ${o.lap_number}`, o.session_type].filter(Boolean).join(" · ")}
-                />
-              ))
+              <>
+                {own.map((o) => (
+                  <Option
+                    key={optionKey(o)}
+                    selected={pickedKey === optionKey(o)}
+                    onClick={() => pick(o)}
+                    name={whoForAgainst(o).sentence}
+                    right={fmtLap(o.lap_time_s)}
+                    delta={bestTime != null ? o.lap_time_s - bestTime : null}
+                    sub={[`lap ${o.lap_number}`, o.session_type].filter(Boolean).join(" · ")}
+                  />
+                ))}
+                {offOwn && (
+                  <Option
+                    selected
+                    onClick={() => setOpen(false)}
+                    name={whoForAgainst(offOwn).sentence}
+                    right={fmtLap(offOwn.lap_time_s)}
+                    delta={bestTime != null ? offOwn.lap_time_s - bestTime : null}
+                    sub={[`lap ${offOwn.lap_number}`, offOwn.session_type, "picked in Corner history"].filter(Boolean).join(" · ")}
+                  />
+                )}
+              </>
             )}
           </Group>
 
           <Group title="Other drivers" note="never graded">
             {againstOptions == null ? (
               <Empty>Looking…</Empty>
-            ) : refs.length === 0 && !adding ? (
+            ) : refs.length === 0 && !offRef && !adding ? (
               <Empty>None added for this car and layout yet.</Empty>
             ) : (
-              refs.map((o) => (
+              [...refs, ...(offRef ? [offRef] : [])].map((o) => (
                 <Option
                   key={optionKey(o)}
                   selected={pickedKey === optionKey(o)}
@@ -290,7 +308,7 @@ export default function AgainstPicker() {
             )}
           </Group>
 
-          {bestTime != null && (own.length > 0 || refs.length > 0 || idealJoined) && (
+          {bestTime != null && (own.length > 0 || refs.length > 0 || offList || idealJoined) && (
             <div style={{ fontSize: 10.5, color: dim(42), padding: "6px 8px 2px", lineHeight: 1.5 }}>
               The ± beside each time is against your best lap of this session.
             </div>

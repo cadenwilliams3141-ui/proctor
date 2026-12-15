@@ -10,7 +10,18 @@
 
 import { describe, expect, it } from "vitest";
 
-import { cornerRows, historySentence, readCornerMarks, summarize, timeDomain, type CornerHistory, type CornerMark, type HistoryLap } from "./history";
+import {
+  cornerRows,
+  historyPick,
+  historySentence,
+  isLapA,
+  readCornerMarks,
+  summarize,
+  timeDomain,
+  type CornerHistory,
+  type CornerMark,
+  type HistoryLap,
+} from "./history";
 import { cornerWindows, elapsedCurve } from "./ledger";
 import type { Corner, Trace } from "./types";
 
@@ -218,5 +229,48 @@ describe("the panel's rows and sentence", () => {
     expect(hi - lo).toBeCloseTo(0.11, 9);
     const [lo2, hi2] = timeDomain([6, 7]);
     expect([lo2, hi2]).toEqual([5.9, 7.1]);
+  });
+});
+
+/* A row of the history is also a way to choose lap A: every view then compares
+   against that session's lap. This session's row is its own best lap, which
+   is one of the session's laps, not a lap from outside it. */
+describe("choosing a session as lap A", () => {
+  const row = (session_id: string, lap_number: number, open: boolean) => ({ session_id, lap_number, open });
+
+  it("puts another session's lap in slot A from outside the session", () => {
+    expect(historyPick(row("41", 9, false), null)).toEqual([{ t: "against", pick: { session: "41", lap: 9 } }]);
+  });
+
+  it("puts this session's own best lap back in slot A as one of its laps", () => {
+    expect(historyPick(row("43", 12, true), null)).toEqual([{ t: "lapA", lap: 12 }]);
+  });
+
+  it("stays on the corner the choice was made at", () => {
+    // A new lap A drops the selected corner everywhere (the costliest corner
+    // moves with lap A), which jumped the panel to another corner. The corner
+    // is selected again after the pick.
+    expect(historyPick(row("41", 9, false), 3)).toEqual([
+      { t: "against", pick: { session: "41", lap: 9 } },
+      { t: "corner", id: 3 },
+    ]);
+    expect(historyPick(row("43", 12, true), 3)).toEqual([{ t: "lapA", lap: 12 }, { t: "corner", id: 3 }]);
+  });
+
+  it("marks the row whose lap is in slot A, and only that one", () => {
+    const here = row("43", 12, true);
+    const july = row("32", 7, false);
+    // As the session opens: lap A is its best, the lap this row is.
+    expect(isLapA(here, null, 12)).toBe(true);
+    expect(isLapA(july, null, 12)).toBe(false);
+    // Another session picked: that row, not this one.
+    expect(isLapA(july, { session: "32", lap: 7 }, 12)).toBe(true);
+    expect(isLapA(here, { session: "32", lap: 7 }, 12)).toBe(false);
+    // Another lap of that session is not that session's row.
+    expect(isLapA(july, { session: "32", lap: 8 }, 12)).toBe(false);
+    // Lap 5 of this session, the ideal lap, someone else's lap: no row is A.
+    expect(isLapA(here, null, 5)).toBe(false);
+    expect(isLapA(here, { session: "ideal", lap: 0 }, 12)).toBe(false);
+    expect(isLapA(july, { session: "77", lap: 3 }, 12)).toBe(false);
   });
 });

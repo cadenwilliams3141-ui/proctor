@@ -11,6 +11,18 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
+## 2026-12-15 · A corner-history row sets lap A; the corner stays · Active
+- **Decision:** Choosing a row or a point in Corner history puts that session's lap in slot A, the same
+  as picking it in the "compare against" picker: every view compares against it, named "your best lap
+  on <day>". This session's row puts its own best lap back. The corner the choice was made at stays
+  selected (`web/lib/proctor/history.ts`, `historyPick`). On a touchscreen a tap on the chart only
+  reads it; rows set lap A. A lap the picker doesn't list shows there anyway, selected.
+- **Why:** The history shows which session went better through a corner; the card and traces show how,
+  but only against lap A, so the row is the shortest way there. A new lap A moves the corner that costs
+  most, and the driver was looking at this one. A tap meant to read a number must not change what every
+  view compares against.
+- **More:** build log, "Corner history sets lap A".
+
 ## 2026-12-15 · Laps are timed at the line, between ticks · Active
 - **Decision:** A lap's time runs from where LapDistPct turns over at its start to where it turns over
   at its end, each read between the two ticks either side (`parser/proctor_parser/laps.py`,

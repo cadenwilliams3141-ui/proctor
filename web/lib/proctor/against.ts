@@ -88,6 +88,16 @@ export function whoForAgainst(o: Pick<AgainstOption, "kind" | "label" | "recorde
 /** Stable key for an option, for state and React keys. */
 export const optionKey = (o: Pick<AgainstOption, "session_id" | "lap_number">) => `${o.session_id}:${o.lap_number}`;
 
+/** The lap in slot A when the picker's list does not hold it, else null. The
+ *  list offers only the quickest of the driver's other sessions; the corner
+ *  history can put any of them in slot A, and the list must not hide what is
+ *  drawn. The ideal lap has a row of its own; until the list arrives nothing
+ *  is returned, so no lap shows twice. */
+export function pickedOffList(lap: AgainstOption | null, options: AgainstOption[] | null): AgainstOption | null {
+  if (!lap || lap.kind === "ideal" || !options) return null;
+  return options.some((o) => optionKey(o) === optionKey(lap)) ? null : lap;
+}
+
 /** Why a lap from elsewhere cannot share this session's grid, or null when it
  *  can. Every per-sample comparison indexes both laps by the same sample, so a
  *  lap on a different grid would be compared at the wrong places. */

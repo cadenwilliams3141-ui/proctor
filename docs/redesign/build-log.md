@@ -1148,3 +1148,42 @@ advisories (Next 15 pinned postcss 8.4.31).
 **Next**
 - A history row could open that lap as "compare against".
 - If the re-ingest log shows valid laps timed by ticks, look at those files first.
+
+## 2026-12-15 — Corner history sets lap A
+
+**Built: a history row opens that lap as "compare against"** (this entry's commit)
+- Click a row in Corner history, or a point on its chart (or Enter on a focused point), and that
+  session's lap becomes lap A, as if chosen in the picker. Every view follows: the report card ("Your
+  best lap on 16 Jul braked 29 m later into Turn 6"), Corner by corner, the Laps panel's A slot, the
+  traces. This session's row puts its own best lap back.
+- An A marks the row whose lap is A. The chart draws that session in lap A's colour, and this session
+  in light ink when it isn't A. The tooltip says which point is lap A, or offers to set it.
+- The corner stays. A new lap A clears the selected corner, so the panel jumped to whichever corner
+  lost most against the new lap, and T3's times turned into another corner's. `historyPick` now sends
+  the pick and then re-selects the corner it was made at.
+- The picker shows a lap it doesn't list. It offers one lap from other sessions (the quickest), but
+  the history can pick any session's best. That lap now appears under "Your other sessions",
+  selected, marked "picked in Corner history" (`pickedOffList`). Without it the picker hid what every
+  view was drawing.
+- Touch: a tap on the chart reads a session, and a tap on a row sets it, so reading the chart on a
+  tablet never changes lap A. Fixed on the way: a tap showed this session's numbers, not the tapped
+  one's. A finger fires pointerleave as it lifts, which cleared the point before the tap focused the
+  chart.
+- Report card: the value column is capped (`fit-content(128px)`). A long sub-label ("widest gap to
+  your best line on 16 Jul") took its full width first and squeezed the Line sentence to one word a
+  line. Found in the screenshots, not the tests.
+
+**Checked**
+- Web 459 (9 new). tsc clean, `next build` passes. No parser or render-service change.
+- Production build with the saved Road Atlanta sessions 43 (open) and 32 (16 Jul): mouse, keyboard
+  and touch each pick or don't as above. A second click on lap A reloads nothing; T3 reads ≈18.41 s
+  for July before and after; no page errors.
+
+**Decided** (top of `docs/decisions.md`)
+- A corner-history row sets lap A; the corner the choice was made at stays selected.
+
+**Next**
+- Proposed, not yet agreed: consistency through each corner, meaning how widely the driver's own clean
+  laps spread through it, this session and session to session. The history shows each session's
+  quickest lap; the spread shows the rest, and nothing measures it yet.
+- If the re-ingest log shows valid laps timed by ticks, look at those files first.

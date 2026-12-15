@@ -7,6 +7,7 @@ import {
   optionKey,
   optionWhere,
   pickAfterUpload,
+  pickedOffList,
   whoForAgainst,
   whoForLap,
 } from "@/lib/proctor/against";
@@ -80,4 +81,30 @@ describe("labelProblem / optionWhere", () => {
     expect(optionWhere({ session_type: "Race", recorded_at: "2026-07-16T21:19:03Z" })).toBe("Race, 16 Jul");
     expect(optionWhere({ session_type: null, recorded_at: null })).toBe("");
   });
+});
+
+describe("pickedOffList", () => {
+  const own = (session_id: string, lap_number: number): AgainstOption => ({
+    kind: "own",
+    session_id,
+    lap_number,
+    lap_time_s: 88,
+    label: null,
+    recorded_at: "2026-07-16T21:19:03Z",
+    session_type: "Practice",
+    ingest_file_id: null,
+  });
+  // The list offers only the quickest of the driver's other sessions; the
+  // corner history can pick any of them.
+  const list = [own("32", 7)];
+
+  it("returns a lap in slot A that the list does not hold, so the list never hides it", () => {
+    expect(pickedOffList(own("41", 9), list)?.session_id).toBe("41");
+  });
+  it("is null for a lap the list already shows", () => expect(pickedOffList(own("32", 7), list)).toBeNull());
+  it("is null with nothing picked from outside the session", () => expect(pickedOffList(null, list)).toBeNull());
+  it("is null for the ideal lap, which the list shows on its own row", () => {
+    expect(pickedOffList({ ...own("ideal", 0), kind: "ideal" }, list)).toBeNull();
+  });
+  it("waits for the list rather than show a lap twice", () => expect(pickedOffList(own("41", 9), null)).toBeNull());
 });

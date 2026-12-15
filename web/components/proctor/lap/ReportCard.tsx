@@ -260,7 +260,11 @@ function Row({ line, active, onClick }: { line: PillarLine; active: boolean; onC
       aria-current={active ? "true" : undefined}
       style={{
         display: "grid",
-        gridTemplateColumns: "26px 70px 1fr auto 17px 14px",
+        /* The value column is capped: an `auto` track takes its full
+           one-line width before `1fr` gets any, so a long sub-label
+           ("widest gap to your best line on 16 Jul", or a reference
+           driver's name) squeezed the sentence to one word a line. */
+        gridTemplateColumns: "26px 70px 1fr fit-content(128px) 17px 14px",
         alignItems: "center",
         gap: 10,
         padding: "9px 6px",

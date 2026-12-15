@@ -120,6 +120,39 @@ export function readCornerMarks(
   return out;
 }
 
+type RowLap = Pick<HistoryLap, "session_id" | "lap_number" | "open">;
+
+export type HistoryAction =
+  | { t: "lapA"; lap: number }
+  | { t: "against"; pick: { session: string; lap: number } }
+  | { t: "corner"; id: number };
+
+/** What choosing a row does, as the store actions to send in order: every
+ *  view then compares against that row's lap. Another session's row puts its
+ *  lap in slot A from outside the session (store "against"); this session's
+ *  row is its own best lap, so it goes back in slot A as one of the session's
+ *  laps. A new lap A drops the selected corner everywhere, since the corner
+ *  that costs most moves with it; this choice was made looking at one corner,
+ *  so that corner is selected again after. */
+export function historyPick(lap: RowLap, cornerId: number | null): HistoryAction[] {
+  const pick: HistoryAction = lap.open
+    ? { t: "lapA", lap: lap.lap_number }
+    : { t: "against", pick: { session: lap.session_id, lap: lap.lap_number } };
+  return cornerId == null ? [pick] : [pick, { t: "corner", id: cornerId }];
+}
+
+/** Whether a row's lap is the one in slot A: the lap picked from outside the
+ *  session when there is one, else the session's own lap A. Lap 5 of this
+ *  session, the ideal lap and another driver's lap are no row's. */
+export function isLapA(
+  lap: RowLap,
+  against: { session: string; lap: number } | null,
+  lapA: number | null,
+): boolean {
+  if (against) return !lap.open && against.session === lap.session_id && against.lap === lap.lap_number;
+  return lap.open && lapA === lap.lap_number;
+}
+
 /** One session's line for one corner. `mark` is null when its lap could not
  *  be read through the corner, and the panel then says so rather than
  *  leaving the session out or drawing it at zero. */

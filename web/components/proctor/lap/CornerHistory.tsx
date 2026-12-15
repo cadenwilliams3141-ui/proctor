@@ -9,6 +9,11 @@
  * the ones the chart does not draw included (slowest point, brake point,
  * exit speed), and is how the chart reads without a pointer.
  *
+ * A row, or a point on the chart, also sets that session's lap as A: every
+ * view then compares against it (store "against", the Phase 2 picker). A
+ * marks the row whose lap is A, and the chart draws that session in lap A's
+ * colour, whichever session it is.
+ *
  * Every number is the server's (app/api/session/[id]/history, measured by
  * lib/proctor/history.ts). The panel invents none and grades none: the
  * driver's own sessions side by side, described. */
@@ -23,12 +28,15 @@ import { data } from "@/lib/proctor/data-source";
 import { fmtDay, kmh } from "@/lib/proctor/format";
 import {
   cornerRows,
+  historyPick,
   historySentence,
+  isLapA,
   summarize,
   timeDomain,
   type CornerHistory as History,
   type CornerMark,
   type CornerRow,
+  type HistoryLap,
 } from "@/lib/proctor/history";
 import { niceStep, ticks } from "@/lib/proctor/lapTraces";
 import { pickCorner, useProctor } from "@/lib/proctor/store";
@@ -37,12 +45,15 @@ import { pickCorner, useProctor } from "@/lib/proctor/store";
  *  for every kind of colour vision on the panel's surface (dataviz palette
  *  validator: ΔE 24 from CH.a, and 3:1 against the surface). */
 const CONTEXT = "#6b6f80";
+/** This session when another session's lap is A: the text ink, lighter than
+ *  every other session's gray, and still not lap A's colour. */
+const HERE = inkA(0.86);
 
 type Load = { id: string; history: History } | { id: string; error: string };
 type Timed = CornerRow & { mark: CornerMark };
 
 export default function CornerHistory() {
-  const { bundle, selectedCornerId, dispatch } = useProctor();
+  const { bundle, selectedCornerId, dispatch, state } = useProctor();
   const sessionId = bundle ? String(bundle.session.id) : null;
   const reference = bundle?.session.role === "reference";
   const [load, setLoad] = useState<Load | null>(null);
@@ -75,6 +86,11 @@ export default function CornerHistory() {
   const rows = useMemo(() => (history && corner ? cornerRows(history, corner.id) : []), [history, corner]);
   const summary = useMemo(() => summarize(rows), [rows]);
   const timed = useMemo(() => rows.filter((r): r is Timed => r.mark != null), [rows]);
+  // Which row's lap every view compares against, and choosing another.
+  const isA = (lap: HistoryLap) => isLapA(lap, state.against, state.lapA);
+  const choose = (lap: HistoryLap) => {
+    if (!isA(lap)) for (const a of historyPick(lap, corner?.id ?? null)) dispatch(a);
+  };
 
   const say = (text: string) => <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: dim(62) }}>{text}</p>;
   let body: React.ReactNode;
@@ -93,8 +109,15 @@ export default function CornerHistory() {
     body = (
       <>
         {say(historySentence(summary))}
-        {timed.length > 1 && <Chart rows={timed} label={corner ? cornerLabel(corner) : "this corner"} />}
-        <Table rows={rows} alone={timed.length <= 1} metres={history?.metres ?? true} />
+        {timed.length > 1 && (
+          <Chart
+            rows={timed}
+            label={corner ? cornerLabel(corner) : "this corner"}
+            aIndex={timed.findIndex((r) => isA(r.lap))}
+            onPick={(i) => choose(timed[i].lap)}
+          />
+        )}
+        <Table rows={rows} alone={timed.length <= 1} metres={history?.metres ?? true} isA={isA} onPick={choose} />
       </>
     );
 
@@ -138,13 +161,15 @@ export default function CornerHistory() {
           </p>
           <p style={{ margin: "0 0 6px" }}>
             <b>time</b>: across the stretch the report card gives this corner (the corner and a little road either
-            side, stopped halfway to the next one), by the lap&apos;s own clock. ≈ marks a clock rebuilt from speed and
-            path, for a lap read in before the clock was kept. The clock ticks 60 times a second, so under about 0.02
-            s is within one tick.
+            side, stopped halfway to the next one), by the lap&apos;s own clock, read between its 60 ticks a second. ≈
+            marks a clock rebuilt from speed and path, for a lap read in before the clock was kept: less exact.
           </p>
           <p style={{ margin: "0 0 6px" }}>
             <b>slowest</b>: the lowest speed in this turn. <b>brakes</b>: metres before the apex the brake went on; —
             where the lap did not brake for this turn. <b>exit</b>: the speed where the stretch ends.
+          </p>
+          <p style={{ margin: "0 0 6px" }}>
+            Click a row or a point to set that lap as <b>A</b>: every view then compares against it.
           </p>
           <p style={{ margin: 0 }}>
             Fuel, tyres, temperature and rubber differ between sessions: this shows what each lap did, not why.
@@ -180,10 +205,26 @@ const T = 26;
 const B = 20;
 const MIN_H = 120;
 
-function Chart({ rows, label }: { rows: Timed[]; label: string }) {
+function Chart({
+  rows,
+  label,
+  aIndex,
+  onPick,
+}: {
+  rows: Timed[];
+  label: string;
+  /** The row whose lap is A, or -1. */
+  aIndex: number;
+  onPick: (i: number) => void;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const [{ W, H }, setSize] = useState({ W: 360, H: 160 });
   const [hover, setAt] = useState<number | null>(null);
+  /* How the chart is being read. A tap shows a session's numbers and a
+     mouse click chooses it; on a touchscreen the table's rows choose, so
+     reading the chart never changes lap A by accident. */
+  const [via, setVia] = useState<"mouse" | "touch" | "key">("mouse");
+  const viaIs = (v: "mouse" | "touch" | "key") => setVia((p) => (p === v ? p : v));
 
   useEffect(() => {
     const el = box.current;
@@ -217,16 +258,20 @@ function Chart({ rows, label }: { rows: Timed[]; label: string }) {
   const nearest = (x: number) => Math.max(0, Math.min(m - 1, Math.round(((x - L) / (W - L - R)) * (m - 1))));
   const move = (to: number) => setAt(Math.max(0, Math.min(m - 1, to)));
 
-  // Direct labels on the two dots the sentence names, kept off each other.
+  // Direct labels on the dots the sentence names and on lap A's, kept off
+  // each other: left to right, a label that would sit on the one before it
+  // moves to the other side of its dot.
   const anchor = (x: number) => (x < L + 24 ? "start" : x > W - R - 24 ? "end" : "middle");
-  const labels = [...new Set([open, quick].filter((i) => i >= 0))].map((i) => {
-    const x = g.X(i);
-    const y = g.Y(rows[i].mark.timeS);
-    return { i, x, y, below: y - 9 < T + 2 };
-  });
-  if (labels.length === 2) {
-    const [a, b] = labels;
-    if (Math.abs(a.x - b.x) < 48 && Math.abs(a.y - b.y) < 16 && a.below === b.below) b.below = !b.below;
+  const labels = [...new Set([open, quick, aIndex].filter((i) => i >= 0))]
+    .map((i) => {
+      const x = g.X(i);
+      const y = g.Y(rows[i].mark.timeS);
+      return { i, x, y, below: y - 9 < T + 2 };
+    })
+    .sort((p, q) => p.x - q.x);
+  for (let k = 1; k < labels.length; k++) {
+    const [p, q] = [labels[k - 1], labels[k]];
+    if (Math.abs(p.x - q.x) < 48 && Math.abs(p.y - q.y) < 16 && p.below === q.below) q.below = !q.below;
   }
 
   const t = (v: number) => v.toFixed(2);
@@ -243,10 +288,17 @@ function Chart({ rows, label }: { rows: Timed[]; label: string }) {
       ref={box}
       tabIndex={0}
       role="group"
-      aria-label={`${aria} Arrow keys step through the sessions.`}
+      aria-label={`${aria} Arrow keys step through the sessions; Enter sets one's lap as A.`}
       onFocus={() => setAt((i) => (i != null && i < m ? i : open >= 0 ? open : m - 1))}
       onBlur={() => setAt(null)}
       onKeyDown={(e) => {
+        viaIs("key");
+        if ((e.key === "Enter" || e.key === " ") && at != null) {
+          onPick(at);
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
         const to =
           e.key === "ArrowLeft" ? (at ?? m) - 1 : e.key === "ArrowRight" ? (at ?? -1) + 1 : e.key === "Home" ? 0 : e.key === "End" ? m - 1 : null;
         if (to != null) {
@@ -263,11 +315,23 @@ function Chart({ rows, label }: { rows: Timed[]; label: string }) {
       <svg
         width={W}
         height={H}
-        style={{ position: "absolute", inset: 0, display: "block", touchAction: "pan-y" }}
+        style={{ position: "absolute", inset: 0, display: "block", touchAction: "pan-y", cursor: "pointer" }}
         aria-hidden
-        onPointerMove={(e) => setAt(nearest(e.clientX - e.currentTarget.getBoundingClientRect().left))}
-        onPointerDown={(e) => setAt(nearest(e.clientX - e.currentTarget.getBoundingClientRect().left))}
-        onPointerLeave={() => setAt(null)}
+        onPointerMove={(e) => {
+          viaIs(e.pointerType === "touch" ? "touch" : "mouse");
+          setAt(nearest(e.clientX - e.currentTarget.getBoundingClientRect().left));
+        }}
+        onPointerDown={(e) => {
+          viaIs(e.pointerType === "touch" ? "touch" : "mouse");
+          setAt(nearest(e.clientX - e.currentTarget.getBoundingClientRect().left));
+        }}
+        /* A finger "leaves" as it lifts, before the tap focuses the chart;
+           clearing then sent the tooltip to this session instead of the one
+           tapped. A touch keeps its session until the chart loses focus. */
+        onPointerLeave={(e) => e.pointerType !== "touch" && setAt(null)}
+        onClick={(e) => {
+          if (via !== "touch") onPick(nearest(e.clientX - e.currentTarget.getBoundingClientRect().left));
+        }}
       >
         {g.yt.map((v) => (
           <g key={v}>
@@ -299,7 +363,7 @@ function Chart({ rows, label }: { rows: Timed[]; label: string }) {
 
         <path d={g.path} fill="none" stroke={CONTEXT} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
         {rows.map((r, i) =>
-          i === open || !(roomy || i === quick || i === at) ? null : (
+          i === open || i === aIndex || !(roomy || i === quick || i === at) ? null : (
             <circle
               key={r.lap.session_id}
               cx={g.X(i)}
@@ -312,7 +376,24 @@ function Chart({ rows, label }: { rows: Timed[]; label: string }) {
           ),
         )}
         {openRow && (
-          <circle cx={g.X(open)} cy={g.Y(openRow.mark.timeS)} r={at === open ? 6.5 : 5.5} fill={CH.a} stroke={INK.surface} strokeWidth={2} />
+          <circle
+            cx={g.X(open)}
+            cy={g.Y(openRow.mark.timeS)}
+            r={at === open ? 6.5 : 5.5}
+            fill={open === aIndex ? CH.a : HERE}
+            stroke={INK.surface}
+            strokeWidth={2}
+          />
+        )}
+        {aIndex >= 0 && aIndex !== open && (
+          <circle
+            cx={g.X(aIndex)}
+            cy={g.Y(rows[aIndex].mark.timeS)}
+            r={at === aIndex ? 6.5 : 5.5}
+            fill={CH.a}
+            stroke={INK.surface}
+            strokeWidth={2}
+          />
         )}
         {labels.map((l) => (
           <text
@@ -356,6 +437,11 @@ function Chart({ rows, label }: { rows: Timed[]; label: string }) {
             {sel.lap.session_type ? ` · ${sel.lap.session_type.toLowerCase()}` : ""}
           </div>
           {sel.lap.open && <div>this session</div>}
+          {at === aIndex ? (
+            <div>lap A: every view compares against it</div>
+          ) : via !== "touch" ? (
+            <div style={{ color: dim(45) }}>{via === "key" ? "Enter" : "click"} to set as A</div>
+          ) : null}
         </div>
       )}
     </div>
@@ -366,7 +452,19 @@ function Chart({ rows, label }: { rows: Timed[]; label: string }) {
 
 /* Its own height up to 45% of the panel, then it scrolls; never less than
    its header and two rows. With no chart above it, all the room it needs. */
-function Table({ rows, alone, metres }: { rows: CornerRow[]; alone: boolean; metres: boolean }) {
+function Table({
+  rows,
+  alone,
+  metres,
+  isA,
+  onPick,
+}: {
+  rows: CornerRow[];
+  alone: boolean;
+  metres: boolean;
+  isA: (lap: HistoryLap) => boolean;
+  onPick: (lap: HistoryLap) => void;
+}) {
   const newest = [...rows].reverse();
   const th: React.CSSProperties = {
     position: "sticky",
@@ -402,22 +500,38 @@ function Table({ rows, alone, metres }: { rows: CornerRow[]; alone: boolean; met
           </tr>
         </thead>
         <tbody>
-          {newest.map(({ lap, mark }) => (
-            <tr key={lap.session_id} style={{ background: lap.open ? dim(5) : undefined, color: dim(lap.open ? 92 : 76) }}>
+          {newest.map(({ lap, mark }) => {
+            const a = isA(lap);
+            // The row is the target for a pointer; its button is the one for a
+            // keyboard and a screen reader, and its click lands here too.
+            const what = a
+              ? "Lap A: every view compares against it"
+              : lap.open
+                ? `Set this session's best, lap ${lap.lap_number}, as A`
+                : `Set lap ${lap.lap_number} of ${fmtDay(lap.recorded_at)} as A`;
+            return (
+            <tr
+              key={lap.session_id}
+              className="lrow"
+              title={what}
+              onClick={() => onPick(lap)}
+              style={{
+                background: a
+                  ? "color-mix(in srgb, var(--color-accent) 13%, transparent)"
+                  : lap.open
+                    ? dim(5)
+                    : undefined,
+                color: dim(lap.open || a ? 92 : 76),
+              }}
+            >
               <td style={{ ...td, textAlign: "left", paddingLeft: 0, whiteSpace: "nowrap" }}>
-                <span
-                  aria-hidden
-                  style={{
-                    display: "inline-block",
-                    width: 7,
-                    height: 7,
-                    marginRight: 6,
-                    borderRadius: "50%",
-                    background: lap.open ? CH.a : "transparent",
-                  }}
-                />
-                {fmtDay(lap.recorded_at)}
-                {lap.open && <span style={{ color: dim(45) }}> · this</span>}
+                <button type="button" aria-pressed={a} aria-label={what} style={rowButton}>
+                  <span aria-hidden style={{ width: 13, fontSize: 11, fontWeight: 500, color: a ? CH.a : "transparent" }}>
+                    A
+                  </span>
+                  {fmtDay(lap.recorded_at)}
+                  {lap.open && <span style={{ color: dim(45) }}>&nbsp;· this</span>}
+                </button>
               </td>
               <td className="num" style={td} title={lap.clock === "rebuilt" ? "clock rebuilt from speed and path" : undefined}>
                 {mark ? `${lap.clock === "rebuilt" ? "≈" : ""}${mark.timeS.toFixed(2)}` : "—"}
@@ -436,9 +550,23 @@ function Table({ rows, alone, metres }: { rows: CornerRow[]; alone: boolean; met
                 {mark ? kmh(mark.exitSpeed) : "—"}
               </td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
     </div>
   );
 }
+
+/** The date cell's button: reads as the row's text, not as a control. */
+const rowButton: React.CSSProperties = {
+  display: "inline-flex",
+  alignItems: "baseline",
+  padding: 0,
+  border: 0,
+  background: "transparent",
+  color: "inherit",
+  font: "inherit",
+  cursor: "pointer",
+  textAlign: "left",
+};

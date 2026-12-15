@@ -11,6 +11,24 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
+## 2026-12-15 · The Road panel draws an assumed road, and says which parts · Active
+- **Decision:** The Road panel draws the track's edges from the driver's own files only. Measured:
+  where the session's clean laps' cars reached, a car's width wide (1 m either side of the reference
+  point, assumed), widened by the stored boundary (the sim's on-track flag over every lap of every
+  session here) only up to 1.5 m and only along stretches where it agrees. Assumed: a road 12 m
+  wide, placed where a line touches the edges (outside before a bend, inside at the apex, outside
+  after), smoothed. An edge is drawn solid where a clean lap's car reached it and dashed where it is
+  assumed, and the (i) gives both shares and the known limit: a chicane taken straight can be several
+  metres out. The Line tab keeps its measured-only drawing, with gaps where nothing was measured.
+  Lap and corner views turn to fill the panel unless the driver asks for north up. The replay runs
+  each lap on its own clock from a level start.
+- **Why:** The user asked for accurate edges and allowed assumptions that make them smoother. A drawn
+  edge that looks measured but is not would break "describe, don't invent", so the assumption is
+  allowed only where it is labelled where it is drawn. 1.5 m keeps a tow or an infield crossing out of
+  the road. The replay uses each lap's own clock because the gap between the cars is then the time
+  between them, which a shared cursor cannot show.
+- **More:** build log, "Track limits and the road"; `web/lib/proctor/road.ts` header.
+
 ## 2026-12-15 · Consistency is the middle half of your clean laps · Active
 - **Decision:** How widely the driver's clean laps spread through a corner is the width of their middle
   half: 25th to 75th percentile, numpy's default reading (`web/lib/proctor/consistency.ts`). It needs 5

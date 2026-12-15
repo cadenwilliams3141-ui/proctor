@@ -25,6 +25,7 @@ import LapMap from "@/components/proctor/lap/LapMap";
 import LapTraces from "@/components/proctor/lap/LapTraces";
 import PillarTabs from "@/components/proctor/lap/PillarTabs";
 import ReportCard from "@/components/proctor/lap/ReportCard";
+import TrackPanel from "@/components/proctor/lap/TrackPanel";
 import Workspace, { useWorkspace } from "@/components/proctor/shell/Workspace";
 import NotDrawable from "@/components/proctor/ui/NotDrawable";
 import { buildCard, type Pillar } from "@/lib/proctor/card";
@@ -199,6 +200,8 @@ export default function LapScreen() {
             stretch={state.stretch}
           />
         );
+      case "road":
+        return <TrackPanel />;
       case "card":
         return (
           <ReportCard

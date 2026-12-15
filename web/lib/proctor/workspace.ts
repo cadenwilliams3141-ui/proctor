@@ -22,7 +22,7 @@
  *  - dragging a panel's edge moves the edge it shares with the panels beside
  *    it, which give or take the room, like a splitter (resizePanel). */
 
-export const PANEL_IDS = ["map", "card", "tabs", "traces", "laps", "car", "history", "consistency"] as const;
+export const PANEL_IDS = ["map", "road", "card", "tabs", "traces", "laps", "car", "history", "consistency"] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
 
 export const COLS = 12;
@@ -47,6 +47,14 @@ export const PANELS: Record<PanelId, PanelSpec> = {
     h: 12,
     minW: 3,
     minH: 6,
+  },
+  road: {
+    title: "Road",
+    blurb: "the road at true scale: its edges, where your laps ran, laps A and B",
+    w: 6,
+    h: 12,
+    minW: 3,
+    minH: 7,
   },
   card: {
     title: "Report card",
@@ -114,7 +122,7 @@ export interface Item {
   h: number;
 }
 
-export const PRESET_IDS = ["track", "traces"] as const;
+export const PRESET_IDS = ["track", "traces", "road"] as const;
 export type PresetId = (typeof PRESET_IDS)[number];
 
 export const PRESETS: Record<PresetId, { label: string; blurb: string; items: Item[] }> = {
@@ -137,6 +145,16 @@ export const PRESETS: Record<PresetId, { label: string; blurb: string; items: It
       { i: "card", x: 0, y: 14, w: 4, h: 10 },
       { i: "tabs", x: 4, y: 14, w: 5, h: 10 },
       { i: "laps", x: 9, y: 14, w: 3, h: 10 },
+    ],
+  },
+  road: {
+    label: "Road first",
+    blurb: "the road at true scale with the tabs under it; the card and laps down the right",
+    items: [
+      { i: "road", x: 0, y: 0, w: 8, h: 15 },
+      { i: "tabs", x: 0, y: 15, w: 8, h: 9 },
+      { i: "card", x: 8, y: 0, w: 4, h: 13 },
+      { i: "laps", x: 8, y: 13, w: 4, h: 11 },
     ],
   },
 };

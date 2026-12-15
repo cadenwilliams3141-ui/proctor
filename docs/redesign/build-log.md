@@ -1232,3 +1232,75 @@ advisories (Next 15 pinned postcss 8.4.31).
 
 **Next**
 - Track limits and a better map (asked for in the same message): see the next entry.
+
+## 2026-12-15 — Track limits and the road
+
+**Built: the road's edges, from where the car went** (commit 9710f0b)
+- `web/lib/proctor/road.ts` builds the road from the session's clean laps in four steps. (1) Coverage:
+  how far either side the clean laps' cars reached, a car's width wide (1 m either side of the
+  reference point, assumed), one lap at most 1.5 m past the next, then the smallest curve outside
+  every lap's reach that is smooth over 12 m. (2) The stored boundary: the sim's own on-track flag over
+  every lap of every session here (track_boundaries), accepted only up to 1.5 m past the coverage and
+  only along stretches where most points within 12 m agree. A tow or a trip across the infield stays
+  out. (3) Contacts: where a line bends no more than it has to, it touches the edges in a fixed pattern:
+  outside before a bend, inside at the apex, outside after. That is read from the line's own curvature.
+  (4) The rest is assumed: a road 12 m wide, placed so its edges sit on those contacts and on the
+  coverage, smoothed, with a straight carried on through a gentle bend only as far as the coverage
+  allows.
+- An edge is "reached" where a clean lap's car got to it (within 0.35 m) and "assumed" everywhere
+  else. The known limit: a chicane taken straight touches neither edge, and there the road can be
+  several metres out. The synthetic test circuit holds it under 6.5 m.
+- Real data, Road Atlanta session 43 (24 clean laps; the stored boundary from 1 session, 37 laps):
+  built in 39 ms; edges reached on 18% of the left and 31% of the right (24% overall); the boundary
+  widened it at 843 of 1000 points; 22 contacts; line length 4043 m. With session 32's laps added,
+  the edges' sharpest kink is 1.6° (left) and 1.7° (right) against their neighbours: no notches.
+
+**Built: the Road panel** (this entry's commit)
+- A new Lap-screen panel and a third preset, "Road first" (the road with the tabs under it, the card
+  and laps down the right). `web/components/proctor/lap/TrackPanel.tsx`; the arithmetic is
+  `web/lib/proctor/trackView.ts`.
+- The road at true scale: asphalt between the edges, solid where reached and dashed where assumed,
+  the darker band where the middle 80% of the clean laps ran, a car wide. Laps A and B on it, lap B
+  in its colour or by pedal (brake, throttle, both, neither), each with a car at the shared cursor.
+- Three views. Lap and Corner are turned to fill the panel when that draws them at least 15% larger
+  than north up; the compass in the corner switches to north up and back, and the choice is kept in
+  the browser. The corner view frames the bend: at most 220 m before the apex and 160 m after.
+  Chase sits behind lap B's car and turns with the road. The wheel zooms at the pointer, a drag
+  moves the map, a click puts the cursor on lap B's line, a double click resets.
+- Replay: both cars start level and each runs on its own lap's clock (`ledger.elapsedCurve`; the
+  ideal lap's joined clock as lap A), so the distance between them on the road is the time between
+  them. A chip shows how much longer lap B has taken than lap A from the start to here. From the
+  cursor it runs a full lap and stops; in the corner view it goes round the corner again and again.
+  Speeds ¼× to 4×. The other panels follow it ten times a second; moving the cursor elsewhere ends it.
+  Lap 3 against the best lap (22) at Road Atlanta: +0.26 s 2.5 s after starting from the cursor; through
+  T3 at half speed, −0.02 s.
+- Under the map, the road across at the cursor: its edges, each clean lap's car, laps A and B, and how
+  much room lap B left to the widest clean lap on each side.
+- `PEDAL_COLOR` and `PEDAL_LABEL` moved to `pedals.ts`, shared with the Line tab.
+
+**Fixed on the way**
+- The corner view framed T3 as a third of the lap. The saved Road Atlanta bundle's "Turn 3" runs from
+  0.08 to 0.27 of the lap (about 770 m: the detector merged T1 to T5), so its whole stretch was most
+  of the track. The frame now keeps to the bend round the apex.
+- The play button resumed a replay paused in another view, so a corner replay started its cars off
+  screen (found in the screenshots). A paused replay now resumes only in the view that started it.
+- The road's "other sessions" were not that: the stored boundary includes this session's own laps
+  (here it is this session alone). Renamed `fromBoundary`, and the panel's note now says what it is.
+- A drag selected the scale bar's text; the "your laps" key was invisible; in Pedals the legend pushed
+  the (i) onto a line of its own; the gap chip fell back to a system monospace font.
+
+**Checked**
+- Web 524 (30 new). tsc clean, `next build` passes. No parser or render-service change.
+- Production build with the saved Road Atlanta session 43: every view, the north toggle, pedals, the
+  replay in chase and corner views, zoom and drag (no text selected), at 1440 and 700 px wide. No page
+  errors.
+
+**Decided** (top of `docs/decisions.md`)
+- The Road panel draws an assumed road and says which parts are assumed.
+
+**Next**
+- Corner detection merges runs of bends: Road Atlanta's T1 to T5 is one 770 m corner in the saved data.
+  Check what the current detector gives, then split where the line goes straight between bends.
+- Kerbs where the car rode them: the parser can record where a lap was on a kerb, on the paint or off
+  the track (PlayerTrackSurfaceMaterial, already read), so the road can draw them. Needs a re-ingest.
+- A professional-level ideal lap (asked for with this item): options to write up for a decision.

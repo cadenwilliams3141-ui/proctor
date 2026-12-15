@@ -52,7 +52,7 @@ describe("presets", () => {
     expect(items.reduce((s, it) => s + it.w * it.h, 0)).toBe(COLS * ROWS);
   });
 
-  it("leaves the 3D car out of both, since it took room on every visit", () => {
+  it("leaves the 3D car out of every preset, since it took room on every visit", () => {
     for (const id of PRESET_IDS) expect(PRESETS[id].items.some((it) => it.i === "car")).toBe(false);
   });
 

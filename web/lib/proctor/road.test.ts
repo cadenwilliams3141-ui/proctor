@@ -369,7 +369,7 @@ describe("a lap with a moment in it", () => {
   });
 });
 
-describe("other sessions' reach", () => {
+describe("the stored boundary", () => {
   /** Other sessions' cars reached `left(i)` and `right(i)` metres from the
    *  centreline (their reference point, as track_boundaries stores it; null
    *  where none ever went). */
@@ -402,10 +402,10 @@ describe("other sessions' reach", () => {
     let moved = 0;
     for (let i = 0; i < N; i++) moved = Math.max(moved, Math.abs(o.left[i] - base.left[i]));
     expect(moved).toBeLessThan(0.05);
-    expect(towed.fromOtherSessions).toBe(0);
+    expect(towed.fromBoundary).toBe(0);
   });
 
-  it("widens it where it agrees: other sessions that used more of the road", () => {
+  it("widens it where it agrees: laps here that used more of the road", () => {
     // Their cars' sides reached the real edges (centres 5 m out), a little
     // past this session's wherever this session came near one.
     const base = buildRoad(LAPS, ORIGIN)!;
@@ -417,7 +417,7 @@ describe("other sessions' reach", () => {
         () => -(HALF_ROAD - CAR_HALF_WIDTH_M),
       ),
     )!;
-    expect(more.fromOtherSessions).toBeGreaterThan(N / 10);
+    expect(more.fromBoundary).toBeGreaterThan(N / 10);
     expect(more.reachedShare).toBeGreaterThan(base.reachedShare);
     // What it reached is still never outside the real edge (but for the
     // REACHED_M an edge may sit past the coverage and still count).

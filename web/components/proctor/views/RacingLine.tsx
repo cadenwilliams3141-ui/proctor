@@ -43,7 +43,7 @@ import { gpsToLocal, projectAll, smoothRing, wrapIndex } from "@/lib/proctor/geo
 import { lapLengthM } from "@/lib/proctor/card";
 import { cornerLabel, cornerName } from "@/lib/proctor/cornerNames";
 import { coarsest, FINE_ENOUGH_M, insideGap, smoothingWindow, type PositionResolution } from "@/lib/proctor/line";
-import { pedalRuns, pedalShares, pedalStates, PEDAL_ON, type PedalState } from "@/lib/proctor/pedals";
+import { PEDAL_COLOR, PEDAL_LABEL, pedalRuns, pedalShares, pedalStates, PEDAL_ON, type PedalState } from "@/lib/proctor/pedals";
 import { noteFor } from "@/lib/proctor/provenance";
 import { pctAt, sampleAt, unwrapInto } from "@/lib/proctor/scrub";
 import { pickCorner, useProctor } from "@/lib/proctor/store";
@@ -372,18 +372,6 @@ function gridWords(r: PositionResolution | null, outside = false): string {
   return `positions are assumed to sit on a single-precision grid, ${size} here`;
 }
 
-const PEDAL_COLOR: Record<PedalState, string> = {
-  brake: CH.loss,
-  throttle: CH.gain,
-  both: CH.warn,
-  coast: INK.neutral500,
-};
-const PEDAL_LABEL: Record<PedalState, string> = {
-  brake: "brake",
-  throttle: "throttle",
-  both: "both",
-  coast: "neither",
-};
 
 function PedalKey() {
   return (

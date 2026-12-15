@@ -7,9 +7,24 @@
  * not accelerating. */
 
 import { pedal } from "@/lib/proctor/card";
+import { CH, INK } from "@/lib/proctor/channels";
 import type { Trace } from "@/lib/proctor/types";
 
 export type PedalState = "brake" | "throttle" | "both" | "coast";
+
+/** How each state is drawn on a line, and named in its key. */
+export const PEDAL_COLOR: Record<PedalState, string> = {
+  brake: CH.loss,
+  throttle: CH.gain,
+  both: CH.warn,
+  coast: INK.neutral500,
+};
+export const PEDAL_LABEL: Record<PedalState, string> = {
+  brake: "brake",
+  throttle: "throttle",
+  both: "both",
+  coast: "neither",
+};
 
 /** A pedal counts as pressed above this fraction of its travel. Below it is
  *  sensor noise and a resting foot, not an input. */

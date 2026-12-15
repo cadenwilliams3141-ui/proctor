@@ -17,8 +17,10 @@
  *     curve outside every lap's reach that is smooth over ENVELOPE_M: no
  *     lap's car is outside it, and one lap's wiggle is not the road's.
  *
- *  2. OTHER SESSIONS. The per-track boundary (track_boundaries, every session
- *     here) widens the coverage only where it reaches at most
+ *  2. THE STORED BOUNDARY. The per-track boundary (track_boundaries: where
+ *     the sim's own flag said the car was on the track, every tick of every
+ *     lap of every session here, this one's included, out-laps and laps with
+ *     a moment in them too) widens the coverage only where it reaches at most
  *     BOUNDARY_STEP_M past this session's, and only along stretches where it
  *     does so at most of the points within 12 m: a tow or a trip across the
  *     infield is in that table forever, and is not road.
@@ -73,7 +75,7 @@ import type { TrackBoundary } from "@/lib/proctor/types";
 export const CAR_HALF_WIDTH_M = 1.0;
 /** How far one lap may reach past the next furthest lap, metres. */
 export const REACH_STEP_M = 1.5;
-/** How far another session's reach may go past this session's, metres. */
+/** How far the stored boundary may reach past these laps' coverage, metres. */
 export const BOUNDARY_STEP_M = 1.5;
 /** An edge this close to the coverage counts as reached, metres. */
 export const REACHED_M = 0.35;
@@ -140,8 +142,8 @@ export interface Road {
   reachedRight: boolean[];
   /** Clean laps the road was built from. */
   laps: number;
-  /** Grid points where another session's reach widened it. */
-  fromOtherSessions: number;
+  /** Grid points where the stored boundary widened it (step 2). */
+  fromBoundary: number;
   /** Where the line is taken to touch an edge (step 3). */
   contacts: number;
   /** Middle width, metres, and the share of each edge reached. */
@@ -233,7 +235,7 @@ export function buildRoad(
   const covR = fillGaps(gaussRing(lo, sig)).map((v) => v - CAR_HALF_WIDTH_M + QUANT_M);
 
   // 2. Other sessions, where they agree with this one.
-  let fromOtherSessions = 0;
+  let fromBoundary = 0;
   if (boundary && boundary.left_m.length === n && boundary.centre_x_m.length === n) {
     const side = (off: (number | null)[]) => {
       const out = new Array<number>(n).fill(NaN);
@@ -252,8 +254,9 @@ export function buildRoad(
       }
       return medianRing(out, Math.max(1, Math.round(12 / ds)));
     };
-    // The boundary is where other sessions' cars were (their reference
-    // point), so their side reached one half-width further, as here.
+    // The boundary is where cars were (their reference point) while the sim
+    // said they were on the track, so their side reached one half-width
+    // further, as here.
     const el = side(boundary.left_m).map((v) => v + CAR_HALF_WIDTH_M - QUANT_M);
     const er = side(boundary.right_m).map((v) => v - CAR_HALF_WIDTH_M + QUANT_M);
     // How much further they reached, where that is at most BOUNDARY_STEP_M;
@@ -278,7 +281,7 @@ export function buildRoad(
         covR[i] -= moreR[i];
         used = true;
       }
-      if (used) fromOtherSessions++;
+      if (used) fromBoundary++;
     }
   }
 
@@ -331,7 +334,7 @@ export function buildRoad(
     reachedLeft,
     reachedRight,
     laps: use.length,
-    fromOtherSessions,
+    fromBoundary,
     contacts: contacts.length,
     medianWidth: median(width),
     reachedShare: reached / (2 * n),

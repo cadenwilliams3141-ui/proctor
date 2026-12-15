@@ -79,7 +79,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       (a, b) =>
         (a.recorded_at ?? "").localeCompare(b.recorded_at ?? "") || Number(a.session_id) - Number(b.session_id),
     );
-    const body: CornerHistory = { laps, capped: others.length >= COMPARE_LIMIT };
+    const body: CornerHistory = { laps, capped: others.length >= COMPARE_LIMIT, metres: mps != null };
     return NextResponse.json(body);
   });
 }

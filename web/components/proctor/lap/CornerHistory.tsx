@@ -94,7 +94,7 @@ export default function CornerHistory() {
       <>
         {say(historySentence(summary))}
         {timed.length > 1 && <Chart rows={timed} label={corner ? cornerLabel(corner) : "this corner"} />}
-        <Table rows={rows} alone={timed.length <= 1} />
+        <Table rows={rows} alone={timed.length <= 1} metres={history?.metres ?? true} />
       </>
     );
 
@@ -149,6 +149,7 @@ export default function CornerHistory() {
           <p style={{ margin: 0 }}>
             Fuel, tyres, temperature and rubber differ between sessions: this shows what each lap did, not why.
             {history?.capped ? " More sessions match than were read; these are the quickest of them." : ""}
+            {history && !history.metres ? " This layout's length is not known, so no brake point has metres." : ""}
           </p>
         </Fine>
       </div>
@@ -182,7 +183,7 @@ const MIN_H = 120;
 function Chart({ rows, label }: { rows: Timed[]; label: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [{ W, H }, setSize] = useState({ W: 360, H: 160 });
-  const [at, setAt] = useState<number | null>(null);
+  const [hover, setAt] = useState<number | null>(null);
 
   useEffect(() => {
     const el = box.current;
@@ -196,6 +197,8 @@ function Chart({ rows, label }: { rows: Timed[]; label: string }) {
   }, []);
 
   const m = rows.length;
+  // The corner can change under a focused chart ([ and ]): a stale index is dropped.
+  const at = hover != null && hover < m ? hover : null;
   const g = useMemo(() => {
     const [lo, hi] = timeDomain(rows.map((r) => r.mark.timeS));
     const count = H >= 220 ? 4 : 3;
@@ -239,8 +242,9 @@ function Chart({ rows, label }: { rows: Timed[]; label: string }) {
     <div
       ref={box}
       tabIndex={0}
+      role="group"
       aria-label={`${aria} Arrow keys step through the sessions.`}
-      onFocus={() => setAt((i) => i ?? (open >= 0 ? open : m - 1))}
+      onFocus={() => setAt((i) => (i != null && i < m ? i : open >= 0 ? open : m - 1))}
       onBlur={() => setAt(null)}
       onKeyDown={(e) => {
         const to =
@@ -260,8 +264,7 @@ function Chart({ rows, label }: { rows: Timed[]; label: string }) {
         width={W}
         height={H}
         style={{ position: "absolute", inset: 0, display: "block", touchAction: "pan-y" }}
-        role="img"
-        aria-label={aria}
+        aria-hidden
         onPointerMove={(e) => setAt(nearest(e.clientX - e.currentTarget.getBoundingClientRect().left))}
         onPointerDown={(e) => setAt(nearest(e.clientX - e.currentTarget.getBoundingClientRect().left))}
         onPointerLeave={() => setAt(null)}
@@ -363,7 +366,7 @@ function Chart({ rows, label }: { rows: Timed[]; label: string }) {
 
 /* Its own height up to 45% of the panel, then it scrolls; never less than
    its header and two rows. With no chart above it, all the room it needs. */
-function Table({ rows, alone }: { rows: CornerRow[]; alone: boolean }) {
+function Table({ rows, alone, metres }: { rows: CornerRow[]; alone: boolean; metres: boolean }) {
   const newest = [...rows].reverse();
   const th: React.CSSProperties = {
     position: "sticky",
@@ -422,7 +425,11 @@ function Table({ rows, alone }: { rows: CornerRow[]; alone: boolean }) {
               <td className="num" style={td}>
                 {mark ? kmh(mark.minSpeed) : "—"}
               </td>
-              <td className="num" style={td} title={mark && mark.brakeM == null ? "did not brake for this turn" : undefined}>
+              <td
+                className="num"
+                style={td}
+                title={mark && mark.brakeM == null ? (metres ? "did not brake for this turn" : "this layout's length is not known") : undefined}
+              >
                 {mark?.brakeM != null ? Math.round(mark.brakeM) : "—"}
               </td>
               <td className="num" style={td}>

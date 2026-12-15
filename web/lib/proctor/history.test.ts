@@ -159,6 +159,7 @@ describe("the panel's rows and sentence", () => {
       session("4", "2026-11-22T10:00:00Z", true, { 3: mark(6.45) }),
     ],
     capped: false,
+    metres: true,
   };
 
   it("keeps a session it could not read, with no mark rather than a zero", () => {
@@ -189,9 +190,9 @@ describe("the panel's rows and sentence", () => {
   it("says so when this session is the quickest, or the only one", () => {
     const quickest = { ...history, laps: history.laps.map((l) => (l.open ? { ...l, corners: { 3: mark(6.3) } } : l)) };
     expect(historySentence(summarize(cornerRows(quickest, 3)))).toBe("This session is the quickest of 3: 6.30 s.");
-    const alone = { laps: [history.laps[3]], capped: false };
+    const alone = { laps: [history.laps[3]], capped: false, metres: true };
     expect(historySentence(summarize(cornerRows(alone, 3)))).toBe("Only this session so far: 6.45 s.");
-    const without = { laps: history.laps.slice(0, 3), capped: false };
+    const without = { laps: history.laps.slice(0, 3), capped: false, metres: true };
     expect(historySentence(summarize(cornerRows(without, 3)))).toBe(
       "Quickest of 2: 6.40 s on 15 Nov. This session has no clean lap to set beside it.",
     );
@@ -204,6 +205,7 @@ describe("the panel's rows and sentence", () => {
         session("4", "2026-11-22T10:00:00Z", true, { 3: mark(17.956) }),
       ],
       capped: false,
+    metres: true,
     };
     // Unrounded the difference is 0.152, which prints +0.15 beside 17.80 and 17.96.
     expect(historySentence(summarize(cornerRows(two, 3)))).toBe(

@@ -64,6 +64,9 @@ export interface CornerHistory {
   laps: HistoryLap[];
   /** More sessions match than were read; these are the quickest of them. */
   capped: boolean;
+  /** Whether this layout's length is known. Without it no brake point has
+   *  metres, and a missing one says nothing about whether the lap braked. */
+  metres: boolean;
 }
 
 const wrap = (i: number, n: number) => ((i % n) + n) % n;

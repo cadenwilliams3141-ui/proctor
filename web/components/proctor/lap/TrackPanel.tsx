@@ -23,7 +23,11 @@
  * Under the map, the road across at the cursor: its edges, where each clean
  * lap's car was, and laps A and B, with the room lap B left to the widest
  * clean lap either side. Every position is measured except the dashed
- * edges, and the panel says which is which. */
+ * edges, and the panel says which is which.
+ *
+ * On the road, what the sim said was under the middle of the car: kerbs
+ * where it rode one, dots where it crossed the white line at an edge, and a
+ * mark where a lap left the track; a click on a mark shows that lap. */
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Minus, Pause, Play, Plus } from "lucide-react";
@@ -39,9 +43,12 @@ import { pickCorner, useProctor } from "@/lib/proctor/store";
 import {
   advanceRun,
   camMatrix,
+  clusterMarks,
   cornerIndices,
   cornerSpan,
+  dotsPath,
   edgeRuns,
+  excursionMarks,
   fitCam,
   fitTurned,
   followCam,
@@ -51,6 +58,7 @@ import {
   labelAnchor,
   lapPath,
   loopPath,
+  nextLap,
   panBy,
   poseAtIndex,
   ribbonPath,
@@ -61,10 +69,12 @@ import {
   sectionAt,
   spanPath,
   startRun,
+  surfaceMarks,
   toScreen,
   toWorld,
   zoomAt,
   type Cam,
+  type Excursion,
   type Run,
   type Section,
 } from "@/lib/proctor/trackView";
@@ -87,6 +97,12 @@ const RATES = [0.25, 0.5, 1, 2, 4];
  *  and redrawing them every frame is not needed to keep up. */
 const SYNC_MS = 100;
 const NORTH_KEY = "proctor-road-north-v1";
+/** A kerb is drawn this wide, in blocks this long, metres: assumed. The data
+ *  says where the middle of the car was on one, not how big it is. */
+const KERB_W_M = 1;
+const KERB_BLOCK_M = 1.5;
+const KERB_RED = "#b8433a";
+const KERB_WHITE = "#d8d8de";
 
 export default function TrackPanel() {
   const { bundle, cleanLaps, traceA, traceB, state, dispatch, selectedCornerId, whoA, whoB } = useProctor();
@@ -134,6 +150,14 @@ export default function TrackPanel() {
     if (!road) return null;
     const laps = from.map((t) => lapPath(t, origin));
     const band = clean.length ? grooveBand(road, laps) : null;
+    // What was under the car, from every lap that carries the reading.
+    const read = Object.values(bundle.traces)
+      .filter((t) => t.surface)
+      .map((t) => ({ lap: t.lap_number, path: lapPath(t, origin), surface: t.surface }));
+    const marks = surfaceMarks(road, read);
+    const trips = bundle.trackEdges?.surface?.excursions ?? [];
+    const timed = new Set(bundle.laps.filter((l) => l.lap_time_s != null).map((l) => l.lap_number));
+    const offs = excursionMarks(trips, bundle.traces, timed, origin);
     return {
       origin,
       road,
@@ -145,8 +169,19 @@ export default function TrackPanel() {
       assumed:
         edgeRuns(road.leftX, road.leftY, road.reachedLeft, false) + edgeRuns(road.rightX, road.rightY, road.reachedRight, false),
       anchors: (bundle.corners ?? []).map((c) => ({ corner: c, at: labelAnchor(road, sampleAt(c.apex_pct, road.n)) })),
+      marks,
+      kerbs: marks.kerbs.map((k) => spanPath(k, 0, k.x.length - 1)).join(""),
+      offs,
+      tripsLeftOut: trips.length - offs.length,
     };
   }, [bundle, cleanLaps, fallback]);
+  /* The white line's dots: lap B's own drawn in its colour. */
+  const dots = useMemo(() => {
+    if (!built) return null;
+    const mine = built.marks.paint.filter((p) => p.lap === state.lapB);
+    const rest = built.marks.paint.filter((p) => p.lap !== state.lapB);
+    return { mine: dotsPath(mine), rest: dotsPath(rest) };
+  }, [built, state.lapB]);
 
   const lineA = useMemo(() => (built && traceA ? lapPath(traceA, built.origin) : null), [built, traceA]);
   const lineB = useMemo(() => (built && traceB ? lapPath(traceB, built.origin) : null), [built, traceB]);
@@ -374,9 +409,30 @@ export default function TrackPanel() {
           ]}
         />
         <Fine width={360}>
-          <TrackNote clean={built.clean} road={road} sessions={bundle.trackBoundary?.sessions_contributed ?? 1} />
+          <TrackNote
+            clean={built.clean}
+            road={road}
+            sessions={bundle.trackBoundary?.sessions_contributed ?? 1}
+            surface={{
+              laps: built.marks.laps,
+              of: Object.keys(bundle.traces).length,
+              kerbs: built.marks.kerbs.length,
+              paint: built.marks.paint.length,
+              offs: built.offs.length,
+              leftOut: built.tripsLeftOut,
+              measured: bundle.trackEdges?.surface?.measured === true,
+            }}
+          />
         </Fine>
-        <Legend nameA={nameA} nameB={nameB} pedals={byPedals} hasBand={built.groove != null} />
+        <Legend
+          nameA={nameA}
+          nameB={nameB}
+          pedals={byPedals}
+          hasBand={built.groove != null}
+          kerbs={built.kerbs !== ""}
+          paint={built.marks.paint.length > 0}
+          offs={built.offs.length > 0}
+        />
       </div>
 
       <div
@@ -411,6 +467,7 @@ export default function TrackPanel() {
             <g transform={`matrix(${camMatrix(cam, size.w, size.h).map((v) => +v.toFixed(5)).join(" ")})`}>
               <path d={built.ribbon} fill={ASPHALT} />
               {built.groove && <path d={built.groove} fill={GROOVE} />}
+              {built.kerbs && <Kerbs d={built.kerbs} s={cam.s} />}
               <StartLine road={road} />
               {startTick && (
                 <line
@@ -444,7 +501,29 @@ export default function TrackPanel() {
                 : dB && (
                     <path d={dB} fill="none" stroke={CH.b} strokeWidth={2.2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
                   )}
+              {dots?.rest && (
+                <path d={dots.rest} fill="none" stroke={KERB_WHITE} strokeOpacity={0.75} strokeWidth={3} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+              )}
+              {dots?.mine && (
+                <g>
+                  <path d={dots.mine} fill="none" stroke={INK.bg} strokeWidth={6.5} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+                  <path d={dots.mine} fill="none" stroke={CH.b} strokeWidth={4} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+                </g>
+              )}
             </g>
+            {built.offs.length > 0 && (
+              <OffMarks
+                marks={built.offs}
+                cam={cam}
+                w={size.w}
+                h={size.h}
+                lapB={state.lapB}
+                onPick={(lap, pct) => {
+                  dispatch({ t: "lapB", lap });
+                  dispatch({ t: "cursor", cursor: pct });
+                }}
+              />
+            )}
             <Labels
               anchors={built.anchors}
               cam={cam}
@@ -571,7 +650,23 @@ function Seg<T extends string>({
   );
 }
 
-function Legend({ nameA, nameB, pedals, hasBand }: { nameA: string; nameB: string; pedals: boolean; hasBand: boolean }) {
+function Legend({
+  nameA,
+  nameB,
+  pedals,
+  hasBand,
+  kerbs,
+  paint,
+  offs,
+}: {
+  nameA: string;
+  nameB: string;
+  pedals: boolean;
+  hasBand: boolean;
+  kerbs: boolean;
+  paint: boolean;
+  offs: boolean;
+}) {
   const key = (swatch: React.ReactNode, text: string) => (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
       {swatch}
@@ -606,6 +701,28 @@ function Legend({ nameA, nameB, pedals, hasBand }: { nameA: string; nameB: strin
           </svg>,
           "your laps",
         )}
+      {kerbs &&
+        key(
+          <svg width={16} height={6} aria-hidden>
+            <line x1={0} y1={3} x2={16} y2={3} stroke={KERB_WHITE} strokeWidth={4} />
+            <line x1={0} y1={3} x2={16} y2={3} stroke={KERB_RED} strokeWidth={4} strokeDasharray="3 3" />
+          </svg>,
+          "kerb",
+        )}
+      {paint &&
+        key(
+          <svg width={8} height={8} aria-hidden>
+            <circle cx={4} cy={4} r={1.7} fill={KERB_WHITE} />
+          </svg>,
+          "white line",
+        )}
+      {offs &&
+        key(
+          <svg width={12} height={12} aria-hidden>
+            <path d={diamond(5, 6, 6)} fill={CH.loss} stroke={INK.bg} strokeWidth={1.2} />
+          </svg>,
+          "off track",
+        )}
       {key(line(CH.a), nameA)}
       {pedals
         ? (Object.keys(PEDAL_COLOR) as PedalState[]).map((k) => (
@@ -617,7 +734,30 @@ function Legend({ nameA, nameB, pedals, hasBand }: { nameA: string; nameB: strin
 }
 
 /** The fine print: what is measured, what is assumed, and the known limit. */
-function TrackNote({ clean, road, sessions }: { clean: number; road: ReturnType<typeof buildRoad> & object; sessions: number }) {
+interface SurfaceSummary {
+  /** Laps that carry what was under the car, of how many laps here. */
+  laps: number;
+  of: number;
+  kerbs: number;
+  paint: number;
+  /** Trips off the track drawn, and those on laps with no time. */
+  offs: number;
+  leftOut: number;
+  /** Whether the sim's off-track flag was read for this session at all. */
+  measured: boolean;
+}
+
+function TrackNote({
+  clean,
+  road,
+  sessions,
+  surface,
+}: {
+  clean: number;
+  road: ReturnType<typeof buildRoad> & object;
+  sessions: number;
+  surface: SurfaceSummary;
+}) {
   const pct = (v: number) => `${Math.round(v * 100)}%`;
   return (
     <>
@@ -639,7 +779,120 @@ function TrackNote({ clean, road, sessions }: { clean: number; road: ReturnType<
         road and it can be several metres out. No map data comes from outside your files. The darker band is the
         middle 80% of your clean laps, a car wide.
       </p>
+      <p style={{ margin: "8px 0 0" }}>
+        {surface.laps > 0 ? (
+          <>
+            Kerbs are where the middle of your car was on one, over{" "}
+            {surface.laps === surface.of ? `all ${surface.of}` : `${surface.laps} of ${surface.of}`} laps, drawn
+            where those laps rode them and {KERB_W_M} m wide (assumed). A wheel on a kerb with the middle of the car still
+            on the road is not in the data, so the track has more kerb than is drawn.
+            {surface.paint > 0 &&
+              " White dots are the middle of the car on the white line near an edge: half the car past it. Lap B's own are in its colour."}
+          </>
+        ) : (
+          "Kerbs and the white line show once this session's file is uploaded again: what was under the car is recorded for new uploads only."
+        )}
+        {surface.offs > 0 &&
+          ` Red marks are where a lap left the track by the sim's own flag (${surface.offs} ${surface.offs === 1 ? "time" : "times"}${
+            surface.leftOut > 0
+              ? `; ${surface.leftOut} on ${surface.leftOut === 1 ? "a lap with no time is" : "laps with no time are"} left out`
+              : ""
+          }). Click one to show that lap.`}
+        {surface.offs === 0 &&
+          surface.leftOut === 0 &&
+          surface.measured &&
+          " By the sim's own flag, no lap left the track."}
+      </p>
     </>
+  );
+}
+
+/** The kerbs the middle of a car rode: red and white blocks, true size when
+ *  the map is close enough, never thinner than a few pixels. */
+function Kerbs({ d, s }: { d: string; s: number }) {
+  const w = Math.max(3, KERB_W_M * s).toFixed(2);
+  const dash = Math.max(3, KERB_BLOCK_M * s).toFixed(2);
+  return (
+    <g pointerEvents="none">
+      <path d={d} fill="none" stroke={KERB_WHITE} strokeWidth={w} vectorEffect="non-scaling-stroke" />
+      <path d={d} fill="none" stroke={KERB_RED} strokeWidth={w} strokeDasharray={`${dash} ${dash}`} vectorEffect="non-scaling-stroke" />
+    </g>
+  );
+}
+
+const diamond = (r: number, cx = 0, cy = 0) => `M${cx} ${cy - r}L${cx + r} ${cy}L${cx} ${cy + r}L${cx - r} ${cy}Z`;
+
+/** "4", "4 and 9", "4, 9 and 17". */
+function lapList(laps: number[]): string {
+  return laps.length < 2 ? laps.join("") : `${laps.slice(0, -1).join(", ")} and ${laps[laps.length - 1]}`;
+}
+
+function offTitle(m: Excursion): string {
+  const onto = m.surface && !m.surface.startsWith("material") ? ` onto ${m.surface}` : "";
+  return `Lap ${m.lap} left the track here${onto}, for ${(m.ms / 1000).toFixed(2)} s. Click to show it.`;
+}
+
+/** Where laps left the track: a mark at the middle of the car where the sim
+ *  first said it was off. Marks that would sit on one another are one, with
+ *  the number of laps on it, and a click shows each of its laps in turn. */
+function OffMarks({
+  marks,
+  cam,
+  w,
+  h,
+  lapB,
+  onPick,
+}: {
+  marks: Excursion[];
+  cam: Cam;
+  w: number;
+  h: number;
+  lapB: number | null;
+  onPick: (lap: number, pct: number) => void;
+}) {
+  const pts = marks.map((m) => {
+    const [sx, sy] = toScreen(cam, w, h, m.x, m.y);
+    return { sx, sy };
+  });
+  return (
+    <g>
+      {clusterMarks(pts, 12).map((g) => {
+        const { sx, sy } = pts[g[0]];
+        if (sx < -12 || sy < -12 || sx > w + 12 || sy > h + 12) return null;
+        const laps = [...new Set(g.map((i) => marks[i].lap))].sort((a, b) => a - b);
+        const mine = lapB != null && laps.includes(lapB);
+        const title =
+          g.length === 1
+            ? offTitle(marks[g[0]])
+            : `${laps.length === 1 ? "Lap" : "Laps"} ${lapList(laps)} left the track here (${g.length} times). Click to show ${laps.length === 1 ? "it" : "each in turn"}.`;
+        const pick = () => {
+          const lap = nextLap(laps, lapB);
+          const at = g.find((i) => marks[i].lap === lap) ?? g[0];
+          onPick(lap, marks[at].pct);
+        };
+        return (
+          <g
+            key={g[0]}
+            transform={`translate(${sx.toFixed(1)} ${sy.toFixed(1)})`}
+            style={{ cursor: "pointer" }}
+            onPointerDown={(e) => e.stopPropagation()}
+            onPointerUp={(e) => e.stopPropagation()}
+            onClick={pick}
+            role="button"
+            aria-label={title}
+          >
+            <title>{title}</title>
+            <circle r={12} fill="transparent" />
+            <path d={diamond(laps.length > 1 ? 7.5 : 6)} fill={CH.loss} stroke={mine ? INK.text : INK.bg} strokeWidth={mine ? 1.8 : 1.3} strokeLinejoin="round" />
+            {laps.length > 1 && (
+              <text textAnchor="middle" y={3} style={{ font: "700 8px var(--font-heading)" }} fill={INK.bg}>
+                {laps.length}
+              </text>
+            )}
+          </g>
+        );
+      })}
+    </g>
   );
 }
 
@@ -850,9 +1103,20 @@ function Across({ sec, w, nameB }: { sec: Section; w: number; nameB: string }) {
   const room = (v: number | null) => (v == null ? null : Math.abs(v) < 0.05 ? 0 : v);
   const left = sec.b != null && sec.widestLeft != null ? room(sec.widestLeft - sec.b) : null;
   const right = sec.b != null && sec.widestRight != null ? room(sec.b - sec.widestRight) : null;
-  const tag = (v: number | null) => (v == null ? "" : v === 0 ? "widest" : `${v.toFixed(1)} m`);
+  // Room to the widest clean lap; past it, how far past, never a negative room.
+  const tag = (v: number | null) =>
+    v == null ? "" : v === 0 ? "widest" : v < 0 ? `${(-v).toFixed(1)} m wider` : `${v.toFixed(1)} m`;
+  const say = (v: number | null, side: string) =>
+    v == null
+      ? ""
+      : v === 0
+        ? `level with your widest clean lap on the ${side}`
+        : v < 0
+          ? `${(-v).toFixed(1)} m wider than your widest clean lap on the ${side}`
+          : `${v.toFixed(1)} m in from your widest clean lap on the ${side}`;
+  const said = [say(left, "left"), say(right, "right")].filter(Boolean).join(", ");
   return (
-    <div style={{ flex: "none", userSelect: "none" }} aria-label={`Across the road at the marker: ${nameB} ${tag(left)} from your widest clean lap on the left, ${tag(right)} on the right`}>
+    <div style={{ flex: "none", userSelect: "none" }} aria-label={`Across the road at the marker${said ? `: ${nameB} ${said}` : ""}`}>
       <svg width={w} height={H} style={{ display: "block" }} aria-hidden>
         <text x={4} y={19} style={{ font: "500 10px var(--font-heading)" }} fill={dim(50)}>
           {left != null ? `← ${tag(left)}` : ""}

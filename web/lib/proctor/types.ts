@@ -83,7 +83,16 @@ export interface Trace {
    *  laps' clocks, stretch by stretch (lib/proctor/ideal.ts). Without one,
    *  ledger.elapsedCurve rebuilds it from speed and the GPS path. */
   elapsed_s?: number[];
+  /** What was under the middle of the car at each grid point (2026-12-15,
+   *  lap_traces.surface, migration 009; parser laps.grid_surface): SURFACE.
+   *  Absent for laps ingested before, or files without the sim's surface
+   *  channel: absent is not road. */
+  surface?: number[];
 }
+
+/** The codes in Trace.surface: the most telling surface the middle of the car
+ *  was on in each grid point's slice of the lap. */
+export const SURFACE = { none: 0, road: 1, paint: 2, kerb: 3, off: 4 } as const;
 
 export type MetricPayloads = Record<string, Record<string, unknown>>;
 

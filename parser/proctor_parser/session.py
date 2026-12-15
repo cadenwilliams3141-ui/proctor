@@ -18,6 +18,7 @@ from proctor_parser.laps import (
     anomalous_by_profile,
     contiguous_runs,
     grid_clock,
+    grid_surface,
     line_to_line,
     resample_to_grid,
 )
@@ -243,6 +244,12 @@ def parse_ibt(data: bytes | IbtFile, recorded_at: datetime | None = None) -> lis
                 raw["dist"],
                 {key: raw[key].astype(np.float64) for key in GRID_CHANNELS},
             )
+            if "track_surface" in raw:
+                # What was under the middle of the car at each grid point
+                # (laps.grid_surface). Absent with the channel: never a zero.
+                grid["surface"] = grid_surface(
+                    raw["dist"], raw["track_surface"], raw.get("track_surface_material")
+                )
             if tick_rate:
                 # The lap's own clock at each grid point (laps.grid_clock), read
                 # over the lap as the line bounds it when the line was found,

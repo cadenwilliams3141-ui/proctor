@@ -29,14 +29,17 @@ FILENAME_TS = re.compile(r"(\d{4}-\d{2}-\d{2}) (\d{2})-(\d{2})-(\d{2})")
 
 log = logging.getLogger("proctor.ingest")
 
-# lap_traces columns written per lap: 001_init.sql's, then elapsed_s (008).
-# A column a lap's grid lacks is written NULL: only abs_active and elapsed_s
-# may be, and the others are NOT NULL, so a gap there still fails the write.
+# lap_traces columns written per lap: 001_init.sql's, then elapsed_s (008)
+# and surface (009). A column a lap's grid lacks is written NULL: only
+# abs_active, elapsed_s and surface may be, and the others are NOT NULL, so a
+# gap there still fails the write.
 TRACE_COLUMNS = (
     "grid_pct", "speed", "throttle", "brake", "brake_raw", "steer", "gear",
     "rpm", "lat_accel", "long_accel", "lat_gps", "lon_gps", "abs_active",
-    "elapsed_s",
+    "elapsed_s", "surface",
 )
+# SMALLINT[] columns: COPY will not read "3.0" as a smallint.
+INTEGER_COLUMNS = frozenset({"surface"})
 
 
 def recorded_at_from_filename(name: str) -> datetime | None:
@@ -105,7 +108,8 @@ def _write_session(
                 row = [lap_id]
                 for col in TRACE_COLUMNS:
                     values = lap.grid.get(col)
-                    row.append(None if values is None else [float(v) for v in values])
+                    cast = int if col in INTEGER_COLUMNS else float
+                    row.append(None if values is None else [cast(v) for v in values])
                 copy.write_row(row)
 
     metrics = compute_all(ps)

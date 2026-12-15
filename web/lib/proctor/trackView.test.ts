@@ -6,9 +6,12 @@ import {
   camMatrix,
   clockAt,
   clockIndex,
+  clusterMarks,
   cornerIndices,
   cornerSpan,
+  dotsPath,
   edgeRuns,
+  excursionMarks,
   fitCam,
   fitTurned,
   followCam,
@@ -18,6 +21,7 @@ import {
   labelAnchor,
   lapPath,
   loopPath,
+  nextLap,
   panBy,
   poseAt,
   poseAtIndex,
@@ -29,13 +33,14 @@ import {
   sectionAt,
   spanPath,
   startRun,
+  surfaceMarks,
   toScreen,
   toWorld,
   zoomAt,
   type Cam,
   type Path,
 } from "./trackView";
-import type { Corner, Trace } from "./types";
+import { SURFACE, type Corner, type Trace } from "./types";
 
 const N = 400;
 const R = 100;
@@ -407,5 +412,180 @@ describe("the camera", () => {
     expect(scaleBar(1)).toEqual({ m: 100, px: 100 });
     expect(scaleBar(3).m).toBe(20);
     expect(scaleBar(0.2).m).toBe(500);
+  });
+});
+
+describe("what was under the car", () => {
+  const { road: ROAD, paint: PAINT, kerb: KERB } = SURFACE;
+  /** Road all round, with [from, to, code] runs over it (indices wrap). */
+  const codes = (...runs: [number, number, number][]) => {
+    const a = new Array<number>(N).fill(ROAD);
+    for (const [from, to, c] of runs) for (let i = from; i <= to; i++) a[((i % N) + N) % N] = c;
+    return a;
+  };
+  /** How far left of the ring's middle a point is, and where round it. */
+  const leftOf = (x: number, y: number) => R - Math.hypot(x, y);
+  const indexOf = (x: number, y: number) => {
+    const a = (Math.atan2(y, x) / (2 * Math.PI)) * N;
+    return a < 0 ? a + N : a;
+  };
+
+  it("draws a kerb where the middle of a car rode one, on its side, at the laps' middle offset", () => {
+    const m = surfaceMarks(ring(), [
+      { path: lapAt(4.5), surface: codes([40, 49, KERB]) },
+      { path: lapAt(5.5), surface: codes([43, 46, KERB]) },
+      { path: lapAt(0), surface: codes() },
+    ]);
+    expect(m.laps).toBe(3);
+    expect(m.kerbs).toHaveLength(1);
+    const k = m.kerbs[0];
+    expect(k.side).toBe(1);
+    // Grid points 40 to 49, and half a point past each end: each point
+    // stands for its slice of the lap.
+    expect(k.x).toHaveLength(12);
+    expect(indexOf(k.x[0], k.y[0])).toBeCloseTo(39.5, 6);
+    expect(indexOf(k.x[11], k.y[11])).toBeCloseTo(49.5, 6);
+    // One lap on it at 40: its own offset. Both at 43: the middle of the two.
+    expect(leftOf(k.x[1], k.y[1])).toBeCloseTo(4.5, 6);
+    expect(leftOf(k.x[4], k.y[4])).toBeCloseTo(5, 6);
+  });
+
+  it("joins a kerb across a short gap, reading it between the two sides, and splits it at a long one", () => {
+    const m = surfaceMarks(ring(), [
+      { path: lapAt(-4), surface: codes([100, 104, KERB], [200, 203, KERB]) },
+      { path: lapAt(-5), surface: codes([107, 110, KERB], [207, 209, KERB]) },
+    ]);
+    expect(m.kerbs.map((k) => k.side)).toEqual([-1, -1, -1]);
+    const joined = m.kerbs.find((k) => Math.abs(indexOf(k.x[0], k.y[0]) - 99.5) < 1e-6)!;
+    // 100 to 110 is one kerb, 13 points with the half points at the ends.
+    expect(joined.x).toHaveLength(13);
+    // In the gap, 105 and 106, between -4 m at 104 and -5 m at 107.
+    expect(leftOf(joined.x[6], joined.y[6])).toBeCloseTo(-4 - 1 / 3, 6);
+    expect(leftOf(joined.x[7], joined.y[7])).toBeCloseTo(-4 - 2 / 3, 6);
+    // 200 to 203 and 207 to 209: three points missing is two kerbs.
+    const starts = m.kerbs.map((k) => Math.round(indexOf(k.x[0], k.y[0]) * 2) / 2).sort((a, b) => a - b);
+    expect(starts).toEqual([99.5, 199.5, 206.5]);
+  });
+
+  it("keeps a kerb over the start line in one piece", () => {
+    const m = surfaceMarks(ring(), [{ path: lapAt(5), surface: codes([N - 5, N + 3, KERB]) }]);
+    expect(m.kerbs).toHaveLength(1);
+    expect(m.kerbs[0].x).toHaveLength(11);
+    expect(indexOf(m.kerbs[0].x[0], m.kerbs[0].y[0])).toBeCloseTo(N - 5.5, 6);
+    expect(indexOf(m.kerbs[0].x[10], m.kerbs[0].y[10])).toBeCloseTo(3.5, 6);
+  });
+
+  it("closes a kerb that runs the whole way round on itself", () => {
+    const m = surfaceMarks(ring(), [{ path: lapAt(5), surface: codes([0, N - 1, KERB]) }]);
+    expect(m.kerbs).toHaveLength(1);
+    const k = m.kerbs[0];
+    expect(k.x).toHaveLength(N + 1);
+    expect(k.x[N]).toBeCloseTo(k.x[0], 9);
+    expect(k.y[N]).toBeCloseTo(k.y[0], 9);
+  });
+
+  it("leaves out a kerb under a car in the middle of the road: it could be either side", () => {
+    const m = surfaceMarks(ring(), [{ path: lapAt(1), surface: codes([40, 60, KERB]) }]);
+    expect(m.kerbs).toEqual([]);
+  });
+
+  it("marks the white line where a car's middle crossed it near an edge, not the start line or paint mid-road", () => {
+    const m = surfaceMarks(ring(), [
+      { path: lapAt(5), surface: codes([50, 50, PAINT], [1, 1, PAINT]) },
+      { path: lapAt(-4), surface: codes([80, 80, PAINT]) },
+      { path: lapAt(0), surface: codes([60, 60, PAINT]) },
+    ]);
+    expect(m.paint).toHaveLength(2);
+    const [inside, outside] = m.paint;
+    expect(inside.side).toBe(1);
+    expect(inside.lap).toBeNull();
+    expect(inside.x).toBeCloseTo(lapAt(5).x[50], 9);
+    expect(inside.y).toBeCloseTo(lapAt(5).y[50], 9);
+    expect(outside.side).toBe(-1);
+    expect(indexOf(outside.x, outside.y)).toBeCloseTo(80, 6);
+  });
+
+  it("reads only laps that carry a reading for every grid point, and counts them", () => {
+    const m = surfaceMarks(ring(), [
+      { path: lapAt(5) },
+      { path: lapAt(5), surface: codes([40, 49, KERB]).slice(1) },
+      { path: lapAt(5), surface: codes() },
+    ]);
+    expect(m.laps).toBe(1);
+    expect(m.kerbs).toEqual([]);
+    expect(m.paint).toEqual([]);
+  });
+
+  it("puts a trip off the track on that lap's own line, where it began", () => {
+    const origin = { lat: 10, lon: 20 };
+    // North along a line, 1.1132 m a grid point.
+    const lat = Array.from({ length: N }, (_, i) => 10 + i * 1e-5);
+    const lon = new Array<number>(N).fill(20);
+    const lap3 = { ...trace(lat, lon), lap_number: 3 } as Trace;
+    const marks = excursionMarks(
+      [
+        { lap: 3, start_pct: (120 + 0.5) / N, duration_ms: 850, surface: "grass" },
+        { lap: 3, start_pct: (300 + 0.5) / N, duration_ms: 120 },
+      ],
+      { 3: lap3 },
+      new Set([3]),
+      origin,
+    );
+    expect(marks).toHaveLength(2);
+    expect(marks[0]).toMatchObject({ lap: 3, surface: "grass", ms: 850 });
+    expect(marks[0].x).toBeCloseTo(0, 6);
+    expect(marks[0].y).toBeCloseTo(120 * 1e-5 * 111320, 6);
+    expect(marks[1].surface).toBeNull();
+    expect(marks[1].y).toBeCloseTo(300 * 1e-5 * 111320, 6);
+  });
+
+  it("leaves out a lap with no time, a lap with no line, and a trip with no place", () => {
+    const origin = { lat: 10, lon: 20 };
+    const lat = Array.from({ length: N }, (_, i) => 10 + i * 1e-5);
+    const lap = trace(lat, new Array<number>(N).fill(20));
+    const marks = excursionMarks(
+      [
+        { lap: 36, start_pct: 0.5, duration_ms: 295_000, surface: "grass" },
+        { lap: 5, start_pct: 0.5, duration_ms: 400 },
+        { lap: 3, start_pct: Number.NaN, duration_ms: 400 },
+      ],
+      { 3: lap, 36: lap },
+      new Set([3, 5]),
+      origin,
+    );
+    expect(marks).toEqual([]);
+  });
+});
+
+describe("marks on the map", () => {
+  it("draws points as dots, leaving out any with no position", () => {
+    expect(dotsPath([{ x: 1.234, y: -5 }, { x: Number.NaN, y: 1 }, { x: 3, y: 4 }])).toBe("M1.23 -5h0M3 4h0");
+    expect(dotsPath([])).toBe("");
+  });
+
+  it("gathers the ones that would sit on one another", () => {
+    const pts = [
+      { sx: 0, sy: 0 },
+      { sx: 100, sy: 0 },
+      { sx: 5, sy: 3 },
+      { sx: 104, sy: 0 },
+      { sx: 50, sy: 50 },
+    ];
+    expect(clusterMarks(pts, 9)).toEqual([[0, 2], [1, 3], [4]]);
+    expect(clusterMarks(pts, 2)).toEqual([[0], [1], [2], [3], [4]]);
+  });
+
+  it("shows each lap of a group in turn, from the one after the lap shown", () => {
+    expect(nextLap([4, 9, 17], null)).toBe(4);
+    expect(nextLap([4, 9, 17], 4)).toBe(9);
+    expect(nextLap([4, 9, 17], 17)).toBe(4);
+    expect(nextLap([4, 9, 17], 12)).toBe(4);
+  });
+
+  it("says which lap crossed the white line", () => {
+    const codes = new Array<number>(N).fill(SURFACE.road);
+    codes[50] = SURFACE.paint;
+    const m = surfaceMarks(ring(), [{ lap: 7, path: lapAt(5), surface: codes }]);
+    expect(m.paint.map((p) => p.lap)).toEqual([7]);
   });
 });

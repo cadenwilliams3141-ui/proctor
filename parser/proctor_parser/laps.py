@@ -91,6 +91,71 @@ def grid_clock(dist_pct: np.ndarray, tick_rate: int) -> np.ndarray:
     return at - at[0]
 
 
+# Where the car was, grid point by grid point (2026-12-15).
+#
+# The sim says, every tick, what is under the car's reference point:
+# PlayerTrackSurface (irsdk_TrkLoc: -1 not in world, 0 off track, 1 in the pit
+# stall, 2 approaching the pits, 3 on track) and PlayerTrackSurfaceMaterial
+# (irsdk_TrkSurf: 9-10 paint, 11-14 kerb, ...). Each grid point gets one code:
+# the most telling surface any tick in its slice of the lap was on, in this
+# order. Off the track outranks a kerb, a kerb the paint, the paint the road.
+#
+# The reference point is the middle of the car, so these say where the car's
+# MIDDLE was: on the paint means the white line ran under the middle of the
+# car, which puts that line exactly there. A kerb under one side's wheels only
+# is not in here: the middle was still on the road.
+SURFACE_NONE = 0   # no reading: pits, not in the world, or no channel
+SURFACE_ROAD = 1
+SURFACE_PAINT = 2
+SURFACE_KERB = 3
+SURFACE_OFF = 4
+
+_TRKLOC_OFF = 0
+_TRKLOC_ON = 3
+
+
+def grid_surface(
+    dist_pct: np.ndarray,
+    track_surface: np.ndarray,
+    material: np.ndarray | None = None,
+) -> np.ndarray:
+    """One surface code per grid point (SURFACE_*), int8.
+
+    A grid point's slice of the lap is [k/n, (k+1)/n), the grid point at its
+    middle; a slice no tick fell in (a fast car on a short slice) takes the
+    tick nearest its middle. Without the material channel, on track is road:
+    the paint and the kerbs cannot be told from it.
+    """
+    n = GRID_POINTS
+    d = np.maximum.accumulate(np.asarray(dist_pct, dtype=np.float64))
+    loc = np.rint(np.asarray(track_surface, dtype=np.float64)).astype(np.int64)
+    codes = np.zeros(loc.size, dtype=np.int8)
+    on = loc == _TRKLOC_ON
+    codes[on] = SURFACE_ROAD
+    if material is not None and len(material) == loc.size:
+        mat = np.rint(np.asarray(material, dtype=np.float64)).astype(np.int64)
+        codes[on & (mat >= 9) & (mat <= 10)] = SURFACE_PAINT
+        codes[on & (mat >= 11) & (mat <= 14)] = SURFACE_KERB
+    codes[loc == _TRKLOC_OFF] = SURFACE_OFF
+
+    out = np.zeros(n, dtype=np.int8)
+    if d.size == 0:
+        return out
+    idx = np.clip(np.floor(d * n).astype(np.int64), 0, n - 1)
+    np.maximum.at(out, idx, codes)
+    hit = np.zeros(n, dtype=bool)
+    hit[idx] = True
+    if not hit.all():
+        centre = (np.arange(n, dtype=np.float64) + 0.5) / n
+        empty = np.flatnonzero(~hit)
+        j = np.clip(np.searchsorted(d, centre[empty]), 1, d.size - 1) if d.size > 1 else np.zeros(empty.size, dtype=np.int64)
+        if d.size > 1:
+            left_nearer = (centre[empty] - d[j - 1]) <= (d[j] - centre[empty])
+            j = np.where(left_nearer, j - 1, j)
+        out[empty] = codes[j]
+    return out
+
+
 # How far either side of a lap counter's change to look for the line itself.
 # The counter can turn over a tick or two after the car crossed; a tenth of a
 # second covers that and is still nothing like a lap.

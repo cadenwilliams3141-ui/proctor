@@ -11,6 +11,22 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
+## 2026-12-15 · Kerbs, the white line and trips off the track come from the sim's surface flags · Active
+- **Decision:** The Road panel draws kerbs, white-line crossings and trips off the track only from
+  what the sim said was under the middle of the car: TrackSurfaceMaterial (kerb 11-14, paint 9-10)
+  while on track, and TrackSurface off track. The parser keeps one code per grid point of every lap
+  (`lap_traces.surface`, migration 009). A kerb is drawn where a car's middle rode one, 1 m wide in
+  1.5 m blocks (assumed: the data has no kerb width). A crossing of the paint counts as the white line
+  only within 2.5 m of an edge and away from the start line. Trips off the track are track_edges'
+  excursions, at the lap's own line; untimed laps are left out. The (i) says that a wheel on a kerb
+  with the middle of the car still on the road is not in the data.
+- **Why:** The user asked for accurate track limits. The sim's own flags are a measurement; anything
+  more (where the kerb ends, which wheel was on it) would be a guess drawn as fact. The middle of the
+  car is the only point the sim reports, so the panel says that is what it shows. Excursions were
+  already stored, so marks work on today's data; kerbs need a re-ingest.
+- **More:** build log, "Kerbs, the white line and trips off the track, on the road";
+  `parser/proctor_parser/laps.py` (`grid_surface`); `web/lib/proctor/trackView.ts` (`surfaceMarks`).
+
 ## 2026-12-15 · The Road panel draws an assumed road, and says which parts · Active
 - **Decision:** The Road panel draws the track's edges from the driver's own files only. Measured:
   where the session's clean laps' cars reached, a car's width wide (1 m either side of the reference

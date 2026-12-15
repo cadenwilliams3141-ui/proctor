@@ -14,6 +14,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -183,6 +184,28 @@ class TestIngestRoles:
             clock = row[at]
             assert len(clock) == 1000 and clock[0] == 0.0
             assert all(b >= a for a, b in zip(clock, clock[1:]))
+
+    def test_trace_rows_carry_what_was_under_the_car_as_whole_numbers(self, wired, monkeypatch):
+        conn, _ = wired
+        ch = make_core_channels(slow_lap=None, incident_lap=None)
+        n = len(ch["Lap"])
+        ch["PlayerTrackSurface"] = np.full(n, 3.0)
+        ch["PlayerTrackSurfaceMaterial"] = np.full(n, 1.0)
+        ch["PlayerTrackSurfaceMaterial"][n // 2 : n // 2 + 3] = 12.0  # a kerb
+        ingest.process_file(8, "t 2026-12-15 12-00-00.ibt", build_ibt(ch), "caden")
+        assert _final_status(conn)[0] == "done"
+        at = 1 + ingest.TRACE_COLUMNS.index("surface")
+        surfaces = [row[at] for row in conn.rows]
+        assert surfaces and all(len(s) == 1000 for s in surfaces)
+        # Whole numbers, which a SMALLINT[] column reads; floats it does not.
+        assert all(type(v) is int for s in surfaces for v in s)
+        assert any(3 in s for s in surfaces)
+
+    def test_a_file_without_the_surface_channel_writes_null_not_road(self, wired, ibt_bytes):
+        conn, _ = wired
+        ingest.process_file(9, "t 2026-12-15 13-00-00.ibt", ibt_bytes, "caden")
+        at = 1 + ingest.TRACE_COLUMNS.index("surface")
+        assert conn.rows and all(row[at] is None for row in conn.rows)
 
     def test_unmatched_reference_is_refused_and_stores_nothing(self, wired, ibt_bytes, monkeypatch):
         conn, merges = wired

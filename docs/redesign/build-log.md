@@ -1304,3 +1304,52 @@ advisories (Next 15 pinned postcss 8.4.31).
 - Kerbs where the car rode them: the parser can record where a lap was on a kerb, on the paint or off
   the track (PlayerTrackSurfaceMaterial, already read), so the road can draw them. Needs a re-ingest.
 - A professional-level ideal lap (asked for with this item): options to write up for a decision.
+
+## 2026-12-15 — Kerbs, the white line and trips off the track, on the road
+
+**Built**
+- The parser records what was under the middle of the car at each grid point of every lap
+  (`laps.grid_surface`, from TrackSurface and TrackSurfaceMaterial, both already read):
+  0 none (pits, not in the world), 1 road, 2 paint, 3 kerb, 4 off the track. A slice takes the
+  highest code any of its ticks had, so a kerb touched for one tick still shows; a slice no tick
+  landed in takes the nearest tick's. A file without the channel carries no reading at all, never
+  "road".
+- Migration 009 adds `lap_traces.surface SMALLINT[]`; ingest writes it as whole numbers (NULL when
+  the file had no channel). Render applies 009 when it next boots from main.
+- The web reads it only once the column exists (one information-schema check for both optional
+  columns, `elapsed_s` and `surface`), and only when every value is a known code and there is one
+  per grid point. A NULL inside the array read as code 0 until a test caught it.
+- The Road panel draws, from every lap that carries the reading:
+  - kerbs, red and white, where the middle of the car rode one: along the middle of where those laps
+    were on it, 1 m wide in 1.5 m blocks (assumed), true size when zoomed in, 3 px at least;
+    gaps of up to two grid points joined, a kerb over the line kept whole;
+  - white dots where the middle of the car was on the paint within 2.5 m of an edge (half the car
+    past the white line), lap B's own in its colour, the start line left out;
+  - a red mark where a lap left the track (track_edges' excursions, already stored, so this works
+    on today's data), at that lap's own line where the sim first said it was off. Laps with no time
+    are left out. Marks that would sit on one another are one, numbered; a click shows its laps in
+    turn as lap B, with the cursor where it went off.
+- The (i) says all this, and that a wheel on a kerb with the middle of the car on the road is not in
+  the data, so the track has more kerb than is drawn. Without the reading it says kerbs show once the
+  file is uploaded again.
+- The strip under the map said "← -0.1 m" when lap B went wider than every clean lap. It now says
+  "0.1 m wider".
+
+**Checked**
+- Parser 177 collected: 171 pass, 6 golden skip (7 new). Render service 78 (2 new). Web 539 (15 new).
+  tsc clean, `next build` passes.
+- Production build with the saved Road Atlanta session 43: 12 trips off the track drawn as 9 marks
+  (one, 295 s on the grass on the last, untimed lap, left out); a click on lap 7's mark made lap 7
+  lap B with the cursor at its trip. No page errors.
+- Kerbs and white dots were checked for layout only, on a copy of session 43 given SYNTHETIC codes
+  (a car's middle near an edge called a kerb). No real kerb data exists until a file is re-ingested.
+
+**Decided** (top of `docs/decisions.md`)
+- Kerbs, the white line and trips off the track are drawn from the sim's own surface flags at the
+  middle of the car, and say so.
+
+**Next**
+- Re-ingest a session (`uploader/reingest.bat`) once this is on main, so kerbs show from real data,
+  then look at them on Road Atlanta.
+- Corner detection: write up the merged-complex finding with options.
+- A professional-level ideal lap: write up the options for a decision.

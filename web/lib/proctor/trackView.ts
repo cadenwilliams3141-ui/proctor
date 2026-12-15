@@ -10,7 +10,7 @@
 
 import { CAR_HALF_WIDTH_M, gaussRing, type Road } from "@/lib/proctor/road";
 import { indexAt } from "@/lib/proctor/scrub";
-import type { Corner, Trace } from "@/lib/proctor/types";
+import { SURFACE, type Corner, type Trace } from "@/lib/proctor/types";
 
 const M_PER_DEG = 111320;
 
@@ -96,6 +96,14 @@ export function spanPath(p: Path, from: number, to: number): string {
     d += `${open ? "L" : "M"}${f2(x)} ${f2(y)}`;
     open = true;
   }
+  return d;
+}
+
+/** Points as one path of dots: each a line of no length, which a round cap
+ *  draws as a dot the stroke's width across, at any zoom. */
+export function dotsPath(pts: { x: number; y: number }[]): string {
+  let d = "";
+  for (const p of pts) if (Number.isFinite(p.x) && Number.isFinite(p.y)) d += `M${f2(p.x)} ${f2(p.y)}h0`;
   return d;
 }
 
@@ -195,6 +203,227 @@ function quantile(sorted: number[], q: number): number {
   const lo = Math.floor(pos);
   const hi = Math.ceil(pos);
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+}
+
+/** Marks on screen that would sit on one another, gathered: each group is
+ *  the indices of the points within `r` pixels of its first one, in the
+ *  order given. */
+export function clusterMarks(pts: { sx: number; sy: number }[], r: number): number[][] {
+  const groups: number[][] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const g = groups.find((g) => Math.hypot(pts[g[0]].sx - pts[i].sx, pts[g[0]].sy - pts[i].sy) < r);
+    if (g) g.push(i);
+    else groups.push([i]);
+  }
+  return groups;
+}
+
+/** The lap a click on a group of marks shows next: the one after the lap
+ *  shown now, round again at the end, else the first. */
+export function nextLap(laps: number[], current: number | null): number {
+  const k = current == null ? -1 : laps.indexOf(current);
+  return laps[(k + 1) % laps.length];
+}
+
+// ─── what was under the car ──────────────────────────────────────────────────
+
+/* The sim says what was under the middle of the car (Trace.surface, one code
+ * per grid point). Where that was a kerb, a kerb is there; where it was the
+ * paint near an edge, the white line ran under the middle of the car; where it
+ * was off the track, the car had left it. Each is measured. A kerb under one
+ * side's wheels only, with the middle still on the road, is not in the data,
+ * so the kerbs drawn are the ones the car's middle rode, never the whole kerb. */
+
+/** A lap's line and what was under it. */
+export interface SurfaceLap {
+  lap?: number;
+  path: Path;
+  surface?: number[];
+}
+
+/** Grid points either side of the line where paint is the start line or the
+ *  grid's boxes, not the edge of the road. */
+const LINE_PAINT_SKIP = 3;
+/** A crossing of the paint counts as the edge's white line only this near the
+ *  road's edge, metres: painted logos and the start line lie further in. */
+const PAINT_NEAR_EDGE_M = 2.5;
+/** A kerb this near the middle of the road could be on either side. */
+const KERB_MIN_OFFSET_M = 1.5;
+/** Grid points a kerb's run may miss and still be one kerb. */
+const KERB_GAP = 2;
+
+export interface SurfaceMarks {
+  /** Each kerb the car's middle rode, as a line along its middle. */
+  kerbs: { x: number[]; y: number[]; side: 1 | -1 }[];
+  /** Each time a lap's middle crossed the white line at an edge. */
+  paint: { x: number; y: number; side: 1 | -1; lap: number | null }[];
+  /** How many laps carried the reading at all. */
+  laps: number;
+}
+
+export function surfaceMarks(road: Road, laps: SurfaceLap[]): SurfaceMarks {
+  const n = road.n;
+  const read = laps.filter((l) => l.surface && l.surface.length === n && l.path.x.length === n);
+  const left: (number | null)[] = new Array(n).fill(null);
+  const right: (number | null)[] = new Array(n).fill(null);
+  const paint: SurfaceMarks["paint"] = [];
+  for (let i = 0; i < n; i++) {
+    const { cx, cy, ux, uy, half } = frameAt(road, i);
+    const kl: number[] = [];
+    const kr: number[] = [];
+    for (const l of read) {
+      const code = l.surface![i];
+      if (code !== SURFACE.kerb && code !== SURFACE.paint) continue;
+      const x = l.path.x[i];
+      const y = l.path.y[i];
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      const o = (x - cx) * ux + (y - cy) * uy;
+      if (code === SURFACE.kerb) {
+        if (o >= KERB_MIN_OFFSET_M) kl.push(o);
+        else if (o <= -KERB_MIN_OFFSET_M) kr.push(o);
+      } else if (i >= LINE_PAINT_SKIP && i < n - LINE_PAINT_SKIP && Math.abs(o) >= half - PAINT_NEAR_EDGE_M) {
+        paint.push({ x, y, side: o > 0 ? 1 : -1, lap: l.lap ?? null });
+      }
+    }
+    if (kl.length) left[i] = median(kl);
+    if (kr.length) right[i] = median(kr);
+  }
+  const kerbs: SurfaceMarks["kerbs"] = [];
+  for (const [side, offs] of [
+    [1, left],
+    [-1, right],
+  ] as const) {
+    for (const run of kerbRuns(offs)) {
+      // A grid point stands for its slice of the lap, so a run reaches half
+      // a point past its ends; one round the whole lap closes on itself.
+      const loop = run.to - run.from >= n;
+      const ks: number[] = [];
+      if (!loop) ks.push(run.from - 0.5);
+      for (let k = run.from; k <= run.to; k++) ks.push(k);
+      if (!loop) ks.push(run.to + 0.5);
+      const x: number[] = [];
+      const y: number[] = [];
+      for (const k of ks) {
+        const o = run.at(Math.min(run.to, Math.max(run.from, Math.round(k))));
+        const { cx, cy, ux, uy } = frameAtF(road, k);
+        x.push(cx + o * ux);
+        y.push(cy + o * uy);
+      }
+      kerbs.push({ x, y, side });
+    }
+  }
+  return { kerbs, paint, laps: read.length };
+}
+
+/** frameAt between grid points: at a fractional index, round the lap. */
+function frameAtF(road: Road, f: number): { cx: number; cy: number; ux: number; uy: number } {
+  const n = road.n;
+  const i0 = Math.floor(f);
+  const t = f - i0;
+  const a = frameAt(road, ((i0 % n) + n) % n);
+  if (t === 0) return a;
+  const b = frameAt(road, (((i0 + 1) % n) + n) % n);
+  const ux = a.ux + (b.ux - a.ux) * t;
+  const uy = a.uy + (b.uy - a.uy) * t;
+  const u = Math.hypot(ux, uy) || 1;
+  return { cx: a.cx + (b.cx - a.cx) * t, cy: a.cy + (b.cy - a.cy) * t, ux: ux / u, uy: uy / u };
+}
+
+/** Runs of grid points with a kerb, round the lap, a gap of up to KERB_GAP
+ *  points bridged. `from` and `to` are unwrapped (to may pass n, and a run
+ *  round the whole lap ends at n, back at its start); `at(k)` is the offset at
+ *  k, read between the points either side of a bridged gap. */
+function kerbRuns(offs: (number | null)[]): { from: number; to: number; at: (k: number) => number }[] {
+  const n = offs.length;
+  const wrap = (k: number) => ((k % n) + n) % n;
+  const has = (k: number) => offs[wrap(k)] != null;
+  if (!offs.some((v) => v != null)) return [];
+  const at = (k: number) => {
+    const v = offs[wrap(k)];
+    if (v != null) return v;
+    let a = k - 1;
+    while (!has(a)) a--;
+    let b = k + 1;
+    while (!has(b)) b++;
+    return offs[wrap(a)]! + ((offs[wrap(b)]! - offs[wrap(a)]!) * (k - a)) / (b - a);
+  };
+  // Start at a kerb with a gap too long to bridge before it, so no run is cut
+  // where the lap closes; with none, every gap is bridged and it is one loop.
+  const gapBefore = (k: number) => {
+    let g = 0;
+    while (g <= KERB_GAP && !has(k - 1 - g)) g++;
+    return g;
+  };
+  let s = -1;
+  for (let k = 0; k < n && s < 0; k++) if (has(k) && gapBefore(k) > KERB_GAP) s = k;
+  if (s < 0) return [{ from: 0, to: n, at }];
+  const out: { from: number; to: number; at: (k: number) => number }[] = [];
+  let k = s;
+  while (k < s + n) {
+    if (!has(k)) {
+      k++;
+      continue;
+    }
+    const from = k;
+    let to = k;
+    let j = k + 1;
+    while (j < s + n) {
+      if (has(j)) {
+        to = j++;
+        continue;
+      }
+      let g = 0;
+      while (g <= KERB_GAP && !has(j + g)) g++;
+      if (g > KERB_GAP) break;
+      j += g;
+    }
+    out.push({ from, to, at });
+    k = to + 1;
+  }
+  return out;
+}
+
+function median(v: number[]): number {
+  const s = [...v].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+/** Where a lap left the track (track_edges' excursions): the middle of its car
+ *  as the sim first said it was off, on that lap's own line. Laps with no time
+ *  (the session's last, unfinished lap) are left out, and so are excursions
+ *  with no line to put them on. */
+export interface Excursion {
+  lap: number;
+  pct: number;
+  x: number;
+  y: number;
+  surface: string | null;
+  ms: number;
+}
+
+export function excursionMarks(
+  excursions: { lap: number; start_pct: number; duration_ms: number; surface?: string }[],
+  traces: Record<number, Trace | undefined>,
+  timed: Set<number>,
+  origin: Origin,
+): Excursion[] {
+  const out: Excursion[] = [];
+  const paths = new Map<number, Path>();
+  for (const e of excursions) {
+    if (!timed.has(e.lap) || !Number.isFinite(e.start_pct)) continue;
+    const t = traces[e.lap];
+    if (!t) continue;
+    let p = paths.get(e.lap);
+    if (!p) {
+      p = lapPath(t, origin);
+      paths.set(e.lap, p);
+    }
+    const at = poseAt(p, e.start_pct);
+    if (!at) continue;
+    out.push({ lap: e.lap, pct: e.start_pct, x: at.x, y: at.y, surface: e.surface ?? null, ms: e.duration_ms });
+  }
+  return out;
 }
 
 /** What the road looks like across, at grid point i, from the driver's seat

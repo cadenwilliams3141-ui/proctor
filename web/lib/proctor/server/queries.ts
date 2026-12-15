@@ -11,9 +11,9 @@
  * beside a sparkline with a different number of points in it.
  */
 
-import { sql } from "@/lib/db";
+import { sql, unsafe } from "@/lib/db";
 import { measuredClock } from "@/lib/proctor/ledger";
-import type { SessionMeta, Trace } from "@/lib/proctor/types";
+import { SURFACE, type SessionMeta, type Trace } from "@/lib/proctor/types";
 
 export interface SessionSummaryRow extends SessionMeta {
   /** Clean-lap times in lap order. Empty when nothing qualified. */
@@ -150,57 +150,75 @@ function toTrace(r: TraceRow): Trace {
   // The lap's own clock, when it was ingested with one (migration 008).
   const clock = measuredClock(r.elapsed_s, trace.speed.length, trace.lap_time_s);
   if (clock) trace.elapsed_s = clock;
+  // What was under the car, when it was ingested with that (migration 009).
+  const surface = surfaceCodes(r.surface, trace.speed.length);
+  if (surface) trace.surface = surface;
   return trace;
 }
 
-/* lap_traces.elapsed_s arrives with migration 008, which the Render service
-   applies when it boots, and Vercel can be serving this code before then.
-   Asking for a column that is not there fails the whole read, so it is asked
-   for only once it is known to exist; until then a lap reads without its clock
-   and the ledger rebuilds one from speed and path (ledger.elapsedCurve). A yes
-   is kept for the life of the instance; a no is asked again after a minute. */
-let clockColumn: { exists: boolean; at: number } | null = null;
+/** A lap's surface codes, or null unless every one is a known code and there
+ *  is one per grid point: a half-read column is not evidence of anything. */
+export function surfaceCodes(values: unknown, n: number): number[] | null {
+  if (!Array.isArray(values) || values.length !== n || n === 0) return null;
+  const top = Math.max(...Object.values(SURFACE));
+  const out = new Array<number>(n);
+  for (let i = 0; i < n; i++) {
+    const raw = values[i];
+    // Number(null) and Number("") are 0, a real code: a hole is not "none".
+    if (raw == null || raw === "") return null;
+    const v = Number(raw);
+    if (!Number.isInteger(v) || v < 0 || v > top) return null;
+    out[i] = v;
+  }
+  return out;
+}
 
-async function hasClockColumn(): Promise<boolean> {
-  if (clockColumn && (clockColumn.exists || Date.now() - clockColumn.at < 60_000)) {
-    return clockColumn.exists;
+/* lap_traces.elapsed_s arrives with migration 008 and lap_traces.surface with
+   009, which the Render service applies when it boots, and Vercel can be
+   serving this code before then. Asking for a column that is not there fails
+   the whole read, so each is asked for only once it is known to exist; until
+   then a lap reads without it (the ledger rebuilds the clock from speed and
+   path, ledger.elapsedCurve, and the map draws no kerbs). A yes is kept for
+   the life of the instance; a no is asked again after a minute. */
+const OPTIONAL_TRACE_COLUMNS = ["elapsed_s", "surface"] as const;
+let traceColumnsSeen: { have: Set<string>; at: number } | null = null;
+
+async function optionalTraceColumns(): Promise<string[]> {
+  const known = traceColumnsSeen;
+  const complete = known && OPTIONAL_TRACE_COLUMNS.every((c) => known.have.has(c));
+  if (known && (complete || Date.now() - known.at < 60_000)) {
+    return OPTIONAL_TRACE_COLUMNS.filter((c) => known.have.has(c));
   }
   const rows = await sql`
-    SELECT 1 FROM information_schema.columns
-    WHERE table_name = 'lap_traces' AND column_name = 'elapsed_s'
-    LIMIT 1
+    SELECT column_name FROM information_schema.columns
+    WHERE table_name = 'lap_traces' AND column_name = ANY(${[...OPTIONAL_TRACE_COLUMNS]}::text[])
   `;
-  clockColumn = { exists: rows.length > 0, at: Date.now() };
-  return clockColumn.exists;
+  const have = new Set((rows as unknown as { column_name: string }[]).map((r) => r.column_name));
+  traceColumnsSeen = { have, at: Date.now() };
+  return OPTIONAL_TRACE_COLUMNS.filter((c) => have.has(c));
+}
+
+async function hasClockColumn(): Promise<boolean> {
+  return (await optionalTraceColumns()).includes("elapsed_s");
 }
 
 /** Distance-resampled traces for a session. Pass lap numbers to narrow it. */
 export async function traces(sessionId: string, lapNumbers?: number[]): Promise<Trace[]> {
   const laps = lapNumbers ?? null;
-  // The same read twice, with and without the clock: see hasClockColumn.
-  const rows = (await hasClockColumn())
-    ? await sql`
-        SELECT l.lap_number, l.lap_time_s,
-               t.grid_pct, t.speed, t.throttle, t.brake, t.brake_raw, t.steer,
-               t.gear, t.rpm, t.lat_accel, t.long_accel, t.lat_gps, t.lon_gps,
-               t.abs_active, t.elapsed_s
-        FROM lap_traces t
-        JOIN laps l ON l.id = t.lap_id
-        WHERE l.session_id = ${sessionId}::bigint
-          AND (${laps}::int[] IS NULL OR l.lap_number = ANY(${laps}::int[]))
-        ORDER BY l.lap_number
-      `
-    : await sql`
-        SELECT l.lap_number, l.lap_time_s,
-               t.grid_pct, t.speed, t.throttle, t.brake, t.brake_raw, t.steer,
-               t.gear, t.rpm, t.lat_accel, t.long_accel, t.lat_gps, t.lon_gps,
-               t.abs_active
-        FROM lap_traces t
-        JOIN laps l ON l.id = t.lap_id
-        WHERE l.session_id = ${sessionId}::bigint
-          AND (${laps}::int[] IS NULL OR l.lap_number = ANY(${laps}::int[]))
-        ORDER BY l.lap_number
-      `;
+  // The optional columns that exist, by name from the list above: never from
+  // the request.
+  const more = (await optionalTraceColumns()).map((c) => `, t.${c}`).join("");
+  const rows = await sql`
+    SELECT l.lap_number, l.lap_time_s,
+           t.grid_pct, t.speed, t.throttle, t.brake, t.brake_raw, t.steer,
+           t.gear, t.rpm, t.lat_accel, t.long_accel, t.lat_gps, t.lon_gps,
+           t.abs_active${unsafe(more)}
+    FROM lap_traces t
+    JOIN laps l ON l.id = t.lap_id
+    WHERE l.session_id = ${sessionId}::bigint
+      AND (${laps}::int[] IS NULL OR l.lap_number = ANY(${laps}::int[]))
+    ORDER BY l.lap_number
+  `;
   return (rows as unknown as TraceRow[]).map(toTrace);
 }
 

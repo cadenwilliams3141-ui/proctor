@@ -26,3 +26,7 @@ function getClient(): NeonQueryFunction<false, false> {
 
 export const sql = ((...args: Parameters<NeonQueryFunction<false, false>>) =>
   getClient()(...args)) as NeonQueryFunction<false, false>;
+
+/* A raw SQL fragment for the tagged template, for names the code itself
+   chooses (a column list), never for anything a request carries. */
+export const unsafe = (raw: string) => getClient().unsafe(raw);

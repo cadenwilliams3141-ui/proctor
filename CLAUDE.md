@@ -71,9 +71,9 @@ copy the repo entries across, and restore the old wording (`git show 3b3625f:CLA
   **left-foot braking detected** (median **−50 ms** signed release→brake, 77% brake-before-lift);
   **69** pedal noise spikes; pace improved 0.213s first-5→last-5 clean laps while ~31 L burned.
 - If you change the parser or a module, RE-RUN `cd parser && python -m pytest tests -q`
-  (**147 collected: 141 pass, 6 golden skip** without the .ibt fixtures on the machine) AND
-  `cd web && npx vitest run` (**402 tests**). If you touch /render-service, also
-  `cd render-service && PYTHONPATH=../parser python -m pytest tests -q` (**74 pass**; needs
+  (**156 collected: 150 pass, 6 golden skip** without the .ibt fixtures on the machine) AND
+  `cd web && npx vitest run` (**450 tests**). If you touch /render-service, also
+  `cd render-service && PYTHONPATH=../parser python -m pytest tests -q` (**75 pass**; needs
   render-service/requirements.txt installed, psycopg included). If you touch /uploader, also
   `cd uploader && python -m pytest tests -q` (**17 pass**; needs requests and watchdog).
   If these numbers move, you broke something.

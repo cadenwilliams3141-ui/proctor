@@ -11,6 +11,44 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
+## 2026-12-15 · Corner history: your own sessions, same car and layout · Active
+- **Decision:** A Lap-screen panel shows each corner across the driver's own sessions in the same car
+  on the same layout, each session by its quickest clean lap, all read through the open session's
+  corners and metre scale: time through the corner's stretch, slowest speed in its turn, brake point
+  before the apex, exit speed. Described, never graded. Other drivers' laps are left out.
+- **Why:** Delta shows one lap against a pro's; it can't show whether the driver is learning a corner.
+  The quickest clean lap is the lap every session has and the card already uses. One set of corners
+  and one metre scale mean a number moves only when the driving did.
+- **More:** build log, "The analysis audit, and each corner across your sessions";
+  `web/lib/proctor/history.ts`.
+
+## 2026-12-15 · A lap's clock is measured, and rebuilt from its path only when it has none · Active
+- **Decision:** Each lap stores when it crossed every grid point, read between ticks
+  (`lap_traces.elapsed_s`, migration 008). Time inside a lap comes from that. A lap ingested before it
+  gets a clock rebuilt from speed along the path it drove (its own GPS), scaled to the recorded lap
+  time, and the corner history marks those times ≈.
+- **Why:** A clock rebuilt from speed over equal steps reads a lap that ran wide as level: it drove
+  further at the same speed. Miami lap 1: a 0.94 s loss read as a 0.90 s gain.
+- **More:** build log, "The analysis audit, and each corner across your sessions".
+
+## 2026-12-15 · Grip is described from what the accelerometers can feel · Active
+- **Decision:** Horizontal over vertical g is reported as a ratio, never as the tyres' friction
+  coefficient. Nothing reads downforce or rubber load-sensitivity off vertical g.
+- **Why:** The vertical accelerometer reads about 1 g at any speed: downforce pushes the car down and
+  the road pushes back as hard, so it cancels out of what the accelerometer feels. Downforce shows only
+  as more horizontal force in faster corners, and that is mixed up with which corners there are and how
+  hard each was driven.
+- **More:** build log, "The analysis audit, and each corner across your sessions";
+  `parser/proctor_parser/analysis/grip.py` header.
+
+## 2026-12-15 · Grade fifths are cut by the middle of each lap's slot · Active
+- **Decision:** Refines 2026-12-06's letter grades, which stand. Each lap is placed at the middle of
+  its slot, (laps quicker than it + ½) / laps, and the fifth that lands in is its grade
+  (`card.ts` gradeOf).
+- **Why:** Cutting fifths at the slot edges skewed small sessions: 11 laps gave three Fs, and the 5th
+  of 6 got an F rather than a D.
+- **More:** build log, "The analysis audit, and each corner across your sessions".
+
 ## 2026-12-14 · The repo is the record while Notion is disconnected · Active
 - **Decision:** The build log (`docs/redesign/build-log.md`) and this file are the memory between
   sessions. CLAUDE.md's rituals read and write them, not Notion.

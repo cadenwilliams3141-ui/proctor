@@ -100,6 +100,45 @@ describe("readCornerMarks", () => {
   });
 });
 
+/* A corner the detector drew round two turns: a slower one at 0.35 and the
+   corner's own apex at 0.50. Braking for the first from 0.31 to 0.34; for the
+   second, from 0.45 to 0.48 unless `liftOnly`. */
+function twoTurns(liftOnly: boolean): Trace {
+  const t = lap(0.4);
+  t.speed = t.speed.map((_, i) => {
+    const p = i / N;
+    if (p >= 0.31 && p <= 0.35) return 60 - (40 * (p - 0.31)) / 0.04;
+    if (p > 0.35 && p <= 0.4) return 20 + (40 * (p - 0.35)) / 0.05;
+    if (p >= 0.45 && p <= 0.5) return 60 - (35 * (p - 0.45)) / 0.05;
+    if (p > 0.5 && p <= 0.56) return 25 + (35 * (p - 0.5)) / 0.06;
+    return 60;
+  });
+  t.brake = t.speed.map((_, i) => {
+    const p = i / N;
+    return (p >= 0.31 && p < 0.34) || (!liftOnly && p >= 0.45 && p < 0.48) ? 1 : 0;
+  });
+  t.brake_raw = t.brake;
+  t.lap_time_s = t.speed.reduce((s, v) => s + MPS / v, 0);
+  return t;
+}
+const wide: Corner = { ...corner, start_pct: 0.3, apex_pct: 0.5, end_pct: 0.6 };
+
+describe("a corner that holds two turns", () => {
+  it("reads the slowest point and the braking of the corner's own turn", () => {
+    const got = readCornerMarks([wide], twoTurns(false), MPS)[3];
+    // Not the 20 m/s of the turn before it, nor its braking 570 m back.
+    expect(got.minSpeed).toBeCloseTo(25, 6);
+    expect(got.brakeM).toBeGreaterThan(140);
+    expect(got.brakeM).toBeLessThan(160);
+  });
+
+  it("finds no braking point for a turn the lap only lifted for", () => {
+    const got = readCornerMarks([wide], twoTurns(true), MPS)[3];
+    expect(got.minSpeed).toBeCloseTo(25, 6);
+    expect(got.brakeM).toBeNull();
+  });
+});
+
 describe("the panel's rows and sentence", () => {
   const mark = (timeS: number): CornerMark => ({ timeS, minSpeed: 30, brakeM: 90, exitSpeed: 50 });
   const session = (id: string, at: string, open: boolean, corners: Record<number, CornerMark>): HistoryLap => ({
@@ -155,6 +194,20 @@ describe("the panel's rows and sentence", () => {
     const without = { laps: history.laps.slice(0, 3), capped: false };
     expect(historySentence(summarize(cornerRows(without, 3)))).toBe(
       "Quickest of 2: 6.40 s on 15 Nov. This session has no clean lap to set beside it.",
+    );
+  });
+
+  it("gives the difference of the two times as they are printed", () => {
+    const two: CornerHistory = {
+      laps: [
+        session("3", "2026-11-15T10:00:00Z", false, { 3: mark(17.804) }),
+        session("4", "2026-11-22T10:00:00Z", true, { 3: mark(17.956) }),
+      ],
+      capped: false,
+    };
+    // Unrounded the difference is 0.152, which prints +0.15 beside 17.80 and 17.96.
+    expect(historySentence(summarize(cornerRows(two, 3)))).toBe(
+      "Quickest of 2: 17.80 s on 15 Nov. This session: 17.96 s (+0.16).",
     );
   });
 

@@ -81,21 +81,37 @@ export default function CornerHistory() {
   if (reference) body = say("This is a reference lap, so it has no history of yours.");
   else if (corners.length === 0) body = say("No corners were found on this lap, so there is nothing to follow across sessions.");
   else if (!got) body = say("Reading your sessions in this car here…");
-  else if ("error" in got) body = say(`Your sessions here could not be read: ${got.error}`);
+  else if ("error" in got)
+    body = (
+      <>
+        {say("Your other sessions here could not be read.")}
+        <p style={{ margin: 0, fontSize: 11.5, color: dim(42) }}>{got.error}</p>
+      </>
+    );
   else if (rows.length === 0) body = say("No clean lap in this car here has a trace to read yet.");
   else
     body = (
       <>
         {say(historySentence(summary))}
         {timed.length > 1 && <Chart rows={timed} label={corner ? cornerLabel(corner) : "this corner"} />}
-        <Table rows={rows} fill={timed.length <= 1} />
+        <Table rows={rows} alone={timed.length <= 1} />
       </>
     );
 
   return (
     <section
       aria-label="Corner history"
-      style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: 8, padding: "8px 12px 10px" }}
+      style={{
+        flex: 1,
+        minHeight: 0,
+        display: "flex",
+        flexDirection: "column",
+        gap: 8,
+        padding: "8px 12px 10px",
+        // A panel shorter than the chart and table need scrolls, rather than
+        // losing the table, which is the only place every number is.
+        overflowY: "auto",
+      }}
     >
       <div style={{ flex: "none", display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
         <button type="button" className="pk" aria-label="Previous corner" onClick={() => step(-1)} style={arrow}>
@@ -121,13 +137,14 @@ export default function CornerHistory() {
             session&apos;s corner and metre scale, so every row is the same stretch of road measured the same way.
           </p>
           <p style={{ margin: "0 0 6px" }}>
-            <b>time</b>: from where braking for the corner can begin to where the corner ends, by the lap&apos;s own
-            clock. ≈ marks a clock rebuilt from speed and path, for a lap read in before the clock was kept. The clock
-            ticks 60 times a second, so under about 0.02 s is within one tick.
+            <b>time</b>: across the stretch the report card gives this corner (the corner and a little road either
+            side, stopped halfway to the next one), by the lap&apos;s own clock. ≈ marks a clock rebuilt from speed and
+            path, for a lap read in before the clock was kept. The clock ticks 60 times a second, so under about 0.02
+            s is within one tick.
           </p>
           <p style={{ margin: "0 0 6px" }}>
-            <b>slowest</b>: the lowest speed in that stretch. <b>brakes</b>: metres before the apex the brake went on;
-            — where the lap did not brake for it. <b>exit</b>: the speed where the stretch ends.
+            <b>slowest</b>: the lowest speed in this turn. <b>brakes</b>: metres before the apex the brake went on; —
+            where the lap did not brake for this turn. <b>exit</b>: the speed where the stretch ends.
           </p>
           <p style={{ margin: 0 }}>
             Fuel, tyres, temperature and rubber differ between sessions: this shows what each lap did, not why.
@@ -237,7 +254,7 @@ function Chart({ rows, label }: { rows: Timed[]; label: string }) {
           e.stopPropagation();
         }
       }}
-      style={{ position: "relative", flex: "1 1 0", minHeight: MIN_H, outlineOffset: 2, borderRadius: 6 }}
+      style={{ position: "relative", flex: "1 0 auto", minHeight: MIN_H, outlineOffset: 2, borderRadius: 6 }}
     >
       <svg
         width={W}
@@ -344,7 +361,9 @@ function Chart({ rows, label }: { rows: Timed[]; label: string }) {
 
 // ─── The table ──────────────────────────────────────────────────────────────
 
-function Table({ rows, fill }: { rows: CornerRow[]; fill: boolean }) {
+/* Its own height up to 45% of the panel, then it scrolls; never less than
+   its header and two rows. With no chart above it, all the room it needs. */
+function Table({ rows, alone }: { rows: CornerRow[]; alone: boolean }) {
   const newest = [...rows].reverse();
   const th: React.CSSProperties = {
     position: "sticky",
@@ -355,20 +374,28 @@ function Table({ rows, fill }: { rows: CornerRow[]; fill: boolean }) {
     textAlign: "right",
     whiteSpace: "nowrap",
   };
-  const unit = (u: string) => <span style={{ color: dim(32) }}> {u}</span>;
+  // The unit under the name, so a narrow panel keeps every column.
+  const head = (name: string, u: string) => (
+    <>
+      {name}
+      <br />
+      <span style={{ color: dim(32) }}>{u}</span>
+    </>
+  );
   const td: React.CSSProperties = { padding: "4px 0 4px 10px", textAlign: "right" };
   return (
-    <div style={{ flex: fill ? "1 1 auto" : "1 1 0", minHeight: 64, overflowY: "auto" }}>
-      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+    <div style={{ flex: "0 1 auto", minHeight: 84, maxHeight: alone ? undefined : "45%", overflow: "auto" }}>
+      {/* Not wider than it needs: across a full-screen panel a row could not be read. */}
+      <table style={{ width: "100%", maxWidth: 520, borderCollapse: "collapse", fontSize: 12 }}>
         <thead>
-          <tr style={{ color: dim(45), fontSize: 10.5 }}>
-            <th style={{ ...th, textAlign: "left", paddingLeft: 0 }}>date</th>
-            <th style={th}>time{unit("s")}</th>
-            <th style={th}>slowest{unit("km/h")}</th>
-            <th style={th} title="metres before the apex the brake went on">
-              brakes{unit("m")}
+          <tr style={{ color: dim(45), fontSize: 10.5, lineHeight: 1.3, verticalAlign: "bottom" }}>
+            <th style={{ ...th, textAlign: "left", paddingLeft: 13 }}>date</th>
+            <th style={th}>{head("time", "s")}</th>
+            <th style={th}>{head("slowest", "km/h")}</th>
+            <th style={th} title="metres before the apex the brake went on for this turn">
+              {head("brakes", "m")}
             </th>
-            <th style={th}>exit{unit("km/h")}</th>
+            <th style={th}>{head("exit", "km/h")}</th>
           </tr>
         </thead>
         <tbody>
@@ -395,7 +422,7 @@ function Table({ rows, fill }: { rows: CornerRow[]; fill: boolean }) {
               <td className="num" style={td}>
                 {mark ? kmh(mark.minSpeed) : "—"}
               </td>
-              <td className="num" style={td} title={mark && mark.brakeM == null ? "did not brake for this corner" : undefined}>
+              <td className="num" style={td} title={mark && mark.brakeM == null ? "did not brake for this turn" : undefined}>
                 {mark?.brakeM != null ? Math.round(mark.brakeM) : "—"}
               </td>
               <td className="num" style={td}>

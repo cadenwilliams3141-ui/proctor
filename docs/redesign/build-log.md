@@ -1010,3 +1010,96 @@ advisories (Next 15 pinned postcss 8.4.31).
   how the driver's own time, braking point and minimum speed moved from session to session. Delta compares
   one lap with a pro's; it doesn't show whether the driver is learning. Needs the rig's re-ingest (Phase 0)
   so older sessions carry a layout and car.
+
+## 2026-12-15 — The analysis audit, and each corner across your sessions
+
+**Asked**
+- "Push and start the per-corner history. Can you check the brain and math behind the recommendations
+  and analysis? I want it to be bullet proof and top notch."
+
+**The audit** (0583ed6 web, cf3e68b parser). Every fix has a test that failed before it.
+- **The lap clock.** The web rebuilt each lap's clock from speed over equal steps, so a lap that ran
+  wide drove further at the same speed and read as level. Miami lap 1: a T1 overshoot (35 m more road)
+  read as a 0.90 s gain; it was a 0.94 s loss.
+  - Web: the rebuilt clock follows the path the lap drove (its own GPS), scaled to the recorded lap
+    time. Rebuilt lap times land within 0.11% of the recorded ones.
+  - Parser: each lap now carries its measured clock, when the car crossed every grid point, read
+    between ticks (`laps.grid_clock`), stored as `lap_traces.elapsed_s` (migration 008). The web uses
+    it in place of the rebuilt one after checking it is a clock (`ledger.measuredClock`), and asks for
+    the column only once it exists, so Vercel can deploy before Render migrates. `delta_time` and
+    `corner_sections` read it too.
+- **Gaps close exactly.** Lap gaps and the start/finish unwrap use the recorded lap times.
+- **Braking zones start at a brake point**, the first of the two laps', never at the corner window's
+  edge. Road Atlanta had billed 0.85 s of approach straight to braking.
+- **Two laps are compared in the same turn.** Lap B's slowest point is looked for within 30 samples of
+  lap A's, and brake points further apart than that are not compared. A window holding several turns
+  had compared brakes 597 m apart.
+- **Points are read between grid samples**, with one notice rule for the card and the stretch notes:
+  5 m, or one grid step if that is longer.
+- **Grades place each lap by the middle of its slot.** 11 laps no longer give three Fs; the 5th of 6
+  is a D.
+- **Lock** counts only the wheel turned into the corner, not a catch the other way.
+- "Close to your best lap" is no longer said of a phase this lap gained time in.
+- **Chicanes are corners.** A dip's prominence was capped by the bump to its neighbouring dip, so both
+  dips of a chicane fell under the noise floor and the corner vanished (Road Atlanta's T10, a 78 km/h
+  Miami left). Prominence is now topographic: measured against the ground the car climbed back to.
+  And a fast corner whose apex was already above 90% of its flank ended one sample past the apex; it
+  now runs until half the speed it lost has come back. Corners found: Road Atlanta 4 → 5 (session 43)
+  and 5 → 6 (32), Miami 5 → 6 (34) and 4 → 5 (41); Navarra and Long Beach unchanged.
+- **Grip says only what the channels show.** The vertical accelerometer reads about 1 g at any speed:
+  downforce pushes the car down and the road pushes back as hard, so it cancels out of what the
+  accelerometer feels. Horizontal over vertical g is therefore not the tyres' friction coefficient and
+  cannot show downforce. The payload compares the band with the most force against the slowest,
+  describes the load curve's two ends, and its caveat says why. The test fixture had put downforce
+  into VertAccel; it no longer does.
+- **Slips are counted in full.** `lockup_wheelspin` keeps every slip per lap (`per_lap`), past the
+  capped detail lists. The card and stretch notes count from it, and for a session ingested before
+  they say the count is incomplete rather than print a short count as a full one.
+
+**Built: Corner history** (b923043 and this entry's commit)
+- A Lap-screen panel, "Corner history", from the Panels menu. For the corner open in the tabs: each of
+  the driver's own sessions in this car on this layout, by its quickest clean lap, read through this
+  session's corners and metre scale.
+  - **time**: across the stretch the card gives the corner (its start to end, 14 samples either side,
+    stopped halfway to the next corner), by the lap's own clock. ≈ marks a rebuilt clock.
+  - **slowest** speed in the corner's own turn; **brakes**, metres before the apex the brake went on
+    (— where the lap did not brake for that turn); **exit** speed.
+  - One sentence: the quickest, and where this session sits ("Quickest of 24: 17.80 s on 8 Sept. This
+    session: 17.96 s (+0.16)."). The gap is taken between the two times as printed.
+  - The times as a line in date order, this session in lap A's colour; a table with every number.
+    Nothing graded, nothing advised.
+  - ‹ › step the corner and move the tabs with it. The chart answers the keyboard (arrows, Home, End)
+    as well as the pointer. A short panel scrolls rather than hide the table.
+- `GET /api/session/{id}/history` reads the traces server-side in one query and sends only numbers.
+  Other drivers' reference laps are left out.
+- Found while building it: a detected corner can hold several turns, and the lowest speed anywhere in
+  its window landed in a different turn on 4 of 319 lap-corners in the saved sessions (Miami). Each
+  lap is now read in the corner's own turn (within 30 samples of its apex, the card's pairing rule).
+  Braking the car then sped up from by more than 1.5 m/s counts as for an earlier turn: without that
+  guard, a lap that only lifted read "573 m". On the saved sessions no braked lap-corner sped up at all.
+
+**Checked**
+- Web 450 tests, tsc clean, `next build`. Parser 156 collected: 150 pass, 6 golden skip. Render
+  service 75. Uploader 17.
+- Production build with Road Atlanta session 43 and the July session (32) mocked in, numbers measured
+  by the panel's own code: T3 18.41 → 17.96 s, braking 73 → 83 m before the apex. A layout check with
+  session 43's 24 clean laps standing in for sessions (not real sessions). Narrow, short, full-screen,
+  keyboard and error states looked at.
+
+**Needs the rig**
+- Copy the new `uploader` folder to the rig and run `uploader/reingest.bat`. Stored sessions then get
+  the measured clock, the new corner detection, every slip counted, and full-precision GPS and layout
+  and car identity. Until then every history time shows ≈ and older sessions say slip counts are
+  incomplete.
+- Migration 008 applies when the Render service boots after main deploys.
+
+**Decided** (top of `docs/decisions.md`)
+- Corner history: the driver's own sessions, same car and layout, each by its quickest clean lap.
+- A lap's clock is measured where it can be, rebuilt from path where it cannot.
+- Grip is described from what the accelerometers can feel.
+- Grade fifths are cut by the middle of each lap's slot.
+
+**Next**
+- Sub-tick lap times. Lap times are whole 60 Hz ticks, up to 16.7 ms off; reading the line crossing
+  between ticks would make them exact.
+- A history row could open that lap as "compare against".

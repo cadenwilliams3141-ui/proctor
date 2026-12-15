@@ -135,7 +135,7 @@ const neonSource: DataSource = {
   },
   async loadHistory(sessionId) {
     const res = await fetch(`/api/session/${sessionId}/history`);
-    if (!res.ok) throw await failure(res, "your other sessions here");
+    if (!res.ok) throw await failure(res, "corner history");
     return (await res.json()) as CornerHistory;
   },
 };

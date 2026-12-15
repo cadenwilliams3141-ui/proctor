@@ -5,23 +5,29 @@
  * session is measured over the same stretch of road and by the rules the
  * report card uses for a corner (card.ts):
  *
- *   time     the lap's clock through the corner's window, from where braking
- *            for it could begin to where it is left (ledger.cornerWindows).
- *            The measured clock where the lap has one, else the one rebuilt
- *            from speed and path (ledger.elapsedCurve).
- *   slowest  the lowest speed inside the window.
- *   brakes   where the pedal passed 5% on its way past 10% for this corner,
- *            read between samples, as metres before the corner's apex. null
- *            when the lap did not brake for it: no braking point is not a
- *            braking point at the apex.
- *   exit     the speed where the window ends.
+ *   time     the lap's clock across the stretch the report card gives the
+ *            corner (ledger.cornerWindows): the corner's own start to end and
+ *            14 samples either side, stopped halfway to the next corner. The
+ *            measured clock where the lap has one, else the one rebuilt from
+ *            speed and path (ledger.elapsedCurve).
+ *   slowest  the lap's lowest speed in the corner's own turn: within
+ *            PAIR_SAMPLES of its apex, the rule the card pairs two laps' apexes
+ *            by. A detected corner can hold several turns (Miami's ran 0.55 to
+ *            0.78 of the lap), and the lowest speed anywhere in it landed in a
+ *            different turn on 4 of 319 lap-corners in the saved sessions.
+ *   brakes   where the pedal passed 5% on its way past 10% before that
+ *            slowest point, read between samples, as metres before the
+ *            corner's apex. null when the lap did not brake for the turn: no
+ *            braking point is not a braking point at the apex, and braking
+ *            the car then sped up from (RESPEED) was for a turn before it.
+ *   exit     the speed where the stretch ends.
  *
  * Laps from other sessions line up with this one by lap fraction (checked
  * across sessions in Phase 2a), and metres come from one scale, the open
  * session's (card.ts lapLengthM), so a braking point moves only when the
  * driver's braking did. Nothing here is graded or ranked. */
 
-import { argMin, brakeRun, pedal } from "@/lib/proctor/card";
+import { PAIR_SAMPLES, argMin, brakeRun, pedal } from "@/lib/proctor/card";
 import { fmtDay, fmtDelta } from "@/lib/proctor/format";
 import { cornerBoundaries, cornerWindows, elapsedCurve } from "@/lib/proctor/ledger";
 import type { Corner, Trace } from "@/lib/proctor/types";
@@ -62,6 +68,12 @@ export interface CornerHistory {
 
 const wrap = (i: number, n: number) => ((i % n) + n) % n;
 
+/** m/s the car may gain between letting off the brakes and the turn's slowest
+ *  point, with the braking still counted as for that turn. More, and it sped
+ *  up in between: the braking was for a turn before it. On every braked
+ *  lap-corner of the saved sessions the gain was 0. */
+export const RESPEED = 1.5;
+
 /** Read every corner of one lap. Empty for a lap with no recorded time: its
  *  clock cannot be pinned, and a time through a corner is not invented. */
 export function readCornerMarks(
@@ -85,16 +97,20 @@ export function readCornerMarks(
   corners.forEach((corner, i) => {
     const { from, to } = win[i];
     const lo = i === 0 ? bound[last] - n : bound[i - 1];
-    const apex = argMin(t.speed, from, to);
-    const run = brakeRun(brake, lo, apex, to);
     // The corner's own apex, on the same side of the line as its window.
     const fixed = Math.round(corner.apex_pct * (n - 1));
     const mid = (from + to) / 2;
     const apexAt = fixed + n * Math.round((mid - fixed) / n);
+    // This lap's slowest point in that turn, not elsewhere in the window.
+    const apex = argMin(t.speed, Math.max(from, apexAt - PAIR_SAMPLES), Math.min(to, apexAt + PAIR_SAMPLES));
+    const run = brakeRun(brake, lo, apex, to);
+    let gain = 0;
+    if (run) for (let k = run.off; k <= apex; k++) gain = Math.max(gain, t.speed[wrap(k, n)] - t.speed[wrap(run.off, n)]);
+    const forThis = run != null && gain <= RESPEED;
     out[corner.id] = {
       timeS: at(to) - at(from),
       minSpeed: t.speed[wrap(apex, n)],
-      brakeM: run && metresPerSample != null && metresPerSample > 0 ? (apexAt - run.onAt) * metresPerSample : null,
+      brakeM: forThis && metresPerSample != null && metresPerSample > 0 ? (apexAt - run.onAt) * metresPerSample : null,
       exitSpeed: t.speed[wrap(to, n)],
     };
   });
@@ -122,7 +138,8 @@ export interface CornerSummary {
   quickest: CornerRow | null;
   /** The open session's row, when its lap was read through the corner. */
   open: CornerRow | null;
-  /** The open session's time less the quickest, s. null without both. */
+  /** The open session's time less the quickest, s, unrounded. null without
+   *  both. */
   gapS: number | null;
 }
 
@@ -163,5 +180,8 @@ export function historySentence(s: CornerSummary): string {
   const day = quickest.lap.recorded_at ? fmtDay(quickest.lap.recorded_at) : null;
   const best = `Quickest of ${s.timed}: ${t(quickest)}${day && day !== "—" ? ` on ${day}` : ""}.`;
   if (!open) return `${best} This session has no clean lap to set beside it.`;
-  return `${best} This session: ${t(open)} (${fmtDelta(s.gapS, 2)}).`;
+  // The difference of the two times as printed, so the three numbers agree:
+  // 17.804 and 17.956 read 17.80 and 17.96, and +0.15 beside them would not.
+  const shown = (r: CornerRow) => Number(r.mark!.timeS.toFixed(2));
+  return `${best} This session: ${t(open)} (${fmtDelta(shown(open) - shown(quickest), 2)}).`;
 }

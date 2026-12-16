@@ -8,9 +8,10 @@
  * WHAT IT IS. Every sample of it is one the driver drove: corner by corner it
  * copies the lap that was quickest there, channel for channel, and changes
  * nothing. The joins sit where the ledger already divides the lap, halfway
- * between corners, and are listed in `seams`, so a view can mark them. At a
- * join the two laps were at slightly different speeds, which shows as a small
- * step; it is a join, not something the car did.
+ * between corners, and are listed in `seams`, so a view can mark them. Two
+ * laps hand over only where their speeds were within card.JOIN_KMH of each
+ * other (2026-12-16; before, joins stepped up to 16 km/h). The small step
+ * left at a join is a join, not something the car did.
  *
  * WHAT IT IS NOT. A lap anyone drove in one go, or a prediction of one. It is
  * never graded (grades rank real laps, card.ts), and the driver's progress

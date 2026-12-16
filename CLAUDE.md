@@ -74,7 +74,7 @@ copy the repo entries across, and restore the old wording (`git show 3b3625f:CLA
   few ms. Re-measure with the fixtures and correct it here).
 - If you change the parser or a module, RE-RUN `cd parser && python -m pytest tests -q`
   (**198 collected: 192 pass, 6 golden skip** without the .ibt fixtures on the machine) AND
-  `cd web && npx vitest run` (**558 tests**). If you touch /render-service, also
+  `cd web && npx vitest run` (**569 tests**). If you touch /render-service, also
   `cd render-service && PYTHONPATH=../parser python -m pytest tests -q` (**78 pass**; needs
   render-service/requirements.txt installed, psycopg included). If you touch /uploader, also
   `cd uploader && python -m pytest tests -q` (**17 pass**; needs requests and watchdog).
@@ -107,5 +107,10 @@ Card sentences still describe ("your best lap braked 6 m later"), never advise (
 A reference lap from another driver (2026-12-11) is named as theirs ("Alex's lap braked 6 m later"),
 must match car and layout, is never graded, and never feeds the driver's own progress or grades.
 The joined ideal lap (2026-12-12, lib/proctor/ideal.ts) can sit in slot A: the driver's own quickest
-stretch of each corner, copied unchanged and joined halfway between corners. It is "your ideal lap",
+stretch of each corner, copied unchanged and joined halfway between corners, handing over between two
+laps only where they were within 5 km/h of each other (2026-12-16). It is "your ideal lap",
 never "your best", is never graded, keeps each stretch's own lap clock, and its joins are marked.
+The limits lap (2026-12-16, lib/proctor/limits.ts) is the one MODELLED lap: built only from the
+session's quickest five clean laps (the most each place saw on any of them, on the best lap's line).
+It is called "limits lap", says it is a model and how many laps it is from, is never graded, never
+lap A, never counts toward progress, and is never called a professional's lap or the car's limit.

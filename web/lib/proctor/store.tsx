@@ -32,6 +32,7 @@ import { gridProblem, optionKey, whoForAgainst, whoForLap, type LapWho } from "@
 import { data } from "@/lib/proctor/data-source";
 import { IDEAL_SESSION, idealAgainstLap, joinIdealLap, type JoinedLap } from "@/lib/proctor/ideal";
 import { buildLedger } from "@/lib/proctor/ledger";
+import { limitsLap, MIN_LIMITS_LAPS, type LimitsLap } from "@/lib/proctor/limits";
 import { coarserOf, positionResolution, type PositionResolution } from "@/lib/proctor/line";
 import { deriveReadiness, type Readiness } from "@/lib/proctor/readiness";
 import type { AgainstLap, AgainstOption, Corner, CornerLedger, SessionBundle, Trace } from "@/lib/proctor/types";
@@ -234,6 +235,11 @@ interface Ctx {
   /** This session's ideal lap joined into one lap (lib/proctor/ideal.ts), for
    *  the picker to offer as lap A. null with fewer than two clean laps. */
   idealJoined: JoinedLap | null;
+  /** "Your limits lap" (lib/proctor/limits.ts): a model built from the
+   *  session's quickest clean laps. Never lap A, never graded. */
+  limits: LimitsLap | null;
+  /** Why there is no limits lap, when there is none. */
+  limitsMissing: string | null;
   /** True while a picked outside lap is still on its way. */
   againstLoading: boolean;
   /** Ask again for the options, e.g. after a reference lap was added. */
@@ -346,6 +352,17 @@ export function ProctorProvider({
     const clean = cleanLaps.map((n) => bundle.traces[n]).filter((t): t is Trace => t != null);
     return joinIdealLap(bundle.corners, clean, bundle.events, best.lap_time_s);
   }, [bundle, cleanLaps, referenceLap]);
+  /* The limits lap: a model from the same clean laps, built once per
+     session. It depends on nothing the driver picks. */
+  const [limits, limitsMissing] = useMemo<[LimitsLap | null, string | null]>(() => {
+    if (!bundle) return [null, null];
+    const clean = cleanLaps.map((n) => bundle.traces[n]).filter((t): t is Trace => t != null);
+    if (clean.length < MIN_LIMITS_LAPS) {
+      return [null, `The limits lap needs ${MIN_LIMITS_LAPS} clean laps. This session has ${clean.length}.`];
+    }
+    const model = limitsLap(bundle.corners, clean);
+    return model ? [model, null] : [null, "The limits lap could not be built: these laps carry no path, or not on one grid."];
+  }, [bundle, cleanLaps]);
   const idealA = useMemo(
     () => (idealJoined && bundle ? idealAgainstLap(idealJoined, bundle.metrics, bundle.slipsComplete !== false) : null),
     [idealJoined, bundle],
@@ -554,6 +571,8 @@ export function ProctorProvider({
       againstError,
       againstLap: activeAgainst,
       idealJoined,
+      limits,
+      limitsMissing,
       againstLoading,
       refreshAgainst,
       whoA,
@@ -577,6 +596,8 @@ export function ProctorProvider({
       againstError,
       activeAgainst,
       idealJoined,
+      limits,
+      limitsMissing,
       againstLoading,
       refreshAgainst,
       whoA,

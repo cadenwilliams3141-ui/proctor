@@ -75,6 +75,19 @@ describe("lanes", () => {
     expect(flat.domain[1]).toBeGreaterThanOrEqual(MATCHED_BAND_S * 5);
   });
 
+  it("draws the limits lap's speed in the speed lane only, and widens the scale to hold it", () => {
+    const zero = Array.from({ length: n }, () => 0);
+    const model = Array.from({ length: n }, (_, i) => 40 + i);
+    const lanes = buildLanes(trace(1), trace(2), zero, model);
+    expect(lanes[1].model![0]).toBeCloseTo(144);
+    expect(lanes[1].domain[1]).toBeGreaterThan((40 + n - 1) * 3.6);
+    expect(lanes.filter((l) => l.model).map((l) => l.key)).toEqual(["speed"]);
+    // Without it the scale is the two laps' own.
+    expect(buildLanes(trace(1), trace(2), zero)[1].domain[1]).toBeLessThan((40 + n - 1) * 3.6);
+    // One on another grid is left out, not stretched to fit.
+    expect(buildLanes(trace(1), trace(2), zero, model.slice(1))[1].model).toBeNull();
+  });
+
   it("ignores missing values when fitting a scale", () => {
     expect(extent([1, NaN, 3], [Infinity, -2])).toEqual([-2, 3]);
     expect(extent([NaN])).toBeNull();

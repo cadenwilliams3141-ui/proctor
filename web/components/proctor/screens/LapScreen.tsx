@@ -61,6 +61,8 @@ export default function LapScreen() {
     againstLap,
     lineResolution,
     idealJoined,
+    limits,
+    limitsMissing,
   } = useProctor();
   const { reveal } = useWorkspace();
   // A tab button pointed at, lit on the car when the Car panel is open.
@@ -211,6 +213,8 @@ export default function LapScreen() {
             cleanCount={cleanLaps.length}
             onLine={onLine}
             activePillar={state.tab}
+            limits={limits}
+            limitsMissing={limitsMissing}
           />
         );
       case "tabs":
@@ -233,6 +237,7 @@ export default function LapScreen() {
             stretch={state.stretch}
             stretchRead={stretchRead}
             onStretch={setStretch}
+            limitsSpeed={limits?.speed ?? null}
           />
         );
       case "laps":

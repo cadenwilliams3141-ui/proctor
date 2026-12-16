@@ -67,6 +67,7 @@ export default function LapTraces({
   stretch = null,
   stretchRead = null,
   onStretch,
+  limitsSpeed = null,
 }: {
   a: Trace;
   b: Trace;
@@ -86,10 +87,15 @@ export default function LapTraces({
   stretch?: Stretch | null;
   stretchRead?: StretchRead | null;
   onStretch?: (s: Stretch | null) => void;
+  /** The limits lap's speed (lib/proctor/limits.ts), m/s per sample: drawn
+   *  dashed in the speed lane while its chip is on. */
+  limitsSpeed?: number[] | null;
 }) {
   const n = a.speed.length;
   const gap = useMemo(() => deltaCurve(a, b), [a, b]);
-  const lanes = useMemo(() => buildLanes(a, b, gap), [a, b, gap]);
+  const [showLimits, setShowLimits] = useState(false);
+  const model = showLimits && limitsSpeed && limitsSpeed.length === n ? limitsSpeed : null;
+  const lanes = useMemo(() => buildLanes(a, b, gap, model), [a, b, gap, model]);
   const bands = useMemo(() => cornerBands(corners), [corners]);
   const joinIdx = useMemo(() => new Set(joins.map((p) => Math.round(p * (n - 1)))), [joins, n]);
 
@@ -158,6 +164,7 @@ export default function LapTraces({
       return {
         a: linePath(l.a, i0, i1, xOf, yOf, l.b ? joinIdx : new Set()),
         b: l.b ? linePath(l.b, i0, i1, xOf, yOf) : null,
+        model: l.model ? linePath(l.model, i0, i1, xOf, yOf) : null,
         zero: lo < 0 && hi > 0 ? yOf(0) : null,
         grid: ticks(lo, hi, Math.max(1, Math.floor(h / 28))).map((v) => ({ v, y: yOf(v) })),
       };
@@ -235,8 +242,21 @@ export default function LapTraces({
       <div style={{ flex: "none", display: "flex", alignItems: "center", gap: 12, fontSize: 11.5, color: dim(60), minWidth: 0 }}>
         <Key color={CH.a}>{nameA}</Key>
         <Key color={CH.b}>{nameB}</Key>
+        {model && <Key color={LIMITS_INK} dashed>limits lap</Key>}
         {joins.length > 0 && <span style={{ color: dim(45) }}>dashed: a join</span>}
         <span style={{ flex: 1 }} />
+        {limitsSpeed && limitsSpeed.length === n && (
+          <button
+            type="button"
+            className="pk"
+            aria-pressed={showLimits}
+            onClick={() => setShowLimits((v) => !v)}
+            style={{ ...chip, background: showLimits ? dim(16) : dim(7) }}
+            title="Draw your limits lap's speed: a model from your quickest clean laps"
+          >
+            Limits lap
+          </button>
+        )}
         {!stretch && onStretch && <span style={{ color: dim(40), whiteSpace: "nowrap" }}>Drag to highlight</span>}
         {sel && (
           <button type="button" className="pk" onClick={zoomToCorner} style={chip}>
@@ -254,7 +274,8 @@ export default function LapTraces({
           are scaled to what the two laps did; the pedals use their full travel. The brake is the pedal under the foot,
           before the ABS. Shaded bands are the corners; click a corner&apos;s number to open it. Click to move the marker,
           drag to highlight a stretch and read it, scroll to zoom, shift-scroll to slide along, double-click for the whole
-          lap.
+          lap. The Limits lap chip draws your limits lap&apos;s speed, dashed: a model from your quickest clean laps, not
+          a lap anyone drove.
         </Fine>
       </div>
 
@@ -397,6 +418,9 @@ export default function LapTraces({
                       <GapCurve id={`${plotClip}-gap`} d={p.a} zero={p.zero ?? y + h / 2} y={y} h={h} x0={GUTTER} w={plotW} />
                     ) : (
                       <>
+                        {p.model && (
+                          <path d={p.model} fill="none" stroke={LIMITS_INK} strokeWidth={1.3} strokeDasharray="4 3" strokeLinejoin="round" />
+                        )}
                         {p.b && <path d={p.b} fill="none" stroke={CH.b} strokeWidth={1.3} strokeLinejoin="round" />}
                         <path d={p.a} fill="none" stroke={CH.a} strokeWidth={1.3} strokeLinejoin="round" />
                       </>
@@ -443,6 +467,7 @@ export default function LapTraces({
 function LaneLabel({ lane, x, y, at }: { lane: Lane; x: number; y: number; at: number }) {
   const va = lane.a[at];
   const vb = lane.b?.[at];
+  const vm = lane.model?.[at];
   const show = (v: number | undefined) => (v != null && Number.isFinite(v) ? lane.fmt(v) : "—");
   return (
     /* A halo in the panel's colour keeps the label readable over the lines. */
@@ -469,6 +494,11 @@ function LaneLabel({ lane, x, y, at }: { lane: Lane; x: number; y: number; at: n
           <tspan fill={CH.b} dx={6}>
             {show(vb)}
           </tspan>
+          {lane.model && (
+            <tspan fill={LIMITS_INK} dx={6}>
+              {show(vm)}
+            </tspan>
+          )}
         </>
       ) : (
         <tspan dx={8} fill={Number.isFinite(va) ? (va > 0 ? CH.loss : va < 0 ? CH.gain : dim(60)) : dim(40)}>
@@ -513,10 +543,23 @@ function GapCurve({
   );
 }
 
-function Key({ color, children }: { color: string; children: React.ReactNode }) {
+/* The limits lap is a model, not a lap: a neutral ink, dashed, so it never
+   reads as lap A or lap B. */
+const LIMITS_INK = dim(70);
+
+function Key({ color, dashed = false, children }: { color: string; dashed?: boolean; children: React.ReactNode }) {
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 5, whiteSpace: "nowrap", minWidth: 0 }}>
-      <span style={{ width: 12, height: 3, borderRadius: 2, background: color, flex: "none" }} />
+      <span
+        style={{
+          width: 12,
+          height: dashed ? 0 : 3,
+          borderRadius: 2,
+          background: dashed ? undefined : color,
+          borderTop: dashed ? `2px dashed ${color}` : undefined,
+          flex: "none",
+        }}
+      />
       {children}
     </span>
   );

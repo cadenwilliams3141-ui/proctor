@@ -1473,5 +1473,77 @@ advisories (Next 15 pinned postcss 8.4.31).
 - "Your limits lap" as a labelled model, held to the quickest five laps?
 
 **Next**
-- Whichever of those he picks; otherwise a card sentence from the grip-used readings.
+- Whichever of those Caden picks; otherwise a card sentence from the grip-used readings.
 
+
+## 2026-12-16 — Matched joins for the ideal lap; "your limits lap"
+
+Caden picked both ("Push and build both"), and main moved to f2ea5c4 first.
+
+**Built**
+- **The joined ideal lap hands over only where two laps were within 5 km/h** (card.ts `idealLap`,
+  `JOIN_KMH`).
+  - Corners still come whole from one lap, joined halfway between corners.
+  - A dynamic programme round the lap picks the quickest set of laps whose speeds meet at every join,
+    closing the loop at the line.
+  - The (i) says so. ideal.ts, AgainstPicker and the stretch notes are unchanged: they already read
+    the joins from it.
+- **"Your limits lap"** (lib/proctor/limits.ts), the first modelled lap in the product.
+  - Built from the session's quickest five clean laps: at each place, the most sideways force,
+    braking and drive any of them used there. Running medians keep a kerb strike from counting.
+  - It drives the best lap's line as fast as those limits allow, in a quasi-steady-state forward and
+    backward pass. The hill comes from the speed trace minus the accelerometer.
+  - It is computed in the store, once per session (10–29 ms).
+  - It shows in three places:
+    - the card: "Limits lap 1:18.939 · 0.66 s under your best · modelled from 5 laps", with an (i);
+    - the whole-lap traces: a "Limits lap" chip draws its speed dashed in the speed lane, and the
+      lane label reads its value at the cursor;
+    - the Grip tab's per-corner table: a "limits lap" column with the time found in each corner and
+      how much faster at its slowest point.
+  - Never graded, never lap A, never "pro".
+
+**Measured** (8 sessions, 6 tracks, 7 cars; docs/coaching/pro-ideal-lap.md, "Built")
+- Matched join: 0.000–0.072 s dearer than before; the largest step at a join is now 4.2 km/h (was
+  16.3).
+- Limits lap, quickest five: 0.65–1.52% under the best lap. It never falls under the best lap's speed
+  anywhere (closest 0.00 m/s), and it is at or under the joined ideal of the same laps in every
+  session.
+- It grows with laps (Road Atlanta 24 laps: 0.24% from 2, 0.83% from 5, 2.06% from all), hence the
+  cap.
+
+**What broke on the way** (each now has a test or a measurement)
+- The prototype's numbers (−0.7 to −4.2%) were inflated. Its moving averages carried a corner exit's
+  drive back into the corner and a brake onset onto the straight, and its sideways force borrowed
+  each corner's middle at the edges. Identical laps came back 0.7% quicker than themselves. Running
+  medians and grip read at the place fixed it.
+- Smoothing the speed trace and the accelerometer differently made a fake hill at every brake onset
+  (±5 m/s²), so the model braked harder than any lap. Both now go through the same median.
+- Braking was read at the step's start speed while the backward pass knows its end speed, so the best
+  lap did not quite fit: 0.2–0.4% of points were slower than it on four sessions. Read at the end
+  speed, there are none.
+- The proposal's "a limit needs two laps" put the limits lap behind the joined ideal in four of
+  eight sessions. Dropped: one lap is enough, as for the ideal lap, and the medians do the second
+  lap's job.
+  - A test drives kerb chatter through a turn and checks nothing is found there. It fails with the
+    moving average.
+- Curvature and grip read through different filters left a corner's edges with curvature but no grip.
+  Both use the same median now, so the best lap always fits by construction.
+- Five existing ideal-lap tests joined laps 36 km/h apart. The fixtures now meet at the joins, and
+  three new tests cover the matched join, one of which fails on the old code.
+
+**Checked**
+- Web 569 tests (11 new: 3 matched join, 7 limits lap, 1 lanes), tsc clean, `next build` passes.
+- Screenshots on a production build (Road Atlanta, Long Beach): the card line, the dashed speed in
+  the whole-lap traces, the Grip-table column. No console errors.
+- Parser, render service and uploader untouched.
+
+**Decided** (top of `docs/decisions.md`)
+- The joined ideal lap hands over only within 5 km/h. This supersedes 2026-12-12's "The joined
+  ideal lap".
+- "Your limits lap": the first modelled lap, labelled as one. CLAUDE.md's honesty rules carry both.
+
+**Next**
+- A card sentence from the grip-used readings ("your best lap turned 0.2 g less hard through T3 than
+  lap 17").
+- The limits lap per corner could name the lap each place's limit came from. limits.ts knows it but
+  does not return it yet.

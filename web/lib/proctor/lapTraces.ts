@@ -21,6 +21,8 @@ export interface Lane {
   a: number[];
   /** Lap B's values; null for the gap lane, which is already B against A. */
   b: number[] | null;
+  /** A modelled line drawn with the laps (the limits lap's speed), or null. */
+  model?: number[] | null;
   domain: [number, number];
   /** Relative height. */
   weight: number;
@@ -64,12 +66,16 @@ const pctOf = (xs: number[]) => xs.map((v) => v * 100);
 
 /** The five lanes, top to bottom. `gap` is deltaCurve(a, b): seconds lap B
  *  was behind (+) or ahead (−) of lap A at each sample. */
-export function buildLanes(a: Trace, b: Trace, gap: number[]): Lane[] {
+/** The lanes for laps A and B. `modelSpeed` (m/s per sample, the limits lap)
+ *  is drawn in the speed lane when given and the scale widens to hold it; one
+ *  on another grid is left out rather than stretched to fit. */
+export function buildLanes(a: Trace, b: Trace, gap: number[], modelSpeed: number[] | null = null): Lane[] {
   const speedA = kmhOf(a);
   const speedB = kmhOf(b);
   const steerA = deg(a);
   const steerB = deg(b);
-  const sp = extent(speedA, speedB) ?? [0, 1];
+  const model = modelSpeed && modelSpeed.length === a.speed.length ? modelSpeed.map((v) => v * 3.6) : null;
+  const sp = extent(speedA, speedB, ...(model ? [model] : [])) ?? [0, 1];
   return [
     {
       key: "gap",
@@ -89,6 +95,7 @@ export function buildLanes(a: Trace, b: Trace, gap: number[]): Lane[] {
       unit: "km/h",
       a: speedA,
       b: speedB,
+      model,
       domain: padded(sp),
       weight: 1.5,
       fmt: (v) => `${Math.round(v)}`,

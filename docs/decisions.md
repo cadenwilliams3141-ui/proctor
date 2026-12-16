@@ -11,6 +11,56 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
+## 2026-12-16 · "Your limits lap": the first modelled lap, labelled as one · Active
+
+**Decision.** The card shows a second number under the ideal lap: "Limits lap", a model built only
+from the session's quickest five clean laps.
+- At each place on the lap it allows the most sideways force, braking and drive any of those laps
+  used there. Sideways force goes through a 5-sample running median and drive and braking through a
+  9-sample one, so a kerb strike or a bump is not grip.
+- Braking and drive are read from the speed trace (v·dv/ds), so the hill is in them. They are carried
+  to other speeds along the driver's own braking and full-throttle curves.
+- It drives the best lap's line (curvature from the best lap's own sideways force, through the same
+  median) as fast as those limits allow: a quasi-steady-state forward and backward pass. Its time is
+  scaled by the factor that turns the best lap's speed and path into its recorded time.
+- It needs two clean laps and uses at most five, and says how many. It is never graded, never lap A,
+  never counts toward progress, and is never called a professional's lap or the car's limit.
+- Where it shows: the card line with an (i); a dashed speed line behind a "Limits lap" chip in the
+  whole-lap traces; a "limits lap" column in the Grip tab's per-corner table (time found, and how
+  much faster at the corner's slowest point).
+
+**Why.** It is option B of docs/coaching/pro-ideal-lap.md, which the driver chose. Measured on eight
+sessions (six tracks, seven cars): 0.65–1.52% under the best lap, never under the best lap's speed
+anywhere, at or under the joined ideal lap of the same laps in all eight. The proposal counted a
+limit only when two laps reached it. As built, that put the limits lap behind the joined ideal in
+four of eight sessions, and a "limits lap" slower than the "ideal lap" reads as a fault. The joined
+ideal already takes a corner from one lap, so one lap is enough here too; the running median does
+the job the second lap was for. Five laps, not all of them: the model grows with the laps it is
+built from (Road Atlanta, 24 laps: 0.83% from five, 2.06% from all), so without a cap it would not
+compare between sessions.
+
+**More.** web/lib/proctor/limits.ts header; docs/coaching/pro-ideal-lap.md, "Built"; build log
+2026-12-16.
+
+---
+
+## 2026-12-16 · The joined ideal lap hands over only where two laps were within 5 km/h · Active
+
+**Decision.** The joined ideal lap still takes each corner whole from one clean lap and joins them
+halfway between corners. It now hands over from one lap to another only where the two laps were
+within 5 km/h of each other at the join. Of the joinable choices it takes the quickest in total
+(a dynamic programme round the lap, closing the loop at the line). Replaces the 2026-12-12 entry,
+which joined any two laps.
+
+**Why.** Measured 2026-12-15 on eight sessions: joins stepped by up to 16.3 km/h (VIR), a lap no car
+could drive. At 5 km/h every such step goes and the cost is 0.000–0.072 s; the largest step left is
+4.2 km/h. The driver chose it ("build both", 2026-12-16).
+
+**More.** web/lib/proctor/card.ts `idealLap` and `JOIN_KMH`; docs/coaching/pro-ideal-lap.md, "A's
+seams"; build log 2026-12-16.
+
+---
+
 ## 2026-12-16 · A corner neither lap braked for is read by its lift · Active
 
 **Decision.** When neither lap in a comparison braked for a corner, the report card reads the
@@ -202,7 +252,7 @@ apex was reported as lifting 69 m later than the best lap, when both lifted at t
   layouts.
 - **More:** build log, "The Lap screen as panels you arrange" and "Saved layouts".
 
-## 2026-12-12 · The joined ideal lap · Active
+## 2026-12-12 · The joined ideal lap · Superseded 2026-12-16 (hand-overs within 5 km/h, above)
 - **Decision:** "Your ideal lap" is the driver's own quickest stretch of each corner, copied unchanged
   and joined halfway between corners. It can be lap A. It's never called "your best", never graded,
   keeps each stretch's own lap clock, and its joins are marked.

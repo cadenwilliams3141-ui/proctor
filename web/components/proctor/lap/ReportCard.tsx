@@ -19,6 +19,7 @@ import { cornerName } from "@/lib/proctor/cornerNames";
 import { CH, dim, INK } from "@/lib/proctor/channels";
 import {
   CARD_THRESHOLDS,
+  JOIN_KMH,
   GRADES,
   MIN_GRADED_LAPS,
   NOTICE_METRES,
@@ -28,6 +29,7 @@ import {
   type PillarLine,
 } from "@/lib/proctor/card";
 import { fmtLap } from "@/lib/proctor/format";
+import type { LimitsLap } from "@/lib/proctor/limits";
 import { mixHex } from "@/lib/proctor/lapView";
 
 export const PILLAR_LABEL: Record<Pillar, string> = {
@@ -93,6 +95,8 @@ export default function ReportCard({
   cleanCount,
   onLine,
   activePillar,
+  limits = null,
+  limitsMissing = null,
 }: {
   card: Card;
   lapBTime: number;
@@ -101,6 +105,9 @@ export default function ReportCard({
   cleanCount: number;
   onLine: (pillar: Pillar, cornerId: number | null) => void;
   activePillar: Pillar | null;
+  /** "Your limits lap" (lib/proctor/limits.ts), or why there is none. */
+  limits?: LimitsLap | null;
+  limitsMissing?: string | null;
 }) {
   const { split } = card;
   const parts = [
@@ -213,13 +220,40 @@ export default function ReportCard({
           {card.ideal && (
             <Fine>
               Your quickest version of every corner this session, joined up. Each corner runs from halfway along the
-              straight before it to
-              halfway along the straight after, so the pieces join with no gap
-              and no overlap. The quickest clean lap through each piece is
-              added up. It is a lap you drove in pieces, not one you drove.
+              straight before it to halfway along the straight after, so the pieces join with no gap and no overlap.
+              Two laps only hand over where they were within {JOIN_KMH} km/h of each other, so no join is a jump
+              the car could not make; of those choices, the quickest in total. It is a lap you drove in pieces, not
+              one you drove.
             </Fine>
           )}
         </div>
+        {(limits || limitsMissing) && (
+          <div style={{ color: dim(78), display: "flex", gap: 8, alignItems: "flex-start" }}>
+            <span style={{ flex: 1 }}>
+              {limits ? (
+                <>
+                  <span style={{ fontWeight: 500, color: "var(--color-text)" }}>Limits lap </span>
+                  <span className="num">{fmtLap(limits.time)}</span>
+                  <span className="num" style={{ color: dim(55) }}>
+                    {limits.underBest > 0.0005 && ` · ${limits.underBest.toFixed(2)} s under your best`} · modelled
+                    from {limits.laps.length} laps
+                  </span>
+                </>
+              ) : (
+                <span style={{ color: dim(50) }}>{limitsMissing}</span>
+              )}
+            </span>
+            {limits && (
+              <Fine>
+                A model, not a lap anyone drove. At each place on the lap it allows the hardest you turned, braked and
+                gathered speed there on any of your quickest {limits.laps.length} clean laps, held for a few metres so
+                a kerb strike does not count, then drives your best lap&apos;s line as fast as that allows. The hill is
+                in it. It knows nothing of grip you never used, so it is not the car&apos;s limit or a
+                professional&apos;s lap. Not graded. The whole-lap traces can draw its speed.
+              </Fine>
+            )}
+          </div>
+        )}
       </div>
 
       <div role="list" style={{ display: "flex", flexDirection: "column", boxShadow: `inset 0 1px 0 ${dim(8)}` }}>

@@ -23,6 +23,7 @@ import { CH, dim, INK, MATCHED_BAND_S } from "@/lib/proctor/channels";
 import { nearestCorner, pedal, slipsOn, type Card, type CornerRead, type Pillar } from "@/lib/proctor/card";
 import { activeTarget, type PickTarget } from "@/lib/proctor/carPicker";
 import { gripUsed, NEAR_G, SHORT_G, SMOOTH_SAMPLES, type CornerGripUsed } from "@/lib/proctor/gripUsed";
+import type { LimitsCorner, LimitsLap } from "@/lib/proctor/limits";
 import { cornerSpan } from "@/lib/proctor/lapView";
 import { cornerLabel, cornerName, MAX_NAME } from "@/lib/proctor/cornerNames";
 import { pctAt, sampleAt, unwrapInto } from "@/lib/proctor/scrub";
@@ -749,7 +750,7 @@ function Throttle({ bundle, card, a, b, read, span, apex, cursorAt, onCursor, jo
 
 function Grip({ bundle, card, a, b }: Ctx) {
   const evB = useMemo(() => bundle.events.filter((e) => e.lap_number === card.lapB), [bundle.events, card.lapB]);
-  const { againstLap, cleanLaps, selectedCornerId, dispatch } = useProctor();
+  const { againstLap, cleanLaps, selectedCornerId, dispatch, limits } = useProctor();
   const used = useMemo(
     () => gripUsed(bundle.corners, cleanLaps.map((n) => bundle.traces[n]).filter((t): t is Trace => t != null), a, b),
     [bundle, cleanLaps, a, b],
@@ -832,6 +833,7 @@ function Grip({ bundle, card, a, b }: Ctx) {
         lapB={card.lapB}
         selected={selectedCornerId}
         onPick={(id) => dispatch(pickCorner(bundle.corners, id))}
+        limits={limits}
       />
 
       <More hint="grip vs speed, grip drift, force vs load">
@@ -870,6 +872,7 @@ function GripByCorner({
   lapB,
   selected,
   onPick,
+  limits,
 }: {
   rows: CornerGripUsed[];
   corners: Corner[];
@@ -877,8 +880,11 @@ function GripByCorner({
   lapB: number;
   selected: number | null;
   onPick: (id: number) => void;
+  /** The limits lap, for its time found and slowest speed per corner. */
+  limits: LimitsLap | null;
 }) {
   if (rows.length === 0) return null;
+  const model = new Map((limits?.corners ?? []).map((c) => [c.cornerId, c]));
   const g = (v: number | null) => (v == null ? "—" : `${v.toFixed(2)} g`);
   const laps = rows[0]?.laps ?? 0;
   return (
@@ -892,12 +898,19 @@ function GripByCorner({
           not counted. &ldquo;Most here&rdquo; is the hardest any clean lap this session turned there, and how many
           laps came within {NEAR_G} g of it. It shows the car was turned that hard there, not why: a different line
           turns harder too, and a car sliding wide turns less hard than one that grips.
+          {limits && (
+            <>
+              {" "}&ldquo;Limits lap&rdquo; is how much quicker your limits lap (a model from your quickest{" "}
+              {limits.laps.length} clean laps) is over each corner&apos;s share of the lap than your best lap, and how
+              much faster it is at the corner&apos;s slowest point.
+            </>
+          )}
         </Fine>
       </div>
       <table style={{ width: "100%", maxWidth: 620, borderCollapse: "collapse", fontSize: 12 }}>
         <thead>
           <tr style={{ color: dim(45), fontSize: 10.5, textAlign: "left" }}>
-            {["", `lap ${lapB}`, nameA, "most here"].map((h) => (
+            {["", `lap ${lapB}`, nameA, "most here", ...(limits ? ["limits lap"] : [])].map((h) => (
               <th key={h} style={{ fontWeight: 400, padding: "4px 10px 4px 0" }}>{h}</th>
             ))}
           </tr>
@@ -929,12 +942,26 @@ function GripByCorner({
                     </span>
                   )}
                 </td>
+                {limits && <td>{modelCell(model.get(r.cornerId))}</td>}
               </tr>
             );
           })}
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** The limits lap through one corner: time found, then how much faster at
+ *  its slowest point than the best lap. */
+function modelCell(c: LimitsCorner | undefined) {
+  if (!c) return "—";
+  const dv = (c.minLimits - c.minBest) * 3.6;
+  return (
+    <>
+      {c.gain >= 0.005 ? `${c.gain.toFixed(2)} s` : "level"}
+      {dv >= 0.5 && <span style={{ color: dim(45) }}> · +{dv.toFixed(0)} km/h</span>}
+    </>
   );
 }
 

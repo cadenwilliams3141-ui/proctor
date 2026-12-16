@@ -52,9 +52,10 @@ All four were prototyped in a scratch script over the stored lap traces: 8 sessi
   assumes every corner grips like your best one.
 - **D. A pro's lap (built, 2026-12-11).** Their actual lap, named as theirs.
 
-The table compares each lap with the best lap.
+The table compares each lap with the best lap. These are the **prototype's** numbers, B from every
+clean lap; what was built measures differently (see "Built", at the end).
 
-| Track | Car | Clean laps | Best | A. Joined ideal | B. Your limits, every place | C. Best grip everywhere (P90 / P95 / P98) |
+| Track | Car | Clean laps | Best | A. Joined ideal | B. Your limits, every place (prototype, all laps) | C. Best grip everywhere (P90 / P95 / P98) |
 |---|---|---|---|---|---|---|
 | Road Atlanta | Porsche 911 GT3 R (992) | 24 | 79.600 | 79.184 (−0.5%) | 77.240 (−3.0%) | −4.4% / −4.8% / −5.9% |
 | Road Atlanta | Porsche 911 GT3 R (992) | 4 | 80.900 | 80.105 (−1.0%) | 79.931 (−1.2%) | −4.2% / −4.8% / −6.2% |
@@ -148,5 +149,67 @@ corner, the slowest clean lap's 0.24–0.38 g under.
 5. **"Professional level" means D.** Upload a pro's lap for this car and track. Nothing built from
    your own files should claim it.
 
-**Decision needed:** whether to build 1 and 3. 1 changes the settled join rule (2026-12-12). 3 adds
-the first modelled lap to the product, so it needs a line in decisions.md if chosen.
+**Decided 2026-12-16: build 1 and 3** ("Push and build both"). Both are in docs/decisions.md.
+
+## Built (2026-12-16)
+
+### 1. The matched join
+
+web/lib/proctor/card.ts `idealLap`, `JOIN_KMH = 5`. Each corner still comes whole from one lap and
+the joins are still halfway between corners. Two laps hand over only where their speeds at the join
+were within 5 km/h; of the joinable choices it takes the quickest in total, by a dynamic programme
+round the lap that also closes the loop at the line. Same eight sessions, every clean lap:
+
+| Track | Best | Joined ideal before | Matched join |
+|---|---|---|---|
+| Road Atlanta (24 laps) | 79.600 | 79.184 | 79.199 |
+| Road Atlanta (4) | 80.900 | 80.105 | 80.105 |
+| Long Beach | 86.400 | 85.830 | 85.830 |
+| Mugello | 109.600 | 108.880 | 108.882 |
+| Hungaroring | 106.483 | 106.190 | 106.190 |
+| Miami | 120.683 | 120.266 | 120.266 |
+| VIR | 107.517 | 107.273 | 107.302 |
+| Okayama | 104.833 | 104.542 | 104.614 |
+
+The largest step at a join is now 4.2 km/h (it was 16.3).
+
+### 3. "Your limits lap"
+
+web/lib/proctor/limits.ts, computed in the browser from the session's quickest five clean laps
+(10–29 ms). It shows as a card line under the ideal lap, a dashed speed line in the whole-lap traces
+(behind a "Limits lap" chip), and a "limits lap" column in the Grip tab's per-corner table.
+
+It differs from the prototype in four ways, each found by checking it against the laps:
+
+- **Running medians, not moving averages.** An average spreads a corner exit's drive back into the
+  corner and a brake onset forward onto the straight, and the model used both. Drive and braking go
+  through a 9-sample median; sideways force through a 5-sample one.
+- **Grip at the place itself.** The prototype let each place use the most sideways force from two
+  samples either side, so every corner's edges borrowed its middle. Built: identical laps give back
+  that lap.
+- **Braking read at the speed the step ends on,** the speed the backward pass knows. Read at the
+  start speed, the best lap did not quite fit inside its own braking, and the model was slower than
+  it at up to 0.4% of points.
+- **One lap is enough for a limit.** The proposal (above) wanted a limit on two laps. As built that
+  put the limits lap behind the joined ideal of the same laps in four of eight sessions; a model that
+  recombines more finely than the ideal lap should not be slower than it. The medians do the job the
+  second lap was for: a kerb strike, or a force held for a sample or two at a time, is not grip (a
+  test drives kerb chatter through a turn and checks nothing is found there).
+
+Measured, quickest five clean laps:
+
+| Track | Clean laps | Best | Joined ideal, same 5 laps | Limits lap | From 2 / 3 / 5 / all laps |
+|---|---|---|---|---|---|
+| Road Atlanta | 24 | 79.600 | 79.264 (−0.42%) | 78.939 (−0.83%) | −0.24% / −0.55% / −0.83% / −2.06% |
+| Road Atlanta | 4 | 80.900 | 80.105 (−0.98%) | 80.081 (−1.01%) | −0.23% / −0.51% / −1.01% / — |
+| Long Beach | 19 | 86.400 | 86.002 (−0.46%) | 85.087 (−1.52%) | −0.79% / −1.12% / −1.52% / −3.48% |
+| Mugello | 4 | 109.600 | 108.882 (−0.66%) | 108.844 (−0.69%) | −0.34% / −0.56% / −0.69% / — |
+| Hungaroring | 5 | 106.483 | 106.190 (−0.28%) | 105.602 (−0.83%) | −0.21% / −0.57% / −0.83% / — |
+| Miami | 3 | 120.683 | 120.266 (−0.35%) | 119.018 (−1.38%) | −1.02% / −1.38% / — / — |
+| VIR | 3 | 107.517 | 107.302 (−0.20%) | 106.817 (−0.65%) | −0.39% / −0.65% / — / — |
+| Okayama | 3 | 104.833 | 104.614 (−0.21%) | 104.098 (−0.70%) | −0.29% / −0.70% / — / — |
+
+- Never under the best lap's speed at any point, in any session (closest: 0.00 m/s).
+- At or under the joined ideal of the same laps in all eight.
+- Still grows with the laps it is built from, so it stays held to five, and the card says how many.
+- Still not "professional level": it knows nothing of grip the driver never used. That remains D.

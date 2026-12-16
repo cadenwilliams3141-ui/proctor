@@ -643,35 +643,79 @@ export function gradeOf(value: number, others: number[]): Grade {
 // across clean laps, added up. Every stretch of it was driven by you.
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** Two laps may hand over to each other only where their speeds at the join
+ *  are this close, km/h. Measured 2026-12-15 (docs/coaching/pro-ideal-lap.md):
+ *  unmatched joins stepped up to 16 km/h, a lap no car could drive; held to
+ *  5 km/h the ideal lap was 0–0.07 s slower on eight sessions. */
+export const JOIN_KMH = 5;
+
+/** The joined ideal lap's time and sources. Each corner's share of the lap
+ *  (halfway between corners to halfway between corners) comes whole from one
+ *  clean lap; where consecutive shares come from different laps, the two laps'
+ *  speeds at the join must be within `joinKmh`. Of every choice that keeps to
+ *  that, the quickest in total, found by dynamic programming round the lap.
+ *  Taking every share from one lap always qualifies, so the result is never
+ *  slower than the best lap. */
 export function idealLap(
   corners: Corner[],
   clean: Trace[],
   bestTime: number,
+  joinKmh: number = JOIN_KMH,
 ): IdealLap | null {
   if (clean.length < 2 || corners.length === 0) return null;
   const n = Math.min(...clean.map((t) => t.speed.length));
   const bound = cornerBoundaries(corners, n);
   const last = corners.length - 1;
-  const curves = clean.map((t) => ({ lap: t.lap_number, e: elapsedCurve(t), total: t.lap_time_s }));
-  let time = 0;
-  const sources: { cornerId: number; lap: number }[] = [];
-  corners.forEach((c, i) => {
-    const lo = i === 0 ? bound[last] - n : bound[i - 1];
-    const hi = bound[i];
-    let bestT = Infinity;
-    let bestLap = curves[0].lap;
-    for (const { lap, e, total } of curves) {
+  const L = clean.length;
+  const C = corners.length;
+  const curves = clean.map((t) => ({ lap: t.lap_number, e: elapsedCurve(t), total: t.lap_time_s, v: t.speed }));
+  const shares = corners.map((_, i) => [i === 0 ? bound[last] - n : bound[i - 1], bound[i]] as const);
+  // seg[i][j]: lap j's time over corner i's share, on its own clock.
+  const seg = shares.map(([lo, hi]) =>
+    curves.map(({ e, total }) => {
       const at = (k: number) => (k < 0 ? e[wrap(k, n)] - total : k >= n ? e[wrap(k, n)] + total : e[k]);
-      const seg = at(hi) - at(lo);
-      if (seg < bestT) {
-        bestT = seg;
-        bestLap = lap;
+      return at(hi) - at(lo);
+    }),
+  );
+  const tol = joinKmh / 3.6;
+  // Lap p may hand over to lap j at sample u when their speeds there agree.
+  const joins = (p: number, j: number, u: number) =>
+    p === j || Math.abs(curves[p].v[wrap(u, n)] - curves[j].v[wrap(u, n)]) <= tol;
+
+  let best = Infinity;
+  let bestPath: number[] = [];
+  for (let j0 = 0; j0 < L; j0++) {
+    // cost[j]: quickest time through shares 0..i ending on lap j; from[i][j]: its lap at i-1.
+    let cost = curves.map((_, j) => (j === j0 ? seg[0][j0] : Infinity));
+    const from: number[][] = [new Array(L).fill(-1)];
+    for (let i = 1; i < C; i++) {
+      const u = shares[i][0];
+      const next = new Array<number>(L).fill(Infinity);
+      const back = new Array<number>(L).fill(-1);
+      for (let j = 0; j < L; j++) {
+        for (let p = 0; p < L; p++) {
+          if (cost[p] === Infinity || !joins(p, j, u)) continue;
+          const c = cost[p] + seg[i][j];
+          if (c < next[j]) {
+            next[j] = c;
+            back[j] = p;
+          }
+        }
       }
+      cost = next;
+      from.push(back);
     }
-    time += bestT;
-    sources.push({ cornerId: c.id, lap: bestLap });
-  });
-  return { time, underBest: Math.max(0, bestTime - time), sources };
+    // Round the lap: the last share hands back to the first one's lap.
+    for (let p = 0; p < L; p++) {
+      if (cost[p] === Infinity || !joins(p, j0, shares[0][0]) || !(cost[p] < best)) continue;
+      best = cost[p];
+      const path = [p];
+      for (let i = C - 1; i > 0; i--) path.unshift(from[i][path[0]]);
+      bestPath = path;
+    }
+  }
+  const sources = corners.map((c, i) => ({ cornerId: c.id, lap: curves[bestPath[i]].lap }));
+  return { time: best, underBest: Math.max(0, bestTime - best), sources };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -1547,3 +1547,63 @@ Caden picked both ("Push and build both"), and main moved to f2ea5c4 first.
   lap 17").
 - The limits lap per corner could name the lap each place's limit came from. limits.ts knows it but
   does not return it yet.
+
+---
+
+## 2026-12-16 (later) · Parser readiness, "Since last session", a quieter card
+
+Caden asked for three things before testing with a fresh file: make sure the parser is ready, build
+the "did it help" view, and declutter the Lap screen.
+
+**Parser readiness**
+- `python -I parser/check_ibt.py "<file.ibt>" [--json out.json]` checks one file end to end. It covers:
+  - the header against the golden files, and the core and optional channels;
+  - each session's meta, and its laps (repeated numbers, implausible times, line-timed or not);
+  - the 1000-point grid, elapsed time, GPS and surface;
+  - every module's state, and that its JSON goes into Postgres (no NaN);
+  - corners, and the known-good Long Beach numbers.
+  It exits 1 on any FAIL. Code: `proctor_parser/check.py`, 7 tests.
+- The known-good Long Beach numbers in CLAUDE.md are asserted now, not only written down:
+  `check.KNOWN_GOOD` holds them and `test_golden_module_readings` checks them when the file is on the
+  machine.
+  - They were never asserted before. The first run on the real file may show one was measured
+    another way; the check names which reading differs and by how much.
+- A render-service test keeps the check's trace columns equal to the ingest's.
+- Run on a realistic synthetic Road Atlanta file: 0 fail, 3 warn (no surface channels), 10 laps
+  timed at the line, 12 corners, 343 KB of payload, 0.3 s.
+
+**Since last session** (`lib/proctor/since.ts`, panel "Since last session", added from Panels)
+- It compares the session before this one in the same car and layout with this one, through this
+  session's corners. For each corner:
+  - *typical* is the median of the clean laps through it (it needs 3);
+  - *lost* is the typical lap's time there minus the quickest lap's time there that day.
+- It lists up to 3 corners that lost most last time (each at least 0.02 s), with what the typical and
+  quickest laps did there now. Then it gives the total over those corners against the rest.
+- It says what changed, never that the card changed it; the (i) names practice, setup, track and
+  weather.
+  - Each missing case says why: first session here, laps not read, too few clean laps, or nothing
+    cost much.
+- History reads are shared now (`historyCache.ts`, kept 60 s), so this panel and Corner history make
+  one request between them.
+
+**Declutter**
+- Report card:
+  - Five per-row (i)s and five chevrons gone. One footer (i) carries the grade scale and how each line
+    is measured; a row's click still opens its tab.
+  - The ideal and limits laps share one row of two figures with one (i). The limits figure still says
+    it is a model and of how many laps.
+  - "Went well: none" is no longer printed.
+- Grip table: "· 2 laps" moved into the cell's hover.
+- The card went from seven (i)s to three.
+
+**Checked**
+- Parser 206 collected (199 pass, 7 golden skip), render service 79, web 576 (5 since, 2 history
+  cache). tsc clean, `next build` passes.
+- Screenshots on a production build, with a mocked history: Road Atlanta's early clean laps stand in
+  for the session before. No console errors, one history request.
+- Uploader untouched.
+
+**Next**
+- Caden's file: run the check on it first. If it is a golden file, re-measure the pace number and
+  correct CLAUDE.md.
+- "Since last session" is not in any preset yet; it fits Track-first once the card is shorter.

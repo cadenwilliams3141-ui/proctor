@@ -895,8 +895,8 @@ function GripByCorner({
         <span style={{ flex: 1 }} />
         <Fine>
           The peak sideways force through each corner, averaged over {SMOOTH_SAMPLES} samples so a kerb strike is
-          not counted. &ldquo;Most here&rdquo; is the hardest any clean lap this session turned there, and how many
-          laps came within {NEAR_G} g of it. It shows the car was turned that hard there, not why: a different line
+          not counted. &ldquo;Most here&rdquo; is the hardest any clean lap this session turned there, and which lap; hover
+          it for how many laps came within {NEAR_G} g of it. It shows the car was turned that hard there, not why: a different line
           turns harder too, and a car sliding wide turns less hard than one that grips.
           {limits && (
             <>
@@ -933,14 +933,9 @@ function GripByCorner({
                 <td style={{ padding: "6px 10px 6px 0", fontFamily: "var(--font-body)" }}>{c ? cornerName(c) : r.cornerId}</td>
                 <td style={{ color: short ? CH.loss : undefined }}>{g(r.b)}</td>
                 <td>{g(r.a)}</td>
-                <td>
+                <td title={r.near > 1 ? `${r.near} laps came within ${NEAR_G} g of this` : undefined}>
                   {g(r.most)}
-                  {r.mostLap != null && (
-                    <span style={{ color: dim(45) }}>
-                      {" "}lap {r.mostLap}
-                      {r.near > 1 ? ` · ${r.near} laps` : ""}
-                    </span>
-                  )}
+                  {r.mostLap != null && <span style={{ color: dim(45) }}> lap {r.mostLap}</span>}
                 </td>
                 {limits && <td>{modelCell(model.get(r.cornerId))}</td>}
               </tr>

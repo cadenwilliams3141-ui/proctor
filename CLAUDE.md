@@ -72,10 +72,15 @@ copy the repo entries across, and restore the old wording (`git show 3b3625f:CLA
   **69** pedal noise spikes; pace improved 0.213s first-5→last-5 clean laps while ~31 L burned
   (measured on tick-counted lap times; laps are timed at the line since 2026-12-15, so this moves by a
   few ms. Re-measure with the fixtures and correct it here).
+  Since 2026-12-16 these are asserted, not just written down: `check.KNOWN_GOOD` holds them and
+  `test_golden_module_readings` checks them whenever the Long Beach file is on the machine. Change
+  them in both places.
+- Any new .ibt, before it goes near the app: `python -I parser/check_ibt.py "<file.ibt>"`. It reports
+  the header, core channels, laps, grid, modules, JSON and the golden numbers, and exits 1 on a FAIL.
 - If you change the parser or a module, RE-RUN `cd parser && python -m pytest tests -q`
-  (**198 collected: 192 pass, 6 golden skip** without the .ibt fixtures on the machine) AND
-  `cd web && npx vitest run` (**569 tests**). If you touch /render-service, also
-  `cd render-service && PYTHONPATH=../parser python -m pytest tests -q` (**78 pass**; needs
+  (**206 collected: 199 pass, 7 golden skip** without the .ibt fixtures on the machine) AND
+  `cd web && npx vitest run` (**576 tests**). If you touch /render-service, also
+  `cd render-service && PYTHONPATH=../parser python -m pytest tests -q` (**79 pass**; needs
   render-service/requirements.txt installed, psycopg included). If you touch /uploader, also
   `cd uploader && python -m pytest tests -q` (**17 pass**; needs requests and watchdog).
   If these numbers move, you broke something.

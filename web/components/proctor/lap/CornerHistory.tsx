@@ -29,7 +29,7 @@ import Fine from "@/components/proctor/lap/Fine";
 import { CH, CONTEXT_INK, INK, dim, inkA } from "@/lib/proctor/channels";
 import { MIN_SPREAD_LAPS, fmtMid, spreadCeiling, spreadOf, swarmLanes } from "@/lib/proctor/consistency";
 import { cornerLabel } from "@/lib/proctor/cornerNames";
-import { data } from "@/lib/proctor/data-source";
+import { loadHistoryShared } from "@/lib/proctor/historyCache";
 import { fmtDay, kmh } from "@/lib/proctor/format";
 import {
   SPREAD_LAP_LIMIT,
@@ -65,7 +65,7 @@ export default function CornerHistory() {
   useEffect(() => {
     if (!sessionId || reference) return;
     let live = true;
-    data.loadHistory(sessionId).then(
+    loadHistoryShared(sessionId).then(
       (history) => live && setLoad({ id: sessionId, history }),
       (e: unknown) => live && setLoad({ id: sessionId, error: e instanceof Error ? e.message : String(e) }),
     );

@@ -12,6 +12,14 @@ from pathlib import Path
 import pytest
 
 from proctor_parser import IbtFile, parse_ibt
+from proctor_parser.analysis import compute_all
+from proctor_parser.check import (
+    GOLDEN_HEADERS,
+    KNOWN_GOOD,
+    compare_known_good,
+    golden_readings,
+    main_session,
+)
 
 SEARCH_DIRS = [
     Path(os.environ.get("PROCTOR_FIXTURE_DIR", "")),
@@ -23,16 +31,9 @@ SEARCH_DIRS = [
 
 # Keyed by exact filename: track-name tokens are ambiguous (the telemetry
 # folder holds many sessions per track) and each golden number belongs to one
-# specific verified file.
-GOLDEN = {
-    "porsche992rgt3_roadatlanta full 2026-07-16 21-19-03.ibt":
-        dict(num_vars=287, buf_len=1104, tick_rate=60, records=52458),
-    "porsche992rgt3_mugello gp 2026-07-09 21-57-07.ibt":
-        dict(num_vars=287, buf_len=1104, tick_rate=60, records=48955),
-    "porsche718gt4_longbeach 2026-01-26 13-42-30.ibt":
-        dict(num_vars=285, buf_len=1099, tick_rate=60, records=124215,
-             wear_masked=True),
-}
+# specific verified file. The values live in proctor_parser/check.py, which the
+# one-command file check (check_ibt.py) reads too.
+GOLDEN = GOLDEN_HEADERS
 
 
 def find_fixture(filename: str) -> Path | None:
@@ -84,3 +85,22 @@ def test_golden_parse(token):
         assert lap.grid["elapsed_s"][-1] < lap.lap_time_s
     # First lap of the file is never valid (out lap by definition).
     assert all_laps[0].is_valid is False
+
+
+@pytest.mark.parametrize("token", list(KNOWN_GOOD))
+def test_golden_module_readings(token):
+    """CLAUDE.md's regression tripwire, asserted: brake ceiling, pedal noise
+    spikes, left-foot braking and the pace trend on the known-good file.
+
+    These were prose until 2026-12-16, checked only when someone remembered.
+    A deliberate change that moves one: re-measure, and update it in
+    proctor_parser/check.py KNOWN_GOOD and CLAUDE.md in the same commit."""
+    path = find_fixture(token)
+    if path is None:
+        pytest.skip(f"fixture file for '{token}' not present on this machine")
+    sessions = parse_ibt(IbtFile.from_path(path))
+    readings = golden_readings(compute_all(sessions[main_session(sessions)]))
+    results = compare_known_good(readings, KNOWN_GOOD[token])
+    failed = [text for level, text in results if level != "OK"]
+    assert failed == [], "; ".join(failed)
+    assert readings["left_foot_braking"] is True

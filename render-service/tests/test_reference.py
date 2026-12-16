@@ -264,3 +264,13 @@ def test_health_says_the_service_keeps_reference_laps():
     from app.main import health
 
     assert health()["reference_laps"] is True
+
+
+def test_the_file_check_knows_the_columns_the_ingest_writes():
+    """parser/check_ibt.py checks each lap's grid against the columns this
+    service writes; the two lists must not drift apart."""
+    from proctor_parser.check import NULLABLE_TRACE_COLUMNS, TRACE_COLUMNS
+
+    assert TRACE_COLUMNS == ingest.TRACE_COLUMNS
+    # The nullable ones are the ones 001/008/009 left nullable; the rest are NOT NULL.
+    assert NULLABLE_TRACE_COLUMNS == {"abs_active", "elapsed_s", "surface"}

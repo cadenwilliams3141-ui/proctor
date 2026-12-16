@@ -11,6 +11,35 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
+## 2026-12-16 · "Since last session" reads the typical lap, not the best · Active
+
+**Decision.** The "did it help" view compares the session before this one (same car, same layout)
+with this one, at the corners where the *typical* lap lost most last time.
+- Typical is the median of clean laps through a corner (it needs 3).
+- Lost is typical minus the quickest lap through that corner that day.
+- It lists up to 3 such corners (at least 0.02 s each), and shows the typical and quickest change at
+  each.
+
+**Why.** A best lap moves by luck as much as by learning. The median clean lap is what a driver
+does every lap, so a corner fixed by practice shows there first. Reading both sessions through this
+session's corners keeps it one driver against themselves at the same places. It reports what
+changed and never claims the card caused it: setup, track and weather move these too, and the (i)
+says so. Explained in `lib/proctor/since.ts` and the build log (2026-12-16, later).
+
+---
+
+## 2026-12-16 · Declutter: one (i) per block, not per row · Active
+
+**Decision.** The report card keeps one (i) for the pillar lines (the grade scale plus how each
+line is measured) and one for the ideal and limits laps together. The per-row (i)s and chevrons are
+gone, and "Went well" shows only when a corner went well.
+
+**Why.** Seven icons on one card read as noise, and the chevrons repeated the row's own click. The
+fine print is unchanged, one click away. The grade scale still sits in the (i) beside the grades,
+as the 2026-12 redesign requires.
+
+---
+
 ## 2026-12-16 · "Your limits lap": the first modelled lap, labelled as one · Active
 
 **Decision.** The card shows a second number under the ideal lap: "Limits lap", a model built only

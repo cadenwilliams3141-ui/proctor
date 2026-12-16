@@ -11,8 +11,6 @@
  *
  * Clicking a line opens its tab on the corner the sentence is about. */
 
-import { ChevronRight } from "lucide-react";
-
 import AgainstPicker from "@/components/proctor/lap/AgainstPicker";
 import Fine from "@/components/proctor/lap/Fine";
 import { cornerName } from "@/lib/proctor/cornerNames";
@@ -29,7 +27,7 @@ import {
   type PillarLine,
 } from "@/lib/proctor/card";
 import { fmtLap } from "@/lib/proctor/format";
-import type { LimitsLap } from "@/lib/proctor/limits";
+import { LIMITS_LAPS, type LimitsLap } from "@/lib/proctor/limits";
 import { mixHex } from "@/lib/proctor/lapView";
 
 export const PILLAR_LABEL: Record<Pillar, string> = {
@@ -196,64 +194,13 @@ export default function ReportCard({
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 12.5, lineHeight: 1.5 }}>
-        <div style={{ color: dim(78) }} title={`Corners where this lap matched or beat ${nameA}`}>
-          <span style={{ color: CH.gain, fontWeight: 500 }}>Went well: </span>
-          {well.length > 0 ? listOf(well) : "none"}
-        </div>
-        <div style={{ color: dim(78), display: "flex", gap: 8, alignItems: "flex-start" }}>
-          <span style={{ flex: 1 }}>
-            {card.ideal ? (
-              <>
-                <span style={{ fontWeight: 500, color: "var(--color-text)" }}>Ideal lap </span>
-                <span className="num">{fmtLap(card.ideal.time)}</span>
-                {card.ideal.underBest > 0.0005 && (
-                  <span className="num" style={{ color: dim(55) }}>
-                    {" "}
-                    · {card.ideal.underBest.toFixed(2)} s under your best
-                  </span>
-                )}
-              </>
-            ) : (
-              <span style={{ color: dim(50) }}>{card.idealMissing}</span>
-            )}
-          </span>
-          {card.ideal && (
-            <Fine>
-              Your quickest version of every corner this session, joined up. Each corner runs from halfway along the
-              straight before it to halfway along the straight after, so the pieces join with no gap and no overlap.
-              Two laps only hand over where they were within {JOIN_KMH} km/h of each other, so no join is a jump
-              the car could not make; of those choices, the quickest in total. It is a lap you drove in pieces, not
-              one you drove.
-            </Fine>
-          )}
-        </div>
-        {(limits || limitsMissing) && (
-          <div style={{ color: dim(78), display: "flex", gap: 8, alignItems: "flex-start" }}>
-            <span style={{ flex: 1 }}>
-              {limits ? (
-                <>
-                  <span style={{ fontWeight: 500, color: "var(--color-text)" }}>Limits lap </span>
-                  <span className="num">{fmtLap(limits.time)}</span>
-                  <span className="num" style={{ color: dim(55) }}>
-                    {limits.underBest > 0.0005 && ` · ${limits.underBest.toFixed(2)} s under your best`} · modelled
-                    from {limits.laps.length} laps
-                  </span>
-                </>
-              ) : (
-                <span style={{ color: dim(50) }}>{limitsMissing}</span>
-              )}
-            </span>
-            {limits && (
-              <Fine>
-                A model, not a lap anyone drove. At each place on the lap it allows the hardest you turned, braked and
-                gathered speed there on any of your quickest {limits.laps.length} clean laps, held for a few metres so
-                a kerb strike does not count, then drives your best lap&apos;s line as fast as that allows. The hill is
-                in it. It knows nothing of grip you never used, so it is not the car&apos;s limit or a
-                professional&apos;s lap. Not graded. The whole-lap traces can draw its speed.
-              </Fine>
-            )}
+        {well.length > 0 && (
+          <div style={{ color: dim(78) }} title={`Corners where this lap matched or beat ${nameA}`}>
+            <span style={{ color: CH.gain, fontWeight: 500 }}>Went well: </span>
+            {listOf(well)}
           </div>
         )}
+        <Targets card={card} limits={limits} limitsMissing={limitsMissing} />
       </div>
 
       <div role="list" style={{ display: "flex", flexDirection: "column", boxShadow: `inset 0 1px 0 ${dim(8)}` }}>
@@ -271,13 +218,20 @@ export default function ReportCard({
         <span style={{ flex: 1 }}>
           {card.gradesMissing ?? `Ranked among your ${cleanCount} clean laps.`}
         </span>
-        <Fine label="How grades work">
-          A grade is this lap&apos;s place among your own clean laps of this
-          session, never a standard. The quickest fifth gets A, then B, C, D,
-          and the slowest fifth F. Braking, steering and throttle rank by time
-          in that phase; grip ranks by slips, fewest first. Line has no grade:
-          a wider or tighter line is not better or worse by itself. Grades
-          need {MIN_GRADED_LAPS} clean laps.
+        <Fine label="How grades and lines are measured" width={360}>
+          <span style={{ display: "block" }}>
+            A grade is this lap&apos;s place among your own clean laps of this session, never a standard. The quickest
+            fifth gets A, then B, C, D, and the slowest fifth F. Braking, steering and throttle rank by time in that
+            phase; grip ranks by slips, fewest first. Line has no grade: a wider or tighter line is not better or worse
+            by itself. Grades need {MIN_GRADED_LAPS} clean laps.
+          </span>
+          {card.lines.map((l) => (
+            <span key={l.pillar} style={{ display: "block", marginTop: 8 }}>
+              <b style={{ fontWeight: 500, color: "var(--color-text)" }}>{PILLAR_LABEL[l.pillar]}.</b>{" "}
+              {FINE[l.pillar]}
+            </span>
+          ))}
+          <span style={{ display: "block", marginTop: 8 }}>Click a line to open its tab on that corner.</span>
         </Fine>
       </div>
     </section>
@@ -299,7 +253,7 @@ function Row({ line, active, onClick }: { line: PillarLine; active: boolean; onC
            one-line width before `1fr` gets any, so a long sub-label
            ("widest gap to your best line on 16 Jul", or a reference
            driver's name) squeezed the sentence to one word a line. */
-        gridTemplateColumns: "26px 70px 1fr fit-content(128px) 17px 14px",
+        gridTemplateColumns: "26px 70px 1fr fit-content(128px)",
         alignItems: "center",
         gap: 10,
         padding: "9px 6px",
@@ -321,8 +275,82 @@ function Row({ line, active, onClick }: { line: PillarLine; active: boolean; onC
         </span>
         {line.mark.sub && <span style={{ display: "block", fontSize: 10.5, color: dim(42) }}>{line.mark.sub}</span>}
       </span>
-      <Fine>{FINE[line.pillar]}</Fine>
-      <ChevronRight size={14} strokeWidth={1.7} color={dim(35)} />
+    </div>
+  );
+}
+
+/** The ideal lap and the limits lap side by side, each as its time and how far
+ * under the best lap it is. One (i) explains both; a missing one says why. */
+function Targets({
+  card,
+  limits,
+  limitsMissing,
+}: {
+  card: Card;
+  limits: LimitsLap | null;
+  limitsMissing: string | null;
+}) {
+  const cells = [
+    { key: "ideal", label: "Ideal lap", time: card.ideal?.time ?? null, under: card.ideal?.underBest ?? 0 },
+    ...(limits || limitsMissing
+      ? [
+          {
+            key: "limits",
+            label: limits ? `Limits lap · model of ${limits.laps.length}` : "Limits lap",
+            time: limits?.time ?? null,
+            under: limits?.underBest ?? 0,
+          },
+        ]
+      : []),
+  ];
+  const missing = [card.ideal ? null : card.idealMissing, limits ? null : limitsMissing].filter(
+    (m): m is string => !!m,
+  );
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+      <div style={{ display: "flex", gap: 18, alignItems: "flex-end" }}>
+        {cells.map((c) => (
+          <div key={c.key} style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 10.5, color: dim(45) }}>{c.label}</div>
+            {c.time != null ? (
+              <div className="num" style={{ fontSize: 13.5, color: "var(--color-text)" }}>
+                {fmtLap(c.time)}
+                {c.under > 0.0005 && (
+                  <span style={{ fontSize: 11.5, color: dim(55) }}> −{c.under.toFixed(2)} s</span>
+                )}
+              </div>
+            ) : (
+              <div style={{ fontSize: 13.5, color: dim(40) }}>–</div>
+            )}
+          </div>
+        ))}
+        <span style={{ flex: 1 }} />
+        <Fine label="About the ideal and limits laps" width={340}>
+          <span style={{ display: "block" }}>
+            Both are against your best lap: the small number is how much quicker each is.
+          </span>
+          <span style={{ display: "block", marginTop: 8 }}>
+            <b style={{ fontWeight: 500, color: "var(--color-text)" }}>Ideal lap.</b> Your quickest version of every
+            corner this session, joined up. Each corner runs from halfway along the straight before it to halfway
+            along the straight after, so the pieces join with no gap and no overlap. Two laps only hand over where they
+            were within {JOIN_KMH} km/h of each other, so no join is a jump the car could not make; of those choices,
+            the quickest in total. It is a lap you drove in pieces, not one you drove.
+          </span>
+          <span style={{ display: "block", marginTop: 8 }}>
+            <b style={{ fontWeight: 500, color: "var(--color-text)" }}>Limits lap.</b> A model, not a lap anyone
+            drove. At each place on the lap it allows the hardest you turned, braked and gathered speed there on any
+            of your quickest {limits ? limits.laps.length : LIMITS_LAPS} clean laps, held for a few metres so a kerb strike
+            does not count, then drives your best lap&apos;s line as fast as that allows. The hill is in it. It knows
+            nothing of grip you never used, so it is not the car&apos;s limit or a professional&apos;s lap. Not
+            graded. The whole-lap traces can draw its speed.
+          </span>
+        </Fine>
+      </div>
+      {missing.map((m) => (
+        <div key={m} style={{ fontSize: 11.5, color: dim(50) }}>
+          {m}
+        </div>
+      ))}
     </div>
   );
 }

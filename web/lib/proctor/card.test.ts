@@ -11,7 +11,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { buildCard, gradeOf, idealLap, readCorners } from "./card";
+import { brakingSentence, buildCard, gradeOf, idealLap, readCorners } from "./card";
 import type { Corner, Trace, TrackEvent } from "./types";
 
 const N = 1000;
@@ -428,5 +428,100 @@ describe("readCorners, a bend lifted through", () => {
     const plain = readCorners([corner], a, b, LEN / N).reads[0];
     const lifted = readCorners([bend], a, b, LEN / N).reads[0];
     expect(plain.minSpeedA).toBeLessThan(lifted.minSpeedA - 1);
+  });
+});
+
+describe("readCorners and the card, a corner taken on the throttle", () => {
+  // Neither lap braked, so the lift is how each slowed for it: it stands in for
+  // the braking zone, and the sentence is about the lift.
+  const onThrottle = (lapNumber: number, liftOn: number | null, depth: number, vMin: number): Trace => {
+    const t = lap({ lap: lapNumber, brakeOn: 0.4, vMin: 22, pickup: 0.52, full: 0.6 });
+    const speed = t.speed.map((_, i) => {
+      const p = i / N;
+      if (liftOn == null) return 60;
+      if (p >= liftOn && p <= 0.5) return 60 - ((60 - vMin) * (p - liftOn)) / (0.5 - liftOn);
+      if (p > 0.5 && p <= 0.6) return vMin + ((60 - vMin) * (p - 0.5)) / 0.1;
+      return 60;
+    });
+    const throttle = speed.map((_, i) => (liftOn != null && i / N >= liftOn && i / N < 0.52 ? depth : 1));
+    const off = speed.map(() => 0);
+    return retimed({ ...t, speed, throttle, brake: off, brake_raw: off });
+  };
+
+  it("a lap that lifted sooner: the best lap lifted later, and the lift is timed as the way in", () => {
+    const a = onThrottle(5, 0.46, 0.4, 50);
+    const b = onThrottle(9, 0.44, 0.4, 49);
+    const { reads, split, lapDelta } = readCorners([corner], a, b, LEN / N);
+    const r = reads[0];
+    expect(r.brakeAtA).toBeNull();
+    expect(r.liftAtA! - r.liftAtB!).toBeCloseTo(60, 0);
+    expect(r.braking).toBeGreaterThan(0);
+    expect(split.braking + split.mid + split.exit + split.straights).toBeCloseTo(lapDelta, 9);
+    expect(brakingSentence(reads).say).toMatch(/^Your best lap lifted 60 m later into /);
+  });
+
+  it("a best lap that stayed flat says so", () => {
+    const a = onThrottle(5, null, 1, 60);
+    const b = onThrottle(9, 0.45, 0.5, 52);
+    const r = readCorners([corner], a, b, LEN / N).reads[0];
+    expect(r.liftAtA).toBeNull();
+    expect(r.liftAtB).not.toBeNull();
+    expect(brakingSentence([r]).say).toMatch(/^Your best lap stayed flat through /);
+  });
+
+  it("a lift at the same place but deeper reads as throttle kept", () => {
+    const a = onThrottle(5, 0.45, 0.7, 54);
+    const b = onThrottle(9, 0.45, 0.4, 50);
+    const { reads } = readCorners([corner], a, b, LEN / N);
+    expect(reads[0].leastThrottleA).toBeCloseTo(0.7, 9);
+    expect(brakingSentence(reads).say).toMatch(/^Your best lap kept 30% more throttle through /);
+  });
+
+  it("a corner either lap braked for has no lift reading", () => {
+    const r = readCorners([corner], best, early, LEN / N).reads[0];
+    expect([r.liftAtA, r.liftAtB, r.leastThrottleA, r.leastThrottleB]).toEqual([null, null, null, null]);
+  });
+});
+
+describe("a best lap that lifted after the turn did not stay flat", () => {
+  it("is not called flat", () => {
+    const flatIn = (lapNumber: number, liftFrom: number, depth: number, vMin: number): Trace => {
+      const t = lap({ lap: lapNumber, brakeOn: 0.4, vMin: 22, pickup: 0.52, full: 0.6 });
+      const speed = t.speed.map((_, i) => (i / N > 0.45 && i / N < 0.55 ? vMin : 60));
+      const throttle = speed.map((_, i) => (i / N >= liftFrom && i / N < liftFrom + 0.02 ? depth : 1));
+      const off = speed.map(() => 0);
+      return retimed({ ...t, speed, throttle, brake: off, brake_raw: off });
+    };
+    // Lap A's only lift is past the corner's apex, so none is found on the way
+    // in; it still was not flat through the corner.
+    const a = flatIn(5, 0.56, 0.3, 58);
+    const b = flatIn(9, 0.45, 0.5, 55);
+    const r = readCorners([corner], a, b, LEN / N).reads[0];
+    expect(r.liftAtA).toBeNull();
+    expect(r.leastThrottleA).toBeCloseTo(0.3, 9);
+    expect(brakingSentence([r]).say).not.toMatch(/stayed flat/);
+  });
+});
+
+describe("a lap that lifted twice into a corner", () => {
+  it("is read by its deeper lift, not the correction nearest the apex", () => {
+    const shaped = (lapNumber: number, lifts: [number, number, number][], vMin: number): Trace => {
+      const t = lap({ lap: lapNumber, brakeOn: 0.4, vMin: 22, pickup: 0.52, full: 0.6 });
+      const speed = t.speed.map((_, i) => (i / N > 0.45 && i / N < 0.55 ? vMin : 60));
+      const throttle = speed.map((_, i) => {
+        const p = i / N;
+        const hit = lifts.find(([a, b]) => p >= a && p < b);
+        return hit ? hit[2] : 1;
+      });
+      const off = speed.map(() => 0);
+      return retimed({ ...t, speed, throttle, brake: off, brake_raw: off });
+    };
+    // Both laps lift right off at 0.44. Lap B goes back to full, then eases
+    // to 55% once more just before the apex.
+    const a = shaped(5, [[0.44, 0.5, 0]], 50);
+    const b = shaped(9, [[0.44, 0.46, 0], [0.48, 0.5, 0.55]], 49);
+    const r = readCorners([corner], a, b, LEN / N).reads[0];
+    expect(r.liftAtB! - r.liftAtA!).toBeCloseTo(0, 0);
+    expect(brakingSentence([r]).say).not.toMatch(/lifted \d+ m/);
   });
 });

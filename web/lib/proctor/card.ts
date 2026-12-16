@@ -41,6 +41,10 @@ const FULL_HOLD = 3;
 export const NOTICE_METRES = 5;
 const MIN_LOCK_DEG = 5;
 const MIN_KMH = 1;
+/** Least-throttle difference through a lift worth a sentence, percentage points. */
+const MIN_THROTTLE_PCT = 10;
+/** Never under this through a corner: flat. A lift is the brake run's 10% the other way. */
+const FLAT = 1 - BRAKE_ON;
 /** A line gap at an apex under this is "matched". Quoted by the stretch read. */
 export const MIN_OFFSET_M = 0.3;
 
@@ -90,6 +94,14 @@ export interface CornerRead {
   /** Where each lap started braking, metres from the lap start. null: no braking. */
   brakeAtA: number | null;
   brakeAtB: number | null;
+  /** For a corner neither lap braked for: where each lap let the throttle up
+   *  on its way into the turn, metres (null: no lift there), and the least
+   *  throttle it used anywhere in the corner (0–1). All four are null when
+   *  either lap braked, because then brakeAt is the reading. */
+  liftAtA: number | null;
+  liftAtB: number | null;
+  leastThrottleA: number | null;
+  leastThrottleB: number | null;
   /** Throttle back on and fully open after the slowest point, metres. */
   pickupAtA: number | null;
   pickupAtB: number | null;
@@ -200,6 +212,14 @@ export function pedal(t: Trace): number[] {
   return t.brake_raw.some((v) => v > 0) ? t.brake_raw : t.brake;
 }
 
+/** The smallest value of `v` over [from, to] (unwrapped indices). */
+function least(v: number[], from: number, to: number): number {
+  const n = v.length;
+  let lo = Infinity;
+  for (let i = from; i <= to; i++) lo = Math.min(lo, v[wrap(i, n)]);
+  return lo;
+}
+
 export function argMin(v: number[], from: number, to: number): number {
   const n = v.length;
   let best = from;
@@ -239,6 +259,23 @@ export function brakeRun(b: number[], lo: number, apex: number, hi: number): { o
   let off = last;
   while (off + 1 <= hi && b[wrap(off + 1, n)] >= BRAKE_HOLD) off++;
   return { on, off, onAt: crossing(b, on, BRAKE_HOLD, lo) };
+}
+
+/** The lift a lap slowed for a corner with: the run around its DEEPEST let-up
+ *  in [lo, apex], not the run nearest the apex as for a brake. A lap that
+ *  lifted right off, went back to full and then eased once more before the
+ *  turn slowed with the first lift; the second is a correction. `lift` is
+ *  1 − throttle, so the brake run's levels read as throttle under 90% and 95%. */
+export function liftRun(lift: number[], lo: number, apex: number, hi: number): { on: number; off: number; onAt: number } | null {
+  const n = lift.length;
+  let deep = -1;
+  for (let i = lo; i <= apex; i++) if (deep < lo || lift[wrap(i, n)] > lift[wrap(deep, n)]) deep = i;
+  if (deep < lo || !(lift[wrap(deep, n)] >= BRAKE_ON)) return null;
+  let on = deep;
+  while (on - 1 >= lo && lift[wrap(on - 1, n)] >= BRAKE_HOLD) on--;
+  let off = deep;
+  while (off + 1 <= hi && lift[wrap(off + 1, n)] >= BRAKE_HOLD) off++;
+  return { on, off, onAt: crossing(lift, on, BRAKE_HOLD, lo) };
 }
 
 /** The first sample from `from` where `v` is at least `level` for `hold`
@@ -295,7 +332,10 @@ export function lockInto(v: number[], from: number, to: number, dir: Corner["dir
  *  corner window can open hundreds of metres before anyone brakes (Road
  *  Atlanta's first corner opened 0.08 into the lap and the brakes came on at
  *  0.19), and a slower run down that approach is not braking. It is left to
- *  the straights. A corner neither lap braked for has no braking zone. */
+ *  the straights. A corner neither lap braked for is slowed for with the
+ *  throttle, so its lift stands in: from where the first lap came off full
+ *  throttle to where lap A was back on it (lap B's, if A stayed flat). A corner
+ *  both laps took flat has no braking zone. */
 export function readCorners(
   corners: Corner[],
   a: Trace,
@@ -319,6 +359,9 @@ export function readCorners(
   const last = corners.length - 1;
   const pa = pedal(a);
   const pb = pedal(b);
+  // How far the throttle was let up: a brake run on this finds a lift.
+  const la = a.throttle.map((v) => 1 - v);
+  const lb = b.throttle.map((v) => 1 - v);
   // Unwrapped on purpose: only differences between two laps are ever printed,
   // and a difference taken across the start/finish line must not jump a lap.
   const m = (i: number | null) => (i == null || metresPerSample == null ? null : i * metresPerSample);
@@ -342,15 +385,26 @@ export function readCorners(
     const foundB = brakeRun(pb, lo, apexB, to);
     // Braking points far apart are for different turns: not compared.
     const runB = runA && foundB && Math.abs(runA.on - foundB.on) > PAIR_SAMPLES ? null : foundB;
+    // Neither lap braked: the lift is how each slowed for it, read like a
+    // brake run on how far the throttle was let up (liftRun).
+    // Searched back from the corner's own apex as well as each lap's slowest
+    // point: a lap that stayed flat has no slowest point to speak of.
+    const lifted = runA == null && runB == null && foundB == null;
+    const turn = lifted ? apexIndex(corner, from, to, n) : 0;
+    const liftA = lifted ? liftRun(la, lo, Math.max(apexA, turn), to) : null;
+    const foundLiftB = lifted ? liftRun(lb, lo, Math.max(apexB, turn), to) : null;
+    const liftB = liftA && foundLiftB && Math.abs(liftA.on - foundLiftB.on) > PAIR_SAMPLES ? null : foundLiftB;
+    const slowA = runA ?? liftA;
+    const slowB = runA || runB || foundB ? runB : liftB;
     const pickA = firstCrossing(a.throttle, apexA, hi, PICKUP);
     const pickB = firstCrossing(b.throttle, apexB, hi, PICKUP);
     const fullA = firstCrossing(a.throttle, apexA, hi, FULL, FULL_HOLD);
     const fullB = firstCrossing(b.throttle, apexB, hi, FULL, FULL_HOLD);
 
     // Cuts, kept in order and inside the corner's own share.
-    const firstOn = runA && runB ? Math.min(runA.on, runB.on) : (runA ?? runB)?.on;
+    const firstOn = slowA && slowB ? Math.min(slowA.on, slowB.on) : (slowA ?? slowB)?.on;
     const c0 = firstOn == null ? Math.max(lo, from) : Math.max(lo, firstOn);
-    const c1 = Math.min(to, Math.max(c0, (runA ?? runB)?.off ?? c0));
+    const c1 = Math.min(to, Math.max(c0, (slowA ?? slowB)?.off ?? c0));
     const c2 = Math.min(to, Math.max(c1, pickA?.i ?? apexA));
     const dir = corner.dir;
     const side = sideways[wrap(apexA, sideways.length)] ?? null;
@@ -362,6 +416,10 @@ export function readCorners(
       exit: readAt(to) - readAt(c2),
       brakeAtA: m(runA?.onAt ?? null),
       brakeAtB: m(runB?.onAt ?? null),
+      liftAtA: lifted ? m(liftA?.onAt ?? null) : null,
+      liftAtB: lifted ? m(liftB?.onAt ?? null) : null,
+      leastThrottleA: lifted ? least(a.throttle, Math.min(c0, Math.max(lo, from)), to) : null,
+      leastThrottleB: lifted ? least(b.throttle, Math.min(c0, Math.max(lo, from)), to) : null,
       pickupAtA: m(pickA?.at ?? null),
       pickupAtB: m(pickB?.at ?? null),
       fullAtA: m(fullA?.at ?? null),
@@ -416,6 +474,15 @@ export function brakingSentence(reads: CornerRead[], noticeM = NOTICE_METRES): {
     };
   }
   const t = T(r.corner);
+  if (r.leastThrottleA != null && r.leastThrottleB != null) {
+    // Flat means no lift anywhere in the corner, not just none near its apex.
+    if (r.leastThrottleA >= FLAT && r.liftAtB != null) return { say: `Your best lap stayed flat through ${t}.`, cornerId: r.corner.id };
+    if (r.liftAtA != null && r.liftAtB != null && r.liftAtA - r.liftAtB >= noticeM) {
+      return { say: `Your best lap lifted ${metres(r.liftAtA - r.liftAtB)} later into ${t}.`, cornerId: r.corner.id };
+    }
+    const more = Math.round((r.leastThrottleA - r.leastThrottleB) * 100);
+    if (more >= MIN_THROTTLE_PCT) return { say: `Your best lap kept ${more}% more throttle through ${t}.`, cornerId: r.corner.id };
+  }
   if (r.brakeAtA != null && r.brakeAtB != null) {
     const d = r.brakeAtA - r.brakeAtB; // + : the best lap braked further on
     if (d >= noticeM) return { say: `Your best lap braked ${metres(d)} later into ${t}.`, cornerId: r.corner.id };

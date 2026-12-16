@@ -1413,3 +1413,65 @@ advisories (Next 15 pinned postcss 8.4.31).
 **Next**
 - A professional-level ideal lap: write up the options for a decision.
 - Card sentences for lift corners: where the throttle came off and how far, against the best lap.
+
+## 2026-12-16 — Lift corners on the card; grip used per corner; the pro-level ideal lap, measured
+
+**Built**
+- **The card reads a lift as the way into a corner neither lap braked for** (card.ts `liftRun`,
+  `CornerRead.liftAt*`/`leastThrottle*`).
+  - That stretch is timed as the corner's braking phase.
+  - New sentences: "Your best lap stayed flat through T9", "lifted 40 m later into T3", "kept 30%
+    more throttle through T5".
+  - The Braking tab shows "Lift point", the least throttle, and the throttle trace with lift markers.
+  - The (i) and "Where the gap went" text say so.
+- **Grip tab: "Hardest you turned, by corner"** (lib/proctor/gripUsed.ts).
+  - Each corner's peak sideways force on this lap and lap A, averaged over 5 samples first.
+  - Next to them, the most any clean lap of the session used there, which lap, and how many laps
+    came within 0.05 g.
+  - This lap's cell is marked when 0.1 g or more under. A row picks its corner.
+  - Never graded.
+- **docs/coaching/pro-ideal-lap.md: four ways to a "professional-level" ideal lap**, each prototyped
+  on 8 stored sessions (scratch only, nothing in the product). The options:
+  - joined ideal (built);
+  - "your limits, every place": a quasi-steady-state lap on the best lap's line, each place limited
+    to the most any clean lap used there;
+  - "best grip everywhere";
+  - a pro's lap (built).
+
+  It ends with a recommendation and a decision for Caden.
+
+**Measured** (best lap → each option)
+- Joined ideal: 0.2–1.0% under the best lap.
+- Your limits: 0.7–4.2% under. It grows with the lap count, 0.9% with 3 laps to 3.0% with 24 at
+  Road Atlanta, so it is only comparable between sessions on a fixed number of laps.
+- Best grip everywhere: 3.2–7.6% under, and set mostly by the percentile chosen (−1.2% to −10.2% at
+  P90–P99.5). Not recommended as a number.
+- Matched join for the joined ideal: within 5 km/h it costs 0–0.07 s and removes the 7–16 km/h steps
+  seen at Mugello, Okayama and VIR.
+- Lift readings on real laps (Mugello T5, Road Atlanta esses, Navarra): the first version paired a
+  lap's second, smaller lift with the best lap's one lift ("69 m later"; both lifted at the same
+  place). It is read by the deepest lift now, with a test that fails on the first version.
+- Grip used at Road Atlanta (24 laps): the best lap sits 0.00–0.15 g under the most in each corner,
+  the slowest clean lap 0.24–0.38 g under.
+
+**Checked**
+- Web 558 tests (12 new), tsc clean, `next build` passes.
+- Screenshots on a production build: the Grip-tab table (Road Atlanta, Mugello) and the Braking tab
+  on Mugello's T5 lift.
+- Parser and render service untouched.
+
+**Not done / known**
+- Corners in stored sessions are still the old ones until a re-ingest, so lift corners (`kind: "lift"`)
+  only appear after `uploader/reingest.bat`. The lift reading itself works on old corners too: it
+  only needs neither lap to have braked.
+
+**Decided** (top of `docs/decisions.md`)
+- A corner neither lap braked for is read by its lift.
+
+**Waiting on Caden** (docs/coaching/pro-ideal-lap.md)
+- Matched join for the joined ideal (re-opens 2026-12-12)?
+- "Your limits lap" as a labelled model, held to the quickest five laps?
+
+**Next**
+- Whichever of those he picks; otherwise a card sentence from the grip-used readings.
+

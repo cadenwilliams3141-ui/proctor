@@ -11,6 +11,28 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
+## 2026-12-16 · A corner neither lap braked for is read by its lift · Active
+
+**Decision.** When neither lap in a comparison braked for a corner, the report card reads the
+throttle lift instead of a brake run.
+- The lift is the run around each lap's deepest let-up before the turn, read on 1 − throttle at the
+  brake run's own levels (under 90%, held under 95%).
+- It is the corner's "braking" phase: from the first lap's lift to where lap A is back on full
+  throttle.
+- The Braking tab shows the lift point, the least throttle and the throttle trace.
+- The sentences are "stayed flat through", "lifted N m later into" and "kept N% more throttle
+  through". "Stayed flat" needs lap A never under 90% anywhere in the corner.
+
+**Why.** Lift corners came in with 2026-12-15's corners entry (Road America's Carousel, Mugello's
+first Arrabbiata). Their only control input is the throttle, but the card treated them as corners
+with no braking zone and counted the lift's time as mid-corner. The deepest lift is the reading, not
+the nearest one: on Mugello a lap that lifted right off, went back to full and eased again before the
+apex was reported as lifting 69 m later than the best lap, when both lifted at the same place.
+
+**More.** docs/redesign/build-log.md, 2026-12-16. web/lib/proctor/card.ts `liftRun`.
+
+---
+
 ## 2026-12-15 · Corners come from the reference lap's speed, throttle and line · Active
 - **Decision:** A corner is found on the reference lap: a dip in its speed deep against both sides
   (3 m/s), or a dip braked into and left flat out (95% of the lap's own top throttle) however soon the

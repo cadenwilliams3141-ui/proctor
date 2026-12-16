@@ -22,6 +22,7 @@ import TractionCircle, { SLIP_COLOR } from "@/components/proctor/views/TractionC
 import { CH, dim, INK, MATCHED_BAND_S } from "@/lib/proctor/channels";
 import { nearestCorner, pedal, slipsOn, type Card, type CornerRead, type Pillar } from "@/lib/proctor/card";
 import { activeTarget, type PickTarget } from "@/lib/proctor/carPicker";
+import { gripUsed, NEAR_G, SHORT_G, SMOOTH_SAMPLES, type CornerGripUsed } from "@/lib/proctor/gripUsed";
 import { cornerSpan } from "@/lib/proctor/lapView";
 import { cornerLabel, cornerName, MAX_NAME } from "@/lib/proctor/cornerNames";
 import { pctAt, sampleAt, unwrapInto } from "@/lib/proctor/scrub";
@@ -422,6 +423,8 @@ const kmhOf = (ms: number) => `${Math.round(ms * 3.6)} km/h`;
 
 /** "12 m later" / "12 m earlier" / "same place" — lap B against lap A, where a
  *  bigger distance along the lap is later. */
+const pctOf = (v: number | null) => (v == null ? "—" : `${Math.round(v * 100)}%`);
+
 function moved(atA: number | null, atB: number | null, later = "later", earlier = "earlier"): string | null {
   if (atA == null || atB == null) return null;
   const d = atB - atA;
@@ -452,10 +455,14 @@ function Braking({ bundle, card, a, b, read, span, apex, cursorAt, onCursor, joi
   const hill = bundle.contactPatch?.grade.braking;
   const peak = bundle.grip?.session.peak_braking_g ?? null;
 
+  // A corner neither lap braked for was slowed for with the throttle: the
+  // tab reads its lift, and draws the throttle instead of a flat brake trace.
+  const lifted = read?.leastThrottleA != null;
   const markers: TraceMarker[] = [];
   if (read && mps) {
-    if (read.brakeAtA != null) markers.push({ at: read.brakeAtA / mps, lap: "A", label: "brake" });
-    if (read.brakeAtB != null) markers.push({ at: read.brakeAtB / mps, lap: "B", label: "brake" });
+    const [atA, atB, label] = lifted ? [read.liftAtA, read.liftAtB, "lift"] : [read.brakeAtA, read.brakeAtB, "brake"];
+    if (atA != null) markers.push({ at: atA / mps, lap: "A", label });
+    if (atB != null) markers.push({ at: atB / mps, lap: "B", label });
   }
 
   const lfbMs = num(style?.median_release_to_brake_ms);
@@ -468,30 +475,38 @@ function Braking({ bundle, card, a, b, read, span, apex, cursorAt, onCursor, joi
       ) : (
         <>
           <Stats>
-            <Stat
-              label="Brake point"
-              value={moved(read.brakeAtA, read.brakeAtB) ?? "—"}
-              sub={read.brakeAtB == null ? "no braking found here on this lap" : `vs ${card.nameA}`}
-            />
+            {lifted ? (
+              <Stat
+                label="Lift point"
+                value={moved(read.liftAtA, read.liftAtB) ?? (read.liftAtB == null ? "no lift" : "—")}
+                sub={`least throttle ${pctOf(read.leastThrottleB)} · ${card.nameA}: ${pctOf(read.leastThrottleA)}`}
+              />
+            ) : (
+              <Stat
+                label="Brake point"
+                value={moved(read.brakeAtA, read.brakeAtB) ?? "—"}
+                sub={read.brakeAtB == null ? "no braking found here on this lap" : `vs ${card.nameA}`}
+              />
+            )}
             <Stat
               label={read.corner.kind === "lift" ? "Apex speed" : "Slowest point"}
               value={kmhOf(read.minSpeedB)}
               sub={`${card.nameA}: ${kmhOf(read.minSpeedA)}`}
             />
-            <Stat label="Braking zone" value={signedS(read.braking)} tone={toneOf(read.braking)} />
+            <Stat label={lifted ? "Lift zone" : "Braking zone"} value={signedS(read.braking)} tone={toneOf(read.braking)} />
           </Stats>
           <CornerTrace
-            a={pedal(a).map((v) => v * 100)}
-            b={pedal(b).map((v) => v * 100)}
+            a={(lifted ? a.throttle : pedal(a)).map((v) => v * 100)}
+            b={(lifted ? b.throttle : pedal(b)).map((v) => v * 100)}
             from={span.from}
             to={span.to}
             apex={apex}
             metresPerSample={mps}
             domain={[0, 100]}
             fmt={(v) => `${Math.round(v)}`}
-            unit="brake %"
+            unit={lifted ? "throttle %" : "brake %"}
             markers={markers}
-            ariaLabel={`Brake pedal through ${cornerName(read.corner)}, ${card.nameA} against lap ${card.lapB}`}
+            ariaLabel={`${lifted ? "Throttle" : "Brake pedal"} through ${cornerName(read.corner)}, ${card.nameA} against lap ${card.lapB}`}
             cursor={cursorAt}
             onCursor={onCursor}
             joins={joins}
@@ -732,9 +747,13 @@ function Throttle({ bundle, card, a, b, read, span, apex, cursorAt, onCursor, jo
 
 // ─── Grip ───────────────────────────────────────────────────────────────────
 
-function Grip({ bundle, card }: Ctx) {
+function Grip({ bundle, card, a, b }: Ctx) {
   const evB = useMemo(() => bundle.events.filter((e) => e.lap_number === card.lapB), [bundle.events, card.lapB]);
-  const { againstLap } = useProctor();
+  const { againstLap, cleanLaps, selectedCornerId, dispatch } = useProctor();
+  const used = useMemo(
+    () => gripUsed(bundle.corners, cleanLaps.map((n) => bundle.traces[n]).filter((t): t is Trace => t != null), a, b),
+    [bundle, cleanLaps, a, b],
+  );
   // Lap A's slips come from its own session (card.ts), which since Phase 2 may
   // not be this one.
   const sA = card.slipsA;
@@ -806,6 +825,15 @@ function Grip({ bundle, card }: Ctx) {
         </div>
       )}
 
+      <GripByCorner
+        rows={used}
+        corners={bundle.corners}
+        nameA={card.nameA}
+        lapB={card.lapB}
+        selected={selectedCornerId}
+        onPick={(id) => dispatch(pickCorner(bundle.corners, id))}
+      />
+
       <More hint="grip vs speed, grip drift, force vs load">
         {grip?.bands.map((g) => (
           <Reading
@@ -830,6 +858,83 @@ function Grip({ bundle, card }: Ctx) {
         )}
       </More>
     </>
+  );
+}
+
+/** The hardest each corner was turned: this lap, lap A, and the most on any
+ *  clean lap this session (gripUsed.ts). A reading, never a grade. */
+function GripByCorner({
+  rows,
+  corners,
+  nameA,
+  lapB,
+  selected,
+  onPick,
+}: {
+  rows: CornerGripUsed[];
+  corners: Corner[];
+  nameA: string;
+  lapB: number;
+  selected: number | null;
+  onPick: (id: number) => void;
+}) {
+  if (rows.length === 0) return null;
+  const g = (v: number | null) => (v == null ? "—" : `${v.toFixed(2)} g`);
+  const laps = rows[0]?.laps ?? 0;
+  return (
+    <div style={{ marginTop: 18 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+        <span style={{ font: "500 12.5px var(--font-heading)" }}>Hardest you turned, by corner</span>
+        <span style={{ fontSize: 11, color: dim(45) }}>{laps} clean lap{laps === 1 ? "" : "s"}</span>
+        <span style={{ flex: 1 }} />
+        <Fine>
+          The peak sideways force through each corner, averaged over {SMOOTH_SAMPLES} samples so a kerb strike is
+          not counted. &ldquo;Most here&rdquo; is the hardest any clean lap this session turned there, and how many
+          laps came within {NEAR_G} g of it. It shows the car was turned that hard there, not why: a different line
+          turns harder too, and a car sliding wide turns less hard than one that grips.
+        </Fine>
+      </div>
+      <table style={{ width: "100%", maxWidth: 620, borderCollapse: "collapse", fontSize: 12 }}>
+        <thead>
+          <tr style={{ color: dim(45), fontSize: 10.5, textAlign: "left" }}>
+            {["", `lap ${lapB}`, nameA, "most here"].map((h) => (
+              <th key={h} style={{ fontWeight: 400, padding: "4px 10px 4px 0" }}>{h}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const c = corners.find((k) => k.id === r.cornerId);
+            const short = r.b != null && r.most != null && r.b <= r.most - SHORT_G;
+            return (
+              <tr
+                key={r.cornerId}
+                className="num"
+                onClick={() => onPick(r.cornerId)}
+                style={{
+                  cursor: "pointer",
+                  boxShadow: `inset 0 -1px 0 ${dim(6)}`,
+                  background: r.cornerId === selected ? dim(5) : undefined,
+                }}
+              >
+                <td style={{ padding: "6px 10px 6px 0", fontFamily: "var(--font-body)" }}>{c ? cornerName(c) : r.cornerId}</td>
+                <td style={{ color: short ? CH.loss : undefined }}>{g(r.b)}</td>
+                <td>{g(r.a)}</td>
+                <td>
+                  {g(r.most)}
+                  {r.mostLap != null && (
+                    <span style={{ color: dim(45) }}>
+                      {" "}lap {r.mostLap}
+                      {r.near > 1 ? ` · ${r.near} laps` : ""}
+                    </span>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

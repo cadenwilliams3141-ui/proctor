@@ -42,7 +42,7 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 /** What each row's (i) says: how its sentence and mark were measured. */
 const FINE: Record<Pillar, string> = {
-  braking: `The braking zone runs from whichever lap braked first to where the lap it’s compared with came off the brake, in each corner. A braking point is where the pedal passes ${pct(CARD_THRESHOLDS.brakeHold)} on its way past ${pct(CARD_THRESHOLDS.brakeOn)}, read between samples. Points less than ${NOTICE_METRES} m apart (or one grid step, if longer) count as level. The time is how much this lap lost or gained there, all corners added up.`,
+  braking: `The braking zone runs from whichever lap braked first to where the lap it’s compared with came off the brake, in each corner. A braking point is where the pedal passes ${pct(CARD_THRESHOLDS.brakeHold)} on its way past ${pct(CARD_THRESHOLDS.brakeOn)}, read between samples. Points less than ${NOTICE_METRES} m apart (or one grid step, if longer) count as level. In a corner neither lap braked for, the lift stands in: from where the throttle dropped under ${pct(1 - CARD_THRESHOLDS.brakeHold)} on its way below ${pct(1 - CARD_THRESHOLDS.brakeOn)}, to where it was back up. The time is how much this lap lost or gained there, all corners added up.`,
   steering: `Mid-corner runs from coming off the brake to being back on the throttle (${pct(CARD_THRESHOLDS.pickup)}). Lock is the most the wheel was turned into the corner; turned the other way, as in a catch, doesn’t count.`,
   throttle: `The exit runs from back on the throttle (${pct(CARD_THRESHOLDS.pickup)}) to the end of the corner. Flat out means ${pct(CARD_THRESHOLDS.full)} throttle or more. Points less than ${NOTICE_METRES} m apart (or one grid step, if longer) count as level.`,
   line: "How far apart the two laps were across the track at the apex, from GPS. The file rounds GPS to about half a metre, so smaller gaps are not shown.",
@@ -156,7 +156,8 @@ export default function ReportCard({
           <span style={{ flex: 1 }} />
           <Fine>
             Each corner is cut into three: braking, from whichever lap braked
-            first; the middle, from where {nameA} came off the brake; and the
+            first (or lifted, where neither braked); the middle, from where
+            {nameA} came off the brake; and the
             exit, from where {nameA} was back on the throttle. Everything else
             counts as straights. The parts add up to the whole gap.
           </Fine>

@@ -39,7 +39,7 @@ import NotDrawable from "@/components/proctor/ui/NotDrawable";
 import { CH, INK, dim, inkA } from "@/lib/proctor/channels";
 import { explainRoad } from "@/lib/proctor/explain";
 import { fixed, fmtCornerGeometry } from "@/lib/proctor/format";
-import { gpsToLocal, projectAll, smoothRing, wrapIndex } from "@/lib/proctor/geometry";
+import { brokenPath, cutLinks, projectAll, smoothRing, wrapIndex } from "@/lib/proctor/geometry";
 import { lapLengthM } from "@/lib/proctor/card";
 import { cornerLabel, cornerName } from "@/lib/proctor/cornerNames";
 import { coarsest, FINE_ENOUGH_M, insideGap, smoothingWindow, type PositionResolution } from "@/lib/proctor/line";
@@ -47,6 +47,7 @@ import { PEDAL_COLOR, PEDAL_LABEL, pedalRuns, pedalShares, pedalStates, PEDAL_ON
 import { noteFor } from "@/lib/proctor/provenance";
 import { pctAt, sampleAt, unwrapInto } from "@/lib/proctor/scrub";
 import { pickCorner, useProctor } from "@/lib/proctor/store";
+import { lapPath } from "@/lib/proctor/trackView";
 import type { Corner, Trace, TrackBoundary, TrackWidthData } from "@/lib/proctor/types";
 import { usePathScrub } from "@/lib/proctor/useScrub";
 import LineGap from "@/components/proctor/views/LineGap";
@@ -554,7 +555,9 @@ function drivenAgainst(
   window = 1,
 ) {
   if (!trace || trace.lat_gps.length === 0) return null;
-  const raw = gpsToLocal(trace.lat_gps, trace.lon_gps, centre.origin);
+  // NaN where the lap has no position, and its cut steps (lineCheck), so the
+  // line breaks there rather than running straight across.
+  const raw = lapPath(trace, centre.origin);
   if (exaggerate === 1) return raw;
 
   const n = Math.min(raw.x.length, centre.x.length);
@@ -574,7 +577,7 @@ function drivenAgainst(
     const len = Math.hypot(tx, ty) || 1;
     nx[i] = -ty / len;
     ny[i] = tx / len;
-    off[i] = (raw.x[i] - centre.x[i]) * nx[i] + (raw.y[i] - centre.y[i]) * ny[i];
+    off[i] = Number.isFinite(raw.x[i]) ? (raw.x[i] - centre.x[i]) * nx[i] + (raw.y[i] - centre.y[i]) * ny[i] : null;
   }
 
   // Averaged before it is magnified, never after: see smoothRing.
@@ -582,11 +585,11 @@ function drivenAgainst(
   const x = new Array<number>(n);
   const y = new Array<number>(n);
   for (let i = 0; i < n; i++) {
-    const d = (settled[i] ?? 0) * exaggerate;
-    x[i] = centre.x[i] + nx[i] * d;
-    y[i] = centre.y[i] + ny[i] * d;
+    const d = settled[i];
+    x[i] = d == null ? NaN : centre.x[i] + nx[i] * d * exaggerate;
+    y[i] = d == null ? NaN : centre.y[i] + ny[i] * d * exaggerate;
   }
-  return { x, y };
+  return { x, y, cut: raw.cut };
 }
 
 /** Edge coordinates in metres: centre + normal * offset, both from the module.
@@ -615,30 +618,6 @@ function edges(
   return { x, y };
 }
 
-/** Any lap's own recorded path, in the same metres frame as the band.
- *
- *  Under exaggeration the lap's own line has to move with the band or it drifts
- *  outside it, so the line is rebuilt from its offset against the reference
- *  rather than from its raw position: exactly the measurement the parser makes,
- *  repeated here so the two agree. */
-function drivenLine(trace: Trace | null, tw: TrackWidthData, exaggerate = 1) {
-  if (!trace || trace.lat_gps.length === 0) return null;
-  const raw = gpsToLocal(trace.lat_gps, trace.lon_gps, tw.origin);
-  if (exaggerate === 1) return raw;
-
-  const n = Math.min(raw.x.length, tw.centre_x_m.length);
-  const x = new Array<number>(n);
-  const y = new Array<number>(n);
-  for (let i = 0; i < n; i++) {
-    const off =
-      (raw.x[i] - tw.centre_x_m[i]) * tw.normal_x[i] +
-      (raw.y[i] - tw.centre_y_m[i]) * tw.normal_y[i];
-    x[i] = tw.centre_x_m[i] + tw.normal_x[i] * off * exaggerate;
-    y[i] = tw.centre_y_m[i] + tw.normal_y[i] * off * exaggerate;
-  }
-  return { x, y };
-}
-
 function ribbonPath(
   p: { X: (v: number) => number; Y: (v: number) => number },
   outer: { x: number[]; y: number[] },
@@ -663,22 +642,9 @@ function ribbonPath(
   return `M ${fwd.join(" L ")} L ${back.join(" L ")} Z`;
 }
 
-function linePath(
-  p: { X: (v: number) => number; Y: (v: number) => number },
-  line: { x: number[]; y: number[] },
-  from = 0,
-  to = -1,
-  step = 2,
-): string {
-  const n = line.x.length;
-  const end = to < 0 ? n - 1 : to;
-  const pts: string[] = [];
-  for (let i = from; i <= end; i += step) {
-    const k = wrapIndex(i, n);
-    pts.push(`${p.X(line.x[k]).toFixed(1)} ${p.Y(line.y[k]).toFixed(1)}`);
-  }
-  return pts.length ? `M ${pts.join(" L ")}` : "";
-}
+/** A line in pieces: a sample with no position, or a step the file does not
+ *  have, leaves a gap (geometry.brokenPath). */
+const linePath = brokenPath;
 
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -804,6 +770,8 @@ function FullCircuit({
       cy: centre.y,
       a: a ? linePath(p, a) : null,
       b: b ? linePath(p, b) : null,
+      cutA: a ? cutLinks(p, a) : "",
+      cutB: b ? cutLinks(p, b) : "",
       aLine: a,
       bLine: b,
       n: centre.n,
@@ -842,6 +810,7 @@ function FullCircuit({
   const dotOn = (line: { x: number[]; y: number[] } | null) => {
     if (!line || line.x.length === 0) return null;
     const k = sampleAt(cursor, line.x.length);
+    if (!Number.isFinite(line.x[k]) || !Number.isFinite(line.y[k])) return null;
     return { cx: geo.p.X(line.x[k]), cy: geo.p.Y(line.y[k]) };
   };
   const dotA = dotOn(geo.aLine);
@@ -892,6 +861,9 @@ function FullCircuit({
           {geo.a && <path d={geo.a} fill="none" stroke={CH.a} strokeWidth={1.7} />}
         </>
       )}
+      {/* Where the file has no path between two points: dashed, never solid. */}
+      {geo.cutB && <path d={geo.cutB} fill="none" stroke={CH.b} strokeWidth={1.2} strokeDasharray="2 3" />}
+      {geo.cutA && <path d={geo.cutA} fill="none" stroke={CH.a} strokeWidth={1.2} strokeDasharray="2 3" />}
 
       {corners.map((c) => {
         const k = sampleAt(c.apex_pct, geo.n);
@@ -1008,6 +980,8 @@ function CornerZoom({
       cy: centre.y,
       a: a ? linePath(p, a, from, to, 1) : null,
       b: b ? linePath(p, b, from, to, 1) : null,
+      cutA: a ? cutLinks(p, a, from, to) : "",
+      cutB: b ? cutLinks(p, b, from, to) : "",
       aLine: a,
       bLine: b,
       from,
@@ -1037,6 +1011,7 @@ function CornerZoom({
     const m = line.x.length;
     const k = sampleAt(cursor, m);
     if (unwrapInto(k, m, geo.from, geo.to) == null) return null;
+    if (!Number.isFinite(line.x[k]) || !Number.isFinite(line.y[k])) return null;
     return { cx: geo.p.X(line.x[k]), cy: geo.p.Y(line.y[k]) };
   };
   const dotA = dotOn(geo.aLine);
@@ -1077,6 +1052,9 @@ function CornerZoom({
             {geo.a && <path d={geo.a} fill="none" stroke={CH.a} strokeWidth={2.4} />}
           </>
         )}
+        {/* Where the file has no path between two points: dashed, never solid. */}
+        {geo.cutB && <path d={geo.cutB} fill="none" stroke={CH.b} strokeWidth={1.6} strokeDasharray="3 4" />}
+        {geo.cutA && <path d={geo.cutA} fill="none" stroke={CH.a} strokeWidth={1.6} strokeDasharray="3 4" />}
         {dotB && <circle cx={dotB.cx} cy={dotB.cy} r={4} fill={CH.b} stroke={INK.bg} strokeWidth={1.2} />}
         {dotA && <circle cx={dotA.cx} cy={dotA.cy} r={4} fill={CH.a} stroke={INK.bg} strokeWidth={1.2} />}
 

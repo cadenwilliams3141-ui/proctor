@@ -105,6 +105,70 @@ export function projectAll(
   return project(xs.length ? xs : [0, 1], ys.length ? ys : [0, 1], w, h, pad);
 }
 
+/** A lap's line over a sample range (to may pass n; `to` < 0 is the last
+ *  sample), every `step`th sample, wrapping across the line. A point with no
+ *  position (NaN) leaves a gap, and so does a step marked in `cut` anywhere
+ *  between two drawn samples (lineCheck's CUT): the line never runs straight
+ *  across a stretch the file does not have. */
+export function brokenPath(
+  p: Projection,
+  line: { x: number[]; y: number[]; cut?: boolean[] },
+  from = 0,
+  to = -1,
+  step = 2,
+): string {
+  const n = line.x.length;
+  const end = to < 0 ? n - 1 : to;
+  let d = "";
+  let open = false;
+  let prev = from;
+  for (let i = from; i <= end; i += step) {
+    const k = wrapAt(i, n);
+    const x = line.x[k];
+    const y = line.y[k];
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      open = false;
+      continue;
+    }
+    if (open && line.cut) {
+      for (let j = prev; j < i; j++) {
+        if (line.cut[wrapAt(j, n)]) {
+          open = false;
+          break;
+        }
+      }
+    }
+    const xy = `${p.X(x).toFixed(1)} ${p.Y(y).toFixed(1)}`;
+    d += open ? ` L ${xy}` : `${d ? " " : ""}M ${xy}`;
+    open = true;
+    prev = i;
+  }
+  return d;
+}
+
+/** The steps a lap's line is cut at in a sample range, each a straight line
+ *  between its two measured ends, as one path: drawn dashed. */
+export function cutLinks(
+  p: Projection,
+  line: { x: number[]; y: number[]; cut?: boolean[] },
+  from = 0,
+  to = -1,
+): string {
+  if (!line.cut) return "";
+  const n = line.x.length;
+  const end = to < 0 ? n - 1 : to;
+  let d = "";
+  for (let i = from; i < end; i++) {
+    const k = wrapAt(i, n);
+    if (!line.cut[k]) continue;
+    const j = wrapAt(i + 1, n);
+    const pts = [line.x[k], line.y[k], line.x[j], line.y[j]];
+    if (!pts.every(Number.isFinite)) continue;
+    d += `${d ? " " : ""}M ${p.X(pts[0]).toFixed(1)} ${p.Y(pts[1]).toFixed(1)} L ${p.X(pts[2]).toFixed(1)} ${p.Y(pts[3]).toFixed(1)}`;
+  }
+  return d;
+}
+
 /** An "M x y L x y ..." path over a sample range, wrapping across the line. */
 export function pathFor(
   p: Projection,

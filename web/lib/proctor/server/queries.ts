@@ -13,6 +13,7 @@
 
 import { sql, unsafe } from "@/lib/db";
 import { measuredClock } from "@/lib/proctor/ledger";
+import { checkedTrace } from "@/lib/proctor/lineCheck";
 import { SURFACE, type SessionMeta, type Trace } from "@/lib/proctor/types";
 
 export interface SessionSummaryRow extends SessionMeta {
@@ -153,7 +154,10 @@ function toTrace(r: TraceRow): Trace {
   // What was under the car, when it was ingested with that (migration 009).
   const surface = surfaceCodes(r.surface, trace.speed.length);
   if (surface) trace.surface = surface;
-  return trace;
+  // Where the recorded line jumped (lib/proctor/lineCheck.ts): every reader
+  // of a lap's positions comes through here, so none sees a spike or a
+  // no-fix point as where the car was.
+  return checkedTrace(trace, TRACE_DP.lat_gps);
 }
 
 /** A lap's surface codes, or null unless every one is a known code and there

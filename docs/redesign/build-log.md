@@ -1723,3 +1723,63 @@ waits on Caden's files.
   Sessions the top bar's second line holds only the watch button. Both are usable but could be
   tidier.
 
+
+## 2026-12-17 · Racing-line jumps: caught, repaired where safe, drawn honestly
+
+**Asked:** "I noticed some jumps in racing line taken. Can you smooth that out? Maybe introduce logic
+to catch large jumps."
+
+**Found.** All 185 stored laps were scanned for grid steps much longer than the steps around them.
+Four causes, none of them driving:
+- **No fix.** The sim writes Lat/Lon as 0 until the car has a fix. The parser blended those zeros
+  into the first real position, so Miami's out lap came in from the Gulf of Guinea, 148 km a grid
+  point.
+- **Spike.** Miami lap 3, a clean lap: one point 13 m off the line and straight back, at a hairpin.
+- **Cut.** Lap distance stalled while the car went on (spins and offs): Road Atlanta laps 1 and 5
+  jump 17 m in one step. Six of these happen inside a lap, all on laps already marked out or
+  anomalous. Eight laps also have ends that do not meet: seven out laps, and VIR lap 1, whose first
+  point is 18 m from its last.
+- **Held.** The parser's fill at the ends of a partial lap, which a closed loop drew across the
+  infield.
+
+**Built**
+- **`lib/proctor/lineCheck.ts`.** `checkLine` marks each grid point OK, no fix, held, spike or cut.
+  - A jump is a step over 3× the typical step around it and at least 5 m longer.
+  - A spike (1–3 points out and back) is put back between its neighbours. Nothing else is moved.
+- **Every lap read is checked** (`toTrace` → `checkedTrace`). Spikes come back repaired, and
+  anything found is in `Trace.line_faults`. Stored sessions are fixed with no re-ingest.
+- **Drawing.** The Road panel and the Line tab:
+  - leave no-fix and held points out;
+  - break the line at a cut and bridge it with short dashes;
+  - add "not recorded" to the Road key when a cut is on screen.
+
+  The helpers are `trackView.cutBridges`, `geometry.brokenPath` and `geometry.cutLinks`. The Line
+  tab's sampling every other point can no longer step across a cut.
+- **Measuring.** The sideways gap (`sidewaysSeries`) and the position-grid check (`storedAsFloat32`)
+  read measured points only. A repaired spike is drawn but never measured. The joined ideal lap
+  keeps each stretch's own marks.
+- **Parser.** Lat/Lon are resampled only from ticks with a fix (`laps.position_fix`), so a new
+  file's out lap holds its first real position instead of ramping in from 0, 0.
+- **Smoke fixture.** The newest session's out lap starts with no fix, and lap 2 stalls for six
+  ticks. CI's browser walk now draws a gap and a dashed jump.
+- `RacingLine.drivenLine` was unused and is gone.
+
+**Checked**
+- Web 599 (19 new), parser 200 + 7 golden skip (1 new), render-service 79. tsc clean, `next build`
+  passes, the full smoke passes locally (about 64 s).
+- **Each new test fails without its change.** The five drawing/measuring tests were run against the
+  old `trackView`, `line` and `ideal` and failed. The parser test was run with the fix-skip
+  disabled and failed.
+- `checkLine` over all 185 real laps agrees with the Python prototype.
+- **Looked at.** In the Road panel, lap 2 breaks near T4 with a dashed bridge, and the key shows
+  "not recorded".
+
+**Not done**
+- Stored sessions keep the parser's old no-fix ramp in the database. The web marks it and does not
+  draw it, and a re-ingest would replace it.
+- The parser's own track map is not built from the line check's marks. It uses the fastest clean
+  lap, and none of the six sessions checked had a jump there.
+
+**Next**
+- Push the branch, then main when Caden says (phone/tablet and this).
+- Caden's file: `python -I parser/check_ibt.py "<file>"` first.

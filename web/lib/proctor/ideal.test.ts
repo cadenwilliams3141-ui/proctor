@@ -72,6 +72,17 @@ describe("joinIdealLap", () => {
     }
   });
 
+  it("keeps each stretch's own line marks, and has none when no lap had any", () => {
+    expect(j.trace.line_faults).toBeUndefined();
+    const marks = new Array(N).fill(0);
+    marks[10] = 3; // in the first lap's share
+    marks[300] = 4; // in the second lap's: not this lap's to give
+    const jj = joinIdealLap(corners, [{ ...quickFirst, line_faults: marks }, quickSecond], [], best)!;
+    expect(jj.trace.line_faults![10]).toBe(3);
+    expect(jj.trace.line_faults![300]).toBe(0);
+    expect(jj.trace.line_faults!.filter((f) => f !== 0)).toEqual([3]);
+  });
+
   it("is as quick as the card's ideal lap, and no lap at all by number", () => {
     const card = idealLap(corners, [quickFirst, quickSecond], best)!;
     expect(j.trace.lap_time_s).toBeCloseTo(card.time, 9);

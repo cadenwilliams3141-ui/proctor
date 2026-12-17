@@ -9,7 +9,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { project, projectAll, smoothRing } from "./geometry";
+import { brokenPath, cutLinks, project, projectAll, smoothRing } from "./geometry";
 
 const finite = (p: { X: (v: number) => number; Y: (v: number) => number }, v: number) =>
   Number.isFinite(p.X(v)) && Number.isFinite(p.Y(v));
@@ -123,5 +123,35 @@ describe("averaging offsets before magnifying them", () => {
     expect(smoothRing(v, 7) as number[]).toSatisfy((a: number[]) =>
       a.every((x) => Math.abs(x - 3) < 1e-9),
     );
+  });
+});
+
+describe("a lap's line in pieces", () => {
+  const id = { X: (v: number) => v, Y: (v: number) => v };
+  const line = (n: number) => ({
+    x: Array.from({ length: n }, (_, i) => i),
+    y: Array.from({ length: n }, () => 0),
+  });
+
+  it("is one piece when nothing is missing", () => {
+    expect(brokenPath(id, line(10), 0, 9, 1)).toBe("M 0.0 0.0 L 1.0 0.0 L 2.0 0.0 L 3.0 0.0 L 4.0 0.0 L 5.0 0.0 L 6.0 0.0 L 7.0 0.0 L 8.0 0.0 L 9.0 0.0");
+  });
+
+  it("leaves a gap at a point with no position, never a line to nowhere", () => {
+    const l = line(10);
+    l.x[4] = NaN;
+    const d = brokenPath(id, l, 0, 9, 1);
+    expect(d).not.toContain("NaN");
+    expect(d.match(/M/g)?.length).toBe(2);
+  });
+
+  it("stops at a cut even when every other sample is drawn and the cut falls between", () => {
+    const l = { ...line(10), cut: new Array(10).fill(false) };
+    l.cut[3] = true; // the step 3 → 4; at step 2 the samples drawn are 2 and 4
+    expect(brokenPath(id, l, 0, 9, 2)).toBe("M 0.0 0.0 L 2.0 0.0 M 4.0 0.0 L 6.0 0.0 L 8.0 0.0");
+    expect(cutLinks(id, l)).toBe("M 3.0 0.0 L 4.0 0.0");
+    // Only the cuts inside the range asked for.
+    expect(cutLinks(id, l, 5, 9)).toBe("");
+    expect(cutLinks(id, line(10))).toBe("");
   });
 });

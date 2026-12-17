@@ -9,6 +9,7 @@ import {
   clusterMarks,
   cornerIndices,
   cornerSpan,
+  cutBridges,
   dotsPath,
   edgeRuns,
   excursionMarks,
@@ -112,6 +113,36 @@ describe("the paths", () => {
     p.x[50] = NaN;
     expect(loopPath(p).match(/M/g)?.length).toBe(2);
     expect(spanPath(p, N - 2, N + 2).match(/L/g)?.length).toBe(4);
+  });
+
+  it("leave out what the line check could not place, and stop at a cut", () => {
+    const o = { lat: 34, lon: -84 };
+    const t = { ...trace([34.001, 34.002, 34.003, 34.004], [-84, -84, -84, -84]), line_faults: [1, 0, 4, 2] } as Trace;
+    const p = lapPath(t, o);
+    // No fix and held: not drawn. The cut point itself is measured.
+    expect(Number.isNaN(p.x[0]) && Number.isNaN(p.x[3])).toBe(true);
+    expect(p.y[2]).toBeCloseTo(333.96, 1);
+    expect(p.cut).toEqual([false, false, true, false]);
+    // Marks of another length are not this lap's: read as none.
+    expect(lapPath({ ...t, line_faults: [1] } as Trace, o).cut).toBeUndefined();
+  });
+
+  it("break a line at a cut, and bridge it apart", () => {
+    const p = lapAt(0);
+    p.cut = new Array(N).fill(false);
+    p.cut[100] = true;
+    // One piece from 101 round to 100, and no step drawn from 100 to 101.
+    const d = loopPath(p);
+    expect(d.match(/M/g)?.length).toBe(2);
+    expect(d.match(/L/g)?.length).toBe(N - 1);
+    expect(spanPath(p, 98, 103).match(/M/g)?.length).toBe(2);
+    expect(spanPath(p, 101, 103).match(/M/g)?.length).toBe(1);
+    expect(cutBridges(p)).toBe(spanPath({ x: p.x, y: p.y }, 100, 101));
+    // The step round the end of the lap: the loop does not close.
+    p.cut[100] = false;
+    p.cut[N - 1] = true;
+    expect(loopPath(p).match(/L/g)?.length).toBe(N - 1);
+    expect(cutBridges(lapAt(0))).toBe("");
   });
 
   it("fill the road one piece per grid step", () => {

@@ -88,6 +88,13 @@ export interface Trace {
    *  Absent for laps ingested before, or files without the sim's surface
    *  channel: absent is not road. */
   surface?: number[];
+  /** Where the lap's recorded line cannot be trusted (2026-12-17,
+   *  lib/proctor/lineCheck.ts): one LINE_* code per grid point, set when the
+   *  read finds anything, absent when the whole line is sound. A spike is
+   *  already put back on the line in lat_gps/lon_gps; a point with no fix, or
+   *  held where the lap had no samples, is never drawn or measured, and a cut
+   *  step is drawn dashed. */
+  line_faults?: number[];
 }
 
 /** The codes in Trace.surface: the most telling surface the middle of the car

@@ -28,6 +28,7 @@
 
 import { idealLap, type IdealLap } from "@/lib/proctor/card";
 import { cornerBoundaries, elapsedCurve } from "@/lib/proctor/ledger";
+import { LINE_OK } from "@/lib/proctor/lineCheck";
 import type { AgainstLap, Corner, MetricPayloads, Trace, TrackEvent } from "@/lib/proctor/types";
 
 /** The pick that means "the ideal lap" in the store's `against`. No session
@@ -148,6 +149,11 @@ export function joinIdealLap(
     abs_active: absAll ? src.map((t, k) => t.abs_active![k]) : null,
     elapsed_s: joinedClock(corners, ideal.sources, byLap, n),
   };
+  // Each stretch keeps its own lap's line marks (lineCheck): a spike put back
+  // on the line is no more measured on the joined lap than on its own.
+  if (clean.some((t) => t.line_faults?.length === n)) {
+    trace.line_faults = src.map((t, k) => (t.line_faults?.length === n ? t.line_faults[k] : LINE_OK));
+  }
 
   const at = (pct: number) => Math.min(n - 1, Math.max(0, Math.round(pct * (n - 1))));
   const joinedEvents = events

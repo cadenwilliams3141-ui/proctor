@@ -239,6 +239,35 @@ def test_grid_keeps_position_precision():
     assert float(np.max(err_m[driven])) < 0.002
 
 
+def test_grid_positions_skip_ticks_with_no_fix():
+    # The sim writes Lat/Lon as 0 until the car has a fix. Blended into the
+    # first real position they drew a straight line in from the Gulf of
+    # Guinea; read only where there is a fix, the grid holds the first one.
+    from proctor_parser.laps import position_fix, resample_to_grid
+
+    dist = np.linspace(0.0, 0.999, 600)
+    lat = 33.0 + dist * 0.01
+    lon = -84.0 + dist * 0.01
+    lat[:120] = 0.0
+    lon[:120] = 0.0
+    lat[300] = np.nan
+    assert int(position_fix(lat, lon).sum()) == 479
+    grid = resample_to_grid(dist, {"lat_gps": lat, "lon_gps": lon, "speed": np.full(600, 30.0)})
+    first = 33.0 + dist[120] * 0.01
+    assert np.all(np.isfinite(grid["lat_gps"]))
+    assert float(grid["lat_gps"].min()) == pytest.approx(first, abs=1e-12)
+    held = grid["grid_pct"] < dist[120]
+    assert np.all(grid["lat_gps"][held] == grid["lat_gps"][0])
+    driven = ~held & (grid["grid_pct"] <= dist[-1])
+    expected = 33.0 + grid["grid_pct"].astype(np.float64)[driven] * 0.01
+    assert float(np.max(np.abs(grid["lat_gps"][driven] - expected))) < 1e-9
+    # Nothing else is read differently.
+    assert np.all(grid["speed"] == 30.0)
+    # With no fix at all there is nothing to hold: the zeros stand.
+    none = resample_to_grid(dist, {"lat_gps": np.zeros(600), "lon_gps": np.zeros(600)})
+    assert np.all(none["lat_gps"] == 0.0)
+
+
 def test_track_map_reports_the_files_position_resolution():
     from proctor_parser.analysis import track_map
 

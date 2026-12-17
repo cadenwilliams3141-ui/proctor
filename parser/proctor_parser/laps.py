@@ -46,6 +46,15 @@ def contiguous_runs(values: np.ndarray) -> list[tuple[int, int, int]]:
 FULL_PRECISION_CHANNELS = frozenset({"lat_gps", "lon_gps"})
 
 
+def position_fix(lat: np.ndarray, lon: np.ndarray) -> np.ndarray:
+    """Ticks with a position. Until the car has a fix (in the pits at the start
+    of a session) the sim writes latitude and longitude as exactly 0, which is
+    a point in the Gulf of Guinea, not a place the car was."""
+    lat = np.asarray(lat, dtype=np.float64)
+    lon = np.asarray(lon, dtype=np.float64)
+    return np.isfinite(lat) & np.isfinite(lon) & ~((lat == 0.0) & (lon == 0.0))
+
+
 def resample_to_grid(dist_pct: np.ndarray, channels: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
     """Resample per-tick channels onto the fixed GRID_POINTS distance grid.
 
@@ -53,14 +62,29 @@ def resample_to_grid(dist_pct: np.ndarray, channels: dict[str, np.ndarray]) -> d
     Outside the driven range np.interp holds edge values; laps that only
     cover part of the track are marked invalid upstream, so edge-fill is
     display-safe.
+
+    Latitude and longitude are read only from ticks with a fix
+    (position_fix). Blended in, the zeros before the first fix drew Miami's
+    out lap in from 148 km a grid point away (2026-12-17); left out, the grid
+    holds the first real position instead, which the web reads as not driven
+    (web/lib/proctor/lineCheck.ts). With no fix at all the zeros stand.
     """
     grid = (np.arange(GRID_POINTS, dtype=np.float64) + 0.5) / GRID_POINTS
     d = np.maximum.accumulate(np.asarray(dist_pct, dtype=np.float64))
     out: dict[str, np.ndarray] = {
         "grid_pct": grid.astype(np.float32),
     }
+    fix = None
+    if "lat_gps" in channels and "lon_gps" in channels:
+        fix = position_fix(channels["lat_gps"], channels["lon_gps"])
+        if fix.all() or not fix.any():
+            fix = None
     for name, values in channels.items():
-        resampled = np.interp(grid, d, np.asarray(values, dtype=np.float64))
+        v = np.asarray(values, dtype=np.float64)
+        if fix is not None and name in ("lat_gps", "lon_gps"):
+            resampled = np.interp(grid, d[fix], v[fix])
+        else:
+            resampled = np.interp(grid, d, v)
         out[name] = resampled if name in FULL_PRECISION_CHANNELS else resampled.astype(np.float32)
     return out
 

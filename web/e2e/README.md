@@ -41,7 +41,9 @@ Postgres:
 1. healthy;
 2. thin;
 3. none clean;
-4. a newer healthy one with a session before it.
+4. a newer healthy one with a session before it. Its out lap starts with no position (the sim
+   writes 0, 0 until the car has a fix) and lap 2's distance stalls for six ticks, so the
+   racing-line check (`lib/proctor/lineCheck.ts`) has a gap and a dashed jump to draw.
 
 **The API.** The browser's `/api/*` requests are answered in-process by the app's
 own route handlers. `vitest.config.mts` points `@/lib/db` at `pg-shim.mjs`

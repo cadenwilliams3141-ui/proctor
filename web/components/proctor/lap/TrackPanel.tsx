@@ -46,6 +46,7 @@ import {
   clusterMarks,
   cornerIndices,
   cornerSpan,
+  cutBridges,
   dotsPath,
   edgeRuns,
   excursionMarks,
@@ -187,6 +188,9 @@ export default function TrackPanel() {
   const lineB = useMemo(() => (built && traceB ? lapPath(traceB, built.origin) : null), [built, traceB]);
   const dA = useMemo(() => (lineA ? loopPath(lineA) : ""), [lineA]);
   const dB = useMemo(() => (lineB ? loopPath(lineB) : ""), [lineB]);
+  // Where a lap's line jumped and the file has no path between (lineCheck).
+  const cutA = useMemo(() => (lineA ? cutBridges(lineA) : ""), [lineA]);
+  const cutB = useMemo(() => (lineB ? cutBridges(lineB) : ""), [lineB]);
   const pedalPaths = useMemo(() => {
     if (!byPedals || !lineB || !traceB) return null;
     const states = pedalStates(traceB);
@@ -432,6 +436,7 @@ export default function TrackPanel() {
           kerbs={built.kerbs !== ""}
           paint={built.marks.paint.length > 0}
           offs={built.offs.length > 0}
+          cut={cutA !== "" || cutB !== ""}
         />
       </div>
 
@@ -486,6 +491,9 @@ export default function TrackPanel() {
               {dA && (
                 <path d={dA} fill="none" stroke={CH.a} strokeWidth={1.6} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
               )}
+              {cutA && (
+                <path d={cutA} fill="none" stroke={CH.a} strokeWidth={1.4} strokeDasharray={CUT_DASH} vectorEffect="non-scaling-stroke" />
+              )}
               {pedalPaths
                 ? pedalPaths.map((p, k) => (
                     <path
@@ -501,6 +509,9 @@ export default function TrackPanel() {
                 : dB && (
                     <path d={dB} fill="none" stroke={CH.b} strokeWidth={2.2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
                   )}
+              {cutB && (
+                <path d={cutB} fill="none" stroke={CH.b} strokeWidth={1.8} strokeDasharray={CUT_DASH} vectorEffect="non-scaling-stroke" />
+              )}
               {dots?.rest && (
                 <path d={dots.rest} fill="none" stroke={KERB_WHITE} strokeOpacity={0.75} strokeWidth={3} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
               )}
@@ -650,6 +661,10 @@ function Seg<T extends string>({
   );
 }
 
+/** A lap's line where the file has no path: short dashes, apart from the
+ *  long ones of an assumed edge. */
+const CUT_DASH = "2 3";
+
 function Legend({
   nameA,
   nameB,
@@ -658,6 +673,7 @@ function Legend({
   kerbs,
   paint,
   offs,
+  cut,
 }: {
   nameA: string;
   nameB: string;
@@ -666,6 +682,7 @@ function Legend({
   kerbs: boolean;
   paint: boolean;
   offs: boolean;
+  cut: boolean;
 }) {
   const key = (swatch: React.ReactNode, text: string) => (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
@@ -729,6 +746,13 @@ function Legend({
             <span key={k}>{key(line(PEDAL_COLOR[k]), PEDAL_LABEL[k])}</span>
           ))
         : key(line(CH.b), nameB)}
+      {cut &&
+        key(
+          <svg width={16} height={6} aria-hidden>
+            <line x1={0} y1={3} x2={16} y2={3} stroke={dim(70)} strokeWidth={1.4} strokeDasharray={CUT_DASH} />
+          </svg>,
+          "not recorded",
+        )}
     </div>
   );
 }

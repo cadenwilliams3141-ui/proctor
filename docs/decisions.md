@@ -11,6 +11,40 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
+## 2026-12-17 · A lap's line is checked for jumps when it is read; only a spike is moved · Active
+
+**Decision.**
+- Every lap the web reads from the store goes through `checkLine` (`lib/proctor/lineCheck.ts`)
+  in `toTrace`. It marks four faults per grid point in `Trace.line_faults`:
+  - **no fix**: (0, 0), not finite, or over 25 km from the lap's middle;
+  - **held**: the parser's fill at either end of a partial lap;
+  - **spike**: one to three points thrown off the line and straight back;
+  - **cut**: one step far longer than the steps around it.
+- A step is a jump when it is over 3× the typical step around it (the median of the 3rd to 10th
+  steps either side) AND at least 5 m longer than it. The threshold is the lap's own steps, never a
+  fixed distance.
+- Only a spike is repaired: put back on the straight between the measured points either side, and
+  still marked, so nothing measures it. A cut is left as it is and drawn dashed ("not recorded"):
+  both ends are real, but the path between is not in the file. No-fix and held points are not drawn.
+- Nothing measures a point that is not measured: the sideways gap (`sidewaysSeries`) and the
+  position-grid check skip them. The joined ideal lap keeps each stretch's own marks.
+- The parser reads latitude and longitude only from ticks with a fix (`laps.position_fix`), so the
+  zeros before the first fix are no longer blended into it.
+
+**Why.** Caden saw jumps in the racing line. Over all 185 stored laps (2026-12-17) there were four
+causes. One is the Miami out lap, drawn in from the Gulf of Guinea at 148 km a grid point. Another
+is a 13 m spike on Miami lap 3, a clean lap. The rule flagged that one clean lap, and cuts only on
+laps already marked out or anomalous, plus the end-to-start step of eight laps whose ends do not
+meet. Smoothing the whole line would have moved real driving to hide four bad points. A fixed
+metre threshold fails both ways: grid steps run from 2 m to 7 m between circuits. Checking at read
+time fixes every stored session at once, with no re-ingest. The parser change stops new files
+needing the no-fix rule; old sessions keep it.
+
+**Where.** docs/redesign/build-log.md, 2026-12-17 (racing-line jumps); the header of
+web/lib/proctor/lineCheck.ts.
+
+---
+
 ## 2026-12-17 · Phones stack the Lap panels; the smoke checks phone and tablet · Active
 
 **Decision.**

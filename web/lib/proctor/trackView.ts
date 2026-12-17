@@ -8,6 +8,7 @@
  * The camera puts them on screen: `s` pixels per metre, centred on (cx, cy),
  * turned by `rot` radians (0 is north up). */
 
+import { drawnPoint, LINE_CUT } from "@/lib/proctor/lineCheck";
 import { CAR_HALF_WIDTH_M, gaussRing, type Road } from "@/lib/proctor/road";
 import { indexAt } from "@/lib/proctor/scrub";
 import { SURFACE, type Corner, type Trace } from "@/lib/proctor/types";
@@ -23,6 +24,9 @@ export interface Origin {
 export interface Path {
   x: number[];
   y: number[];
+  /** cut[i]: the step from sample i to the next is not in the file
+   *  (lineCheck's CUT). The line stops there, and cutBridges draws the gap. */
+  cut?: boolean[];
 }
 
 const finite = (v: number) => Number.isFinite(v) && v !== 0;
@@ -41,60 +45,70 @@ export function roadOrigin(own: Origin | null | undefined, boundary: Origin | nu
   return null;
 }
 
-/** A lap's positions in the frame. A dropout (0, 0 or not finite) is NaN, so
- *  it draws as a gap, never as a line to the origin. */
+/** A lap's positions in the frame. A dropout (0, 0 or not finite), and a
+ *  point the line check found no fix for or held (Trace.line_faults), is NaN,
+ *  so it draws as a gap, never as a line to the origin or across the infield.
+ *  A cut step is carried in `cut`. */
 export function lapPath(t: Trace, origin: Origin): Path {
   const kx = M_PER_DEG * Math.cos((origin.lat * Math.PI) / 180);
   const n = Math.min(t.lat_gps.length, t.lon_gps.length);
+  const faults = t.line_faults?.length === n ? t.line_faults : null;
   const x = new Array<number>(n);
   const y = new Array<number>(n);
   for (let i = 0; i < n; i++) {
     const la = t.lat_gps[i];
     const lo = t.lon_gps[i];
-    const ok = finite(la) && finite(lo);
+    const ok = finite(la) && finite(lo) && drawnPoint(faults, i);
     x[i] = ok ? (lo - origin.lon) * kx : NaN;
     y[i] = ok ? (la - origin.lat) * M_PER_DEG : NaN;
   }
-  return { x, y };
+  const p: Path = { x, y };
+  if (faults?.includes(LINE_CUT)) p.cut = faults.map((f) => f === LINE_CUT);
+  return p;
 }
 
 const f2 = (v: number) => (Math.round(v * 100) / 100).toString();
 
-/** A closed line round the lap as one path; a gap in it starts a new piece. */
+/** A closed line round the lap as one path; a gap or a cut in it starts a
+ *  new piece. */
 export function loopPath(p: Path): string {
+  return spanPath(p, 0, p.x.length);
+}
+
+/** Part of a line, samples `from` to `to` inclusive, unwrapped round the
+ *  lap (to may pass n). A gap or a cut starts a new piece. */
+export function spanPath(p: Path, from: number, to: number): string {
   const n = p.x.length;
+  const at = (k: number) => ((k % n) + n) % n;
   let d = "";
   let open = false;
-  for (let k = 0; k <= n; k++) {
-    const i = k % n;
+  for (let k = from; k <= to; k++) {
+    const i = at(k);
     const x = p.x[i];
     const y = p.y[i];
     if (!Number.isFinite(x) || !Number.isFinite(y)) {
       open = false;
       continue;
     }
+    if (open && p.cut?.[at(k - 1)]) open = false;
     d += `${open ? "L" : "M"}${f2(x)} ${f2(y)}`;
     open = true;
   }
   return d;
 }
 
-/** Part of a line, samples `from` to `to` inclusive, unwrapped round the
- *  lap (to may pass n). */
-export function spanPath(p: Path, from: number, to: number): string {
+/** The steps a lap's line is cut at, each as a straight line between the
+ *  two measured ends, as one path: drawn dashed, so the gap shows without
+ *  pretending to know the way the car went across it. */
+export function cutBridges(p: Path): string {
   const n = p.x.length;
   let d = "";
-  let open = false;
-  for (let k = from; k <= to; k++) {
-    const i = ((k % n) + n) % n;
-    const x = p.x[i];
-    const y = p.y[i];
-    if (!Number.isFinite(x) || !Number.isFinite(y)) {
-      open = false;
-      continue;
-    }
-    d += `${open ? "L" : "M"}${f2(x)} ${f2(y)}`;
-    open = true;
+  if (!p.cut) return d;
+  for (let i = 0; i < n; i++) {
+    if (!p.cut[i]) continue;
+    const j = (i + 1) % n;
+    const pts = [p.x[i], p.y[i], p.x[j], p.y[j]];
+    if (pts.every(Number.isFinite)) d += `M${f2(pts[0])} ${f2(pts[1])}L${f2(pts[2])} ${f2(pts[3])}`;
   }
   return d;
 }

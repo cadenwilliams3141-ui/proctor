@@ -56,13 +56,21 @@ N_CORNERS = 6
 
 
 def circuit(n_laps=12, ticks_per_lap=900, slow_lap=None, incident_lap=None,
-            clean=True, seed=7):
+            clean=True, seed=7, no_fix_ticks=0, stall=None):
     """A lap-by-lap build, so laps can differ in LENGTH and therefore in TIME.
 
     make_core_channels uses a fixed ticks_per_lap, which makes every lap take
     exactly the same time — the Analyze screen then reads "0 of 12 corners
     costing time" and every delta is +0.000, which tells you nothing about
     whether the screen works. Here each lap gets its own tick count.
+
+    Two faults the real files have, for the line check
+    (web/lib/proctor/lineCheck.ts) to meet in a browser:
+      no_fix_ticks  the out lap's first ticks have no position: the sim writes
+                    Lat and Lon as 0 until the car has a fix, in the pits.
+      stall         (lap, fraction, ticks): lap distance stops for that many
+                    ticks while the car goes on, as in a spin. The lap's line
+                    jumps there, and is drawn dashed across the jump.
     """
     base = make_core_channels(n_laps=2, ticks_per_lap=ticks_per_lap)
     keys = list(base.keys())
@@ -80,6 +88,10 @@ def circuit(n_laps=12, ticks_per_lap=900, slow_lap=None, incident_lap=None,
         t = np.arange(m)
         d = t / (ticks_per_lap * pace)          # 0..1 round the lap
         tau = 2 * np.pi * d
+        reported = d.copy()                     # what LapDistPct says
+        if stall is not None and L == stall[0]:
+            s0 = int(m * stall[1])
+            reported[s0:s0 + stall[2]] = d[s0]
         turn = np.sin(N_CORNERS * tau)
         cp = np.abs(turn)
         speed = (62.0 - 26.0 * cp ** 1.4) / pace
@@ -102,7 +114,7 @@ def circuit(n_laps=12, ticks_per_lap=900, slow_lap=None, incident_lap=None,
 
         vals = {
             "Lap": np.full(m, float(L)),
-            "LapDistPct": np.clip(d, 0, 0.9999),
+            "LapDistPct": np.clip(reported, 0, 0.9999),
             "Speed": speed,
             "Throttle": np.clip(decel * 6.0 + 0.35, 0, 1) * on,
             "Brake": brake,
@@ -144,6 +156,9 @@ def circuit(n_laps=12, ticks_per_lap=900, slow_lap=None, incident_lap=None,
             "PlayerTrackSurface": np.where((np.arange(m) < 10) & (L == 0), 1.0, 3.0),
             "PlayerTrackSurfaceMaterial": np.full(m, 1.0),
         }
+        if L == 0 and no_fix_ticks:
+            vals["Lat"][:no_fix_ticks] = 0.0
+            vals["Lon"][:no_fix_ticks] = 0.0
         # a worn brake sensor bleeding on the straights
         br = vals["BrakeRaw"].copy()
         straight = (vals["Throttle"] > 0.9) & (br < 0.05)
@@ -180,7 +195,8 @@ def main():
         # so the app opens on it, and session 1 is the one before it with
         # clean laps — what Corner history and Since last session read.
         ("porsche992rgt3_roadatlanta full 2026-08-31 18-30-00.ibt",
-         dict(n_laps=10, slow_lap=4, incident_lap=None, clean=True, seed=11)),
+         dict(n_laps=10, slow_lap=4, incident_lap=None, clean=True, seed=11,
+              no_fix_ticks=10, stall=(2, 0.3, 6))),
     ]:
         data = build_ibt(circuit(**kwargs))
         row = conn.execute(

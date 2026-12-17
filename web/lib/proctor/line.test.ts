@@ -70,6 +70,27 @@ describe("sidewaysSeries", () => {
     expect(sidewaysSeries(lap(() => 0), lap(() => -0.8))[700]).toBeCloseTo(-0.8, 3);
   });
 
+  it("reads only measured points, never a repaired or missing one", () => {
+    const a = lap(() => 0);
+    const b = lap(() => 1.5);
+    // Lap A's own point has no fix: nothing to measure from.
+    const fa = new Array(N).fill(0);
+    fa[300] = 1;
+    expect(sidewaysSeries({ ...a, line_faults: fa }, b)[300]).toBeNull();
+    // ...nor where its tangent would run from one.
+    expect(sidewaysSeries({ ...a, line_faults: fa }, b)[302]).toBeNull();
+    expect(sidewaysSeries({ ...a, line_faults: fa }, b)[303]).toBeCloseTo(1.5, 3);
+    // Lap B's point at 500 was a spike, put back 9 m out of true here to show
+    // it is never the one read: the nearest measured one is.
+    const spiked = { ...b, lat_gps: b.lat_gps.slice(), line_faults: new Array(N).fill(0) };
+    spiked.lat_gps[500] = LAT0 + 10.5 / 111320;
+    spiked.line_faults[500] = 3;
+    expect(sidewaysSeries(a, spiked)[500]).toBeCloseTo(1.5, 3);
+    // Every candidate unmeasured: no reading at all.
+    const none = { ...b, line_faults: new Array(N).fill(2) };
+    expect(sidewaysSeries(a, none).every((v) => v == null)).toBe(true);
+  });
+
   it("is empty-handed rather than wrong when the laps are not on one grid", () => {
     expect(sidewaysSeries(lap(() => 0), lap(() => 1, false, 500)).every((v) => v == null)).toBe(true);
   });
@@ -119,6 +140,16 @@ describe("the position grid", () => {
     const doubles = Array.from({ length: 300 }, (_, i) => 33.77 + i * 1.3e-5 + 1e-9 * i);
     expect(storedAsFloat32(doubles.map((v) => Math.round(v * 1e7) / 1e7))).toBe(false);
     expect(storedAsFloat32([NaN])).toBe(false);
+  });
+
+  it("reads the grid off measured points only", () => {
+    const floats = Array.from({ length: 300 }, (_, i) => Math.fround(33.77 + i * 1.3e-5));
+    // A spike put back on the line, halfway between two floats.
+    floats[0] = (floats[0] + floats[1]) / 2;
+    expect(storedAsFloat32(floats)).toBe(false);
+    const faults = new Array(300).fill(0);
+    faults[0] = 3;
+    expect(storedAsFloat32(floats, faults)).toBe(true);
   });
 
   it("works out the grid of a session stored at single precision", () => {

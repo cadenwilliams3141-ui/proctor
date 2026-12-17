@@ -16,6 +16,7 @@
 
 import { cornerWindows } from "@/lib/proctor/ledger";
 import { smoothRing } from "@/lib/proctor/geometry";
+import { measuredPoint } from "@/lib/proctor/lineCheck";
 import type { Corner, MetricPayloads, Trace } from "@/lib/proctor/types";
 
 const M_PER_DEG = 111320;
@@ -50,13 +51,16 @@ const SENT_ROUNDING_DEG = 6e-8;
  *  value by at most 5e-8° — tiny beside the float grid, about 4e-6° at these
  *  latitudes. A full-precision value lands anywhere within half a grid step of
  *  its nearest float, so the chance that two hundred of them all fall within
- *  6e-8° of one by luck is nil. */
-export function storedAsFloat32(values: ArrayLike<number>): boolean {
+ *  6e-8° of one by luck is nil.
+ *
+ *  Only measured points are read (Trace.line_faults): a spike put back on the
+ *  line sits between two floats, and would read as full precision. */
+export function storedAsFloat32(values: ArrayLike<number>, faults?: readonly number[] | null): boolean {
   let seen = 0;
   const step = Math.max(1, Math.floor(values.length / 200));
   for (let i = 0; i < values.length; i += step) {
     const v = values[i];
-    if (!Number.isFinite(v)) continue;
+    if (!Number.isFinite(v) || !measuredPoint(faults, i)) continue;
     if (Math.abs(Math.fround(v) - v) > SENT_ROUNDING_DEG) return false;
     seen++;
   }
@@ -84,7 +88,7 @@ function float32Grid(t: Trace): { ns: number; ew: number } {
  *  payloads, read for track_map.position_resolution. */
 export function positionResolution(trace: Trace | null, metrics: MetricPayloads | null): PositionResolution | null {
   if (!trace || trace.lat_gps.length === 0) return null;
-  if (storedAsFloat32(trace.lat_gps) && storedAsFloat32(trace.lon_gps)) {
+  if (storedAsFloat32(trace.lat_gps, trace.line_faults) && storedAsFloat32(trace.lon_gps, trace.line_faults)) {
     const g = float32Grid(trace);
     return { northSouthM: g.ns, eastWestM: g.ew, why: "stored" };
   }
@@ -155,17 +159,28 @@ function localXY(t: Trace, lat0: number): { x: Float64Array; y: Float64Array } {
  *
  *  The grids are aligned by distance, so B's same sample is close; the nearest
  *  of a few either side ALONG the road is taken, so a small distance mismatch
- *  between the two laps is not read as a sideways one. */
+ *  between the two laps is not read as a sideways one.
+ *
+ *  Only measured points are read (Trace.line_faults): null where lap A's own
+ *  point, or either end of its tangent, is not one, and lap B's candidates
+ *  skip any that is not. A spike put back on the line is drawn, never
+ *  measured. */
 export function sidewaysSeries(a: Trace, b: Trace): (number | null)[] {
   const n = a.lat_gps.length;
   if (n < 10 || b.lat_gps.length !== n) return new Array(Math.max(0, n)).fill(null);
   const lat0 = a.lat_gps[0];
   const A = localXY(a, lat0);
   const B = localXY(b, lat0);
+  const fa = a.line_faults?.length === n ? a.line_faults : null;
+  const fb = b.line_faults?.length === n ? b.line_faults : null;
   const out: (number | null)[] = new Array(n);
   for (let k = 0; k < n; k++) {
     const p = wrap(k - 2, n);
     const q = wrap(k + 2, n);
+    if (!measuredPoint(fa, k) || !measuredPoint(fa, p) || !measuredPoint(fa, q)) {
+      out[k] = null;
+      continue;
+    }
     const tx = A.x[q] - A.x[p];
     const ty = A.y[q] - A.y[p];
     const tl = Math.hypot(tx, ty);
@@ -184,6 +199,7 @@ export function sidewaysSeries(a: Trace, b: Trace): (number | null)[] {
     let off: number | null = null;
     for (let d = -6; d <= 6; d++) {
       const j = wrap(k + d, n);
+      if (!measuredPoint(fb, j)) continue;
       const along = (B.x[j] - ax) * ux + (B.y[j] - ay) * uy;
       if (Math.abs(along) < best) {
         best = Math.abs(along);

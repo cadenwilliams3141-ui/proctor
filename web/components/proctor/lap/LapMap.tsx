@@ -128,8 +128,8 @@ export default function LapMap({
         gaining time on {nameA} there. The colour shows where; the card&apos;s
         numbers say how much. Click a corner number to open it in the tabs.
         Drag along the track to move the marker; every chart on this screen
-        follows it. The arrow keys step it (hold shift for bigger steps), and
-        [ and ] jump to the corner before or after.
+        follows it. The arrow keys step it (hold shift for bigger steps),
+        [ and ] jump to the corner before or after, and 1 to 5 pick a tab.
       </Fine>
     </div>
   );

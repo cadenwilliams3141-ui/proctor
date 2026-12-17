@@ -1904,6 +1904,10 @@ and a link could not name a session. `lib/proctor/address.ts` writes `?screen`, 
 smoke gained a third test: a plain visit stays plain, back returns from Sessions, a link and a
 reload open on the laps and tab named, and a lap click writes itself.
 
+**Keys.** On the Lap screen, 1 to 5 now pick a tab (and bring the tabs back if they were closed),
+next to the arrows and [ ] that were already there. The map's (i) says so; the address test
+presses 2.
+
 **Delta.** docs/coaching/delta-teardown.md, part three: side by side, with a verdict per feature.
 The gaps that fit the thesis, in the order I'd build them: your best lap here session by session,
 notes, the setup sheet from the file (needs a golden-file check), an export for a coach, fuel for

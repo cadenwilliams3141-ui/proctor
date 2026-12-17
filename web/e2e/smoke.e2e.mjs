@@ -505,6 +505,9 @@ async function address() {
     const tab = await page.getByRole("tab", { name: /grip/i }).first().getAttribute("aria-selected");
     if (tab !== "true") problems.push(`[${step}] asked for the Grip tab, it is not the one open`);
   }
+  step = "address: the 2 key picks the second tab, and the address follows";
+  await page.keyboard.press("2");
+  await page.waitForURL(/[?&]tab=steering(&|$)/);
   step = "address: picking a lap writes it";
   const c = s.laps[2];
   await page.locator(`section[aria-label="Laps"] button[data-lap="${c}"]`).click();

@@ -34,6 +34,7 @@ import type { PickTarget } from "@/lib/proctor/carPicker";
 import { CH, dim } from "@/lib/proctor/channels";
 import { coarsest } from "@/lib/proctor/line";
 import { leftOutNotes } from "@/lib/proctor/opening";
+import { LAP_TABS } from "@/lib/proctor/screens";
 import { adjacentApex, cornerAt, stepCursor } from "@/lib/proctor/scrub";
 import { pickCorner, useProctor } from "@/lib/proctor/store";
 import { readStretch, type Stretch } from "@/lib/proctor/stretch";
@@ -132,10 +133,11 @@ export default function LapScreen() {
   }, [bundle, state.lapA, state.lapB, againstLap]);
 
   /* The keyboard moves the shared cursor: arrows by a sample (shift: ten),
-     [ and ] to the apex before or after it. Read through a ref so the
-     listener is attached once, not once per cursor move. */
-  const live = useRef({ cursor: state.cursor, corners: bundle?.corners ?? [], n: traceA?.speed.length ?? 0, stretch: state.stretch });
-  live.current = { cursor: state.cursor, corners: bundle?.corners ?? [], n: traceA?.speed.length ?? 0, stretch: state.stretch };
+     [ and ] to the apex before or after it, and 1 to 5 pick a tab (bringing
+     the tabs back if they were closed). Read through a ref so the listener is
+     attached once, not once per cursor move. */
+  const live = useRef({ cursor: state.cursor, corners: bundle?.corners ?? [], n: traceA?.speed.length ?? 0, stretch: state.stretch, reveal });
+  live.current = { cursor: state.cursor, corners: bundle?.corners ?? [], n: traceA?.speed.length ?? 0, stretch: state.stretch, reveal };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -155,6 +157,10 @@ export default function LapScreen() {
       } else if (e.key === "[" || e.key === "]") {
         const c = adjacentApex(corners, cursor, e.key === "]" ? 1 : -1);
         if (c) dispatch(pickCorner(corners, c.id));
+        e.preventDefault();
+      } else if (/^[1-9]$/.test(e.key) && Number(e.key) <= LAP_TABS.length) {
+        dispatch({ t: "tab", tab: LAP_TABS[Number(e.key) - 1] });
+        live.current.reveal("tabs");
         e.preventDefault();
       }
     };

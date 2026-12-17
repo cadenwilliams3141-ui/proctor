@@ -133,9 +133,12 @@ export interface Item {
 export const PRESET_IDS = ["track", "traces", "road"] as const;
 export type PresetId = (typeof PRESET_IDS)[number];
 
-export const PRESETS: Record<PresetId, { label: string; blurb: string; items: Item[] }> = {
+/** Each preset's name, the word it is shown as where the top bar is short of
+ *  room (globals.css, .seg-short), what it does, and its arrangement. */
+export const PRESETS: Record<PresetId, { label: string; short: string; blurb: string; items: Item[] }> = {
   track: {
     label: "Track first",
+    short: "Track",
     blurb: "a big map with the tabs under it; the card and laps down the right",
     items: [
       { i: "map", x: 0, y: 0, w: 8, h: 13 },
@@ -146,6 +149,7 @@ export const PRESETS: Record<PresetId, { label: string; blurb: string; items: It
   },
   traces: {
     label: "Traces first",
+    short: "Traces",
     blurb: "the whole lap across the top beside the map; the card, tabs and laps under them",
     items: [
       { i: "traces", x: 0, y: 0, w: 8, h: 14 },
@@ -157,6 +161,7 @@ export const PRESETS: Record<PresetId, { label: string; blurb: string; items: It
   },
   road: {
     label: "Road first",
+    short: "Road",
     blurb: "the road at true scale with the tabs under it; the card and laps down the right",
     items: [
       { i: "road", x: 0, y: 0, w: 8, h: 15 },

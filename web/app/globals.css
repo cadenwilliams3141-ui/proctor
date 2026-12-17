@@ -1901,10 +1901,33 @@ button[disabled] {
   }
 }
 
-/* ── The top bar on a phone ───────────────────────────────────────────────
-   The title takes the first line, the controls the second (the layouts
-   scroll sideways if they must), and the stint watcher keeps only its icon,
-   its words staying as its accessible name. */
+/* ── The top bar where it is short of room ────────────────────────────────
+   Each step gives up words before anything is cut off; every button keeps
+   its full name as its accessible name. The smoke test fails if the layout
+   buttons have to scroll, or a line holds the watch button alone.
+     ≤ 1100  the stint watcher keeps only its icon;
+     ≤ 900   the layout buttons say "Track", "Traces", "Road";
+     ≤ 720   the title takes the first line and the controls the second, and
+             Save keeps only its icon;
+     ≤ 400   Panels keeps only its icon.
+   A screen with no layout controls keeps the watcher on the title's line
+   while the title still has two fifths of it. */
+.seg-short {
+  display: none;
+}
+@media (max-width: 1100px) {
+  .tb-watch-label {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .seg-long {
+    display: none;
+  }
+  .seg-short {
+    display: inline;
+  }
+}
 @media (max-width: 720px) {
   .topbar {
     height: auto !important;
@@ -1915,13 +1938,22 @@ button[disabled] {
   .topbar .tb-title {
     flex: 1 1 100% !important;
   }
+  .topbar[data-controls="none"] .tb-title {
+    flex: 1 1 0 !important;
+    min-width: 40% !important;
+  }
   .topbar .tb-spacer {
     display: none;
   }
   .topbar .tb-controls {
     flex: 1 1 0 !important;
   }
-  .tb-watch-label {
+  .tb-save-label {
+    display: none;
+  }
+}
+@media (max-width: 400px) {
+  .tb-panels-label {
     display: none;
   }
 }

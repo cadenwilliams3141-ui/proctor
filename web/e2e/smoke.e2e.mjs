@@ -13,7 +13,8 @@
  *   - the page scrolling sideways, a panel past the right edge, or anything
  *     past it with no sideways-scrolling box to bring it back;
  *   - a panel that cannot be scrolled to;
- *   - text printed over other text.
+ *   - text printed over other text;
+ *   - layout buttons cut off, or a top-bar line holding the watch button alone.
  *
  * HOW. `next start` serves the built app. The browser's /api/* requests are
  * answered here, in-process, by the app's own route handlers reading a Postgres
@@ -395,7 +396,22 @@ async function fits(label) {
     };
 
     const bar = document.querySelector(".topbar");
-    if (bar) overlaps(bar, "top bar");
+    if (bar) {
+      overlaps(bar, "top bar");
+      // The layout buttons fit whole: a phone that has to scroll them
+      // sideways to find the third one has lost it (2026-12-17).
+      const seg = bar.querySelector('[role="group"][aria-label="Layout"]');
+      if (seg && seg.scrollWidth > seg.clientWidth + 1) {
+        out.push(`the layout buttons are cut off (${seg.scrollWidth} px of buttons in ${seg.clientWidth})`);
+      }
+      // A screen with nothing but the watch button to put beside its title
+      // keeps it on the title's line, not on a line of its own.
+      const title = bar.querySelector(".tb-title");
+      const watch = bar.querySelector(".tb-watch");
+      if (!seg && title && watch && watch.getBoundingClientRect().top >= title.getBoundingClientRect().bottom - 1) {
+        out.push("the top bar spends a line on the watch button alone");
+      }
+    }
     const panels = [...document.querySelectorAll(".ws-panel")];
     for (const p of panels) {
       p.scrollIntoView({ behavior: "instant", block: "start" });

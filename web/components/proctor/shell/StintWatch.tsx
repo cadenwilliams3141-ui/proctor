@@ -263,7 +263,7 @@ export default function StintWatch() {
   }
 
   return (
-    <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8, position: "relative" }}>
+    <div className="tb-watch" style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8, position: "relative" }}>
       {main}
       <button
         type="button"

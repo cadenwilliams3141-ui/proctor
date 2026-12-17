@@ -49,6 +49,7 @@ export default function TopBar() {
   return (
     <header
       className="topbar"
+      data-controls={state.screen === "lap" && bundle ? "layout" : "none"}
       style={{
         height: 46,
         flex: "none",
@@ -187,10 +188,12 @@ function LayoutControls() {
             className="seg-opt"
             data-active={preset === id}
             title={`${PRESETS[id].blurb}. Puts every panel back where this layout has it.`}
+            aria-label={PRESETS[id].label}
             onClick={() => applyPreset(id)}
             style={{ fontSize: 11.5, padding: "4px 10px", flex: "none" }}
           >
-            {PRESETS[id].label}
+            <span className="seg-long">{PRESETS[id].label}</span>
+            <span className="seg-short">{PRESETS[id].short}</span>
           </button>
         ))}
         {saved.map((l) => (
@@ -216,6 +219,7 @@ function LayoutControls() {
         className="pk"
         aria-haspopup="dialog"
         aria-expanded={open}
+        aria-label="Panels"
         onClick={() => setOpen((v) => !v)}
         style={{
           display: "inline-flex",
@@ -231,7 +235,7 @@ function LayoutControls() {
         }}
       >
         <LayoutGrid size={13} strokeWidth={2} />
-        Panels
+        <span className="tb-panels-label">Panels</span>
         <ChevronDown size={12} strokeWidth={2} color={dim(50)} />
       </button>
       {open && (
@@ -328,7 +332,7 @@ function SaveMenu({ unnamed }: { unnamed: boolean }) {
         }}
       >
         <Bookmark size={13} strokeWidth={2} />
-        {unnamed && "Save"}
+        {unnamed && <span className="tb-save-label">Save</span>}
       </button>
       {open && (
         <Floating ref={pop} anchor={anchor} align="right" role="dialog" aria-label="Saved layouts" style={{ ...POP, width: 280 }}>

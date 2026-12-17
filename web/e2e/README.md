@@ -28,7 +28,9 @@ The phone and tablet test also fails on:
   back (each chart counts as one box; hidden and faded-out things are skipped);
 - a Lap panel that cannot be scrolled into view;
 - a line of text printed over another, in the top bar or in any panel (text
-  inside charts is left out).
+  inside charts is left out);
+- the layout buttons needing to scroll sideways to be seen;
+- a top bar spending a line of its own on the watch button.
 
 CI runs it on every push (`web (browser smoke)` in `.github/workflows/ci.yml`).
 On a failure CI keeps a screenshot of each step.

@@ -1783,3 +1783,42 @@ Four causes, none of them driving:
 **Next**
 - Push the branch, then main when Caden says (phone/tablet and this).
 - Caden's file: `python -I parser/check_ibt.py "<file>"` first.
+
+## 2026-12-17 · The top bar on phones and tablets: nothing cut off, no wasted line
+
+Main moved to edbfe52 (phone/tablet stacking, popovers, racing-line jumps) on Caden's go-ahead.
+Vercel production (dpl_4ucGy6SbEJY5CYRbqNUNRy1pSuxC) and Render (dep-dci596bl550s73a7pjfg) are
+both live on it. Live check: Miami lap 3's spike is marked at point 930. Miami lap 0 (the car in the
+pits) is all no fix or held, so nothing is drawn for it.
+
+**Asked:** the next item, the phone polish left over from the phone/tablet entry.
+
+**Found by two new smoke checks** (both failed on the build before the fix):
+- **The layout buttons were cut off** on both phones and on the tablet. 228 px of buttons had 189
+  px on a 390-wide phone, 83 px on a 320-wide one with every panel open, and 125 px on the 768-wide
+  tablet, where the title squeezed them.
+- **Sessions, Rig and Anatomy spent a whole top-bar line on the watch button** on both phones.
+
+**Built**
+- **The top bar gives up words, width by width, before anything is cut** (`globals.css`, "The top
+  bar where it is short of room"):
+  - up to 1100 px, the watch button keeps only its icon;
+  - up to 900 px, the layouts say "Track", "Traces", "Road" (`PRESETS[id].short`);
+  - up to 720 px, the bar wraps and Save keeps only its icon;
+  - up to 400 px, Panels keeps only its icon.
+
+  Every button keeps its full name as its accessible name.
+- **A screen with no layout controls keeps the watch button on the title's line**, while the title
+  still has two fifths of the bar (`data-controls="none"`).
+- **The smoke checks both** on two phones and the tablet: the layout buttons must fit without
+  scrolling, and no top-bar line may hold the watch button alone.
+
+**Checked**
+- Web 599, tsc clean, `next build` passes. The full smoke passes locally.
+- Screenshots looked at: the 320-wide phone, a phone's Sessions and Rig, the tablet, and desktop
+  (unchanged at 1440).
+
+**Next**
+- Caden's file: `python -I parser/check_ibt.py "<file>"` first.
+- Candidates: a card sentence from the grip readings, and the limits lap naming which lap each
+  place came from.

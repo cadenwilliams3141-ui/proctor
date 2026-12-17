@@ -86,7 +86,7 @@ copy the repo entries across, and restore the old wording (`git show 3b3625f:CLA
   If you touch a screen, CI's `web (browser smoke)` job opens every screen, panel, tab and session
   shape in Chromium and fails on any page error, 5xx, stuck "Reading…" or empty panel. It also opens
   the app on two phones and a tablet, and fails on anything past the right edge, a panel that cannot be
-  scrolled to, or text printed over text. To run it locally, see web/e2e/README.md (it needs a local
+  scrolled to, text printed over text, or layout buttons cut off. To run it locally, see web/e2e/README.md (it needs a local
   Postgres).
   If these numbers move, you broke something.
   The count above was stale at "51" for five sessions — correct it here when you add tests.

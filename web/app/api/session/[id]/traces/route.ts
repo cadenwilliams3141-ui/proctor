@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { guarded } from "@/lib/proctor/server/respond";
+import { isSessionId, lapList } from "@/lib/proctor/server/ids";
 import { traces } from "@/lib/proctor/server/queries";
 
 /* Traces by lap number, for callers that load them lazily rather than taking
@@ -15,16 +16,12 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
-  if (!/^\d+$/.test(id)) {
+  if (!isSessionId(id)) {
     return NextResponse.json({ error: `not a session id: ${id}` }, { status: 400 });
   }
 
-  const lapsParam = new URL(req.url).searchParams.get("laps") ?? "";
-  const lapNumbers = lapsParam
-    .split(",")
-    .map((v) => Number.parseInt(v, 10))
-    .filter((v) => Number.isInteger(v));
-  if (lapNumbers.length === 0 || lapNumbers.length > 4) {
+  const lapNumbers = lapList(new URL(req.url).searchParams.get("laps"), 4);
+  if (lapNumbers == null) {
     return NextResponse.json({ error: "pass 1-4 lap numbers: ?laps=3,7" }, { status: 400 });
   }
 

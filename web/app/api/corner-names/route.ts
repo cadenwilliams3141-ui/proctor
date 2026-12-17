@@ -10,6 +10,7 @@ import {
   sessionLayout,
   updateCornerName,
 } from "@/lib/proctor/server/queries";
+import { isSessionId } from "@/lib/proctor/server/ids";
 import { guarded } from "@/lib/proctor/server/respond";
 import { cornersFrom, mapFrom } from "@/lib/proctor/server/shape";
 import type { MetricPayloads } from "@/lib/proctor/types";
@@ -43,7 +44,7 @@ export async function POST(req: Request) {
     }
 
     const sessionId = String(body.session_id ?? "");
-    if (!/^\d{1,12}$/.test(sessionId)) return bad("session_id must be a session number");
+    if (!isSessionId(sessionId)) return bad("session_id must be a session number");
     const apex = Number(body.apex_pct);
     if (!Number.isFinite(apex) || apex < 0 || apex >= 1) return bad("apex_pct must be a lap fraction in [0, 1)");
     const dir = body.dir === "left" || body.dir === "right" ? body.dir : null;

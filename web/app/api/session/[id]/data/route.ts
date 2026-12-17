@@ -20,6 +20,7 @@ import {
   tractionFrom,
 } from "@/lib/proctor/server/shape";
 import { nameSessionCorners } from "@/lib/proctor/server/cornerNaming";
+import { isSessionId } from "@/lib/proctor/server/ids";
 import { guarded } from "@/lib/proctor/server/respond";
 import {
   latestSessionId,
@@ -58,7 +59,7 @@ export async function GET(
           { status: 404 },
         );
       }
-    } else if (!/^\d+$/.test(raw)) {
+    } else if (!isSessionId(raw)) {
       return NextResponse.json({ error: `not a session id: ${raw}` }, { status: 400 });
     }
 

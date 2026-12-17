@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { lapLengthM } from "@/lib/proctor/card";
 import { lapTimesByCorner } from "@/lib/proctor/consistency";
 import { readCornerMarks, spreadSessions, type CornerHistory, type HistoryLap } from "@/lib/proctor/history";
+import { isSessionId } from "@/lib/proctor/server/ids";
 import { guarded } from "@/lib/proctor/server/respond";
 import {
   COMPARE_LIMIT,
@@ -37,7 +38,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  if (!/^\d{1,12}$/.test(id)) {
+  if (!isSessionId(id)) {
     return NextResponse.json({ error: `not a session id: ${id}` }, { status: 400 });
   }
 

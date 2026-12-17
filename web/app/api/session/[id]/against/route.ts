@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { isLapNumber, isSessionId } from "@/lib/proctor/server/ids";
 import { guarded } from "@/lib/proctor/server/respond";
 import { againstLapRow, againstMetrics, compareOptions, traces } from "@/lib/proctor/server/queries";
 import { eventsFrom, slipCountsComplete, tractionFrom } from "@/lib/proctor/server/shape";
@@ -25,7 +26,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  if (!/^\d{1,12}$/.test(id)) {
+  if (!isSessionId(id)) {
     return NextResponse.json({ error: `not a session id: ${id}` }, { status: 400 });
   }
   const q = new URL(req.url).searchParams;
@@ -43,7 +44,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       return NextResponse.json({ options });
     }
 
-    if (other == null || !/^\d{1,12}$/.test(other) || lapRaw == null || !/^\d{1,4}$/.test(lapRaw)) {
+    if (!isSessionId(other) || !isLapNumber(lapRaw)) {
       return NextResponse.json({ error: "pass ?session=<id>&lap=<lap number>" }, { status: 400 });
     }
     const row = await againstLapRow(id, other, Number(lapRaw));

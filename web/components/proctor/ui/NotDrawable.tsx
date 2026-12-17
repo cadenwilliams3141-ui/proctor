@@ -22,12 +22,12 @@ import type { Readiness } from "@/lib/proctor/readiness";
 
 const HEADINGS: Record<string, string> = {
   error: "This session could not be read",
-  "no-reference": "No lap to measure against",
-  "no-comparison": "Only one clean lap",
+  "no-reference": "No complete lap",
+  "no-comparison": "Only one complete lap",
   "no-traces": "No stored trace for this lap",
 };
 
-export default function NotDrawable({ readiness }: { readiness: Readiness }) {
+export default function NotDrawable({ readiness, children }: { readiness: Readiness; children?: React.ReactNode }) {
   if (readiness.state === "ready") return null;
 
   if (readiness.state === "loading") {
@@ -73,10 +73,13 @@ export default function NotDrawable({ readiness }: { readiness: Readiness }) {
       >
         {readiness.reason}
       </p>
-      <p style={{ margin: "var(--space-4) 0 0", fontSize: 11, lineHeight: 1.6, color: dim(36) }}>
-        The session&apos;s other screens still work — the report, the lap list and the rig
-        readings do not need a comparison.
-      </p>
+      {children}
+      {!isError && (
+        <p style={{ margin: "var(--space-4) 0 0", fontSize: 11, lineHeight: 1.6, color: dim(36) }}>
+          Sessions still shows this session&apos;s lap times, and the Rig screen its pedal and wheel
+          readings.
+        </p>
+      )}
     </div>
   );
 }

@@ -8,7 +8,7 @@
  *   - an uncaught page error or a console error;
  *   - an API route answering 5xx;
  *   - a "Reading…" that never resolves once the page has settled;
- *   - a Lap panel with nothing in it;
+ *   - a Lap panel with nothing in it, or one whose content scrolls sideways;
  * and, on two phones and a tablet:
  *   - the page scrolling sideways, a panel past the right edge, or anything
  *     past it with no sideways-scrolling box to bring it back;
@@ -19,8 +19,8 @@
  * HOW. `next start` serves the built app. The browser's /api/* requests are
  * answered here, in-process, by the app's own route handlers reading a Postgres
  * that render-service/tools/make_fixture_session.py filled through the real
- * ingest path (four sessions: healthy, thin, none clean, and a newer healthy
- * one with a session before it). So the bundles are the ones the app would
+ * ingest path (five sessions: healthy, thin, none complete, every complete lap
+ * flagged, and a newer healthy one with a session before it). So the bundles are the ones the app would
  * serve; only the database driver differs (e2e/pg-shim.mjs). The ingest
  * service is stubbed: the rig has sent nothing.
  *
@@ -135,6 +135,22 @@ async function check(label) {
       .map((p) => p.getAttribute("data-panel")),
   );
   for (const id of empty) problems.push(`[${label}] panel "${id}" is empty`);
+  // A panel's content scrolling sideways hides what is past its edge: nobody
+  // scrolls a chart's key sideways to find the second lap's colour
+  // (2026-12-17, the Line tab's key at 906 px). Boxes built to scroll sideways
+  // (.scrollpane-x, the wide tables) are left out.
+  const sideways = await page.$$eval(".ws-panel", (panels) =>
+    panels.flatMap((p) =>
+      [p, ...p.querySelectorAll("*")]
+        .filter((a) => {
+          if (a.closest(".scrollpane-x")) return false;
+          const ox = getComputedStyle(a).overflowX;
+          return /(auto|scroll)/.test(ox) && a.clientWidth > 0 && a.scrollWidth > a.clientWidth + 2;
+        })
+        .map((a) => `panel "${p.getAttribute("data-panel")}" scrolls sideways (${a.scrollWidth} px in ${a.clientWidth})`),
+    ),
+  );
+  for (const s of sideways) problems.push(`[${label}] ${s}`);
   if (SHOTS) {
     shot += 1;
     const name = `${String(shot).padStart(2, "0")}-${label.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.png`;
@@ -147,7 +163,7 @@ const rail = (label) => page.getByRole("navigation", { name: "Screens" }).getByR
 beforeAll(async () => {
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
   const [{ n }] = await sql`SELECT count(*)::int AS n FROM sessions`;
-  if (n < 4) throw new Error(`the smoke database has ${n} sessions; run render-service/tools/make_fixture_session.py first`);
+  if (n < 5) throw new Error(`the smoke database has ${n} sessions; run render-service/tools/make_fixture_session.py first`);
   browser = await chromium.launch();
 });
 
@@ -242,7 +258,7 @@ async function walk() {
     await check("another lap as B");
   }
 
-  // Every session, from the list: healthy, thin, none clean, newest.
+  // Every session, from the list: healthy, thin, none complete, all flagged, newest.
   const ids = (await sql`SELECT id FROM sessions ORDER BY recorded_at, id`).map((r) => String(r.id));
   for (const [k] of ids.entries()) {
     step = "going to Sessions";

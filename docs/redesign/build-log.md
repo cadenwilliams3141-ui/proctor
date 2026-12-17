@@ -1822,3 +1822,53 @@ pits) is all no fix or held, so nothing is drawn for it.
 - Caden's file: `python -I parser/check_ibt.py "<file>"` first.
 - Candidates: a card sentence from the grip readings, and the limits lap naming which lap each
   place came from.
+
+## 2026-12-17 · Bug sweep: sessions that opened on nothing, panels that scrolled sideways
+
+Main moved to c0291f6 (the top bar on phones and tablets) on Caden's go-ahead. Vercel production
+(dpl_HEed1V5RD6BZaLV4dBZmueg5e5dX) and Render (dep-dci68fojo6nc73b2ou5g) are both live on it.
+
+**Asked:** what Delta has that Proctor is missing, a friendlier app, and every bug that can be found.
+
+**How the bugs were looked for**
+- A walk of the live site over all 17 stored sessions. For each session it opened every panel and
+  every tab, and every option in the compare picker. It recorded page and console errors, 4xx/5xx
+  answers, a "Reading…" that never resolved, empty panels, NaN in text or SVG, and text cut off.
+- Vercel runtime errors and Render error logs for the last week: none.
+- The screenshots, looked at one by one.
+
+**Found and fixed**
+- **Six of 17 sessions opened on a blank Lap screen.**
+  - Road America's five complete laps were all flagged for an off-track, so none could be looked at.
+  - Navarra's one clean lap said "pick a second lap from the rail", with no rail on screen.
+  - A session short of clean laps now opens on its complete laps (`lib/proctor/opening.ts`). One
+    line above everything says they are flagged and kept out of the best lap and grades.
+  - Only a session with no complete lap at all (an out lap and nothing else) still says "No complete
+    lap". One complete lap offers the session's other recorded laps to compare against.
+  - The smoke fixture gained a fifth session, every complete lap flagged, so CI opens this case.
+  - Decision: docs/decisions.md, "A session short of clean laps opens on its complete laps".
+- **The Line tab scrolled sideways on a 1440 screen** (950 px in 906), and the second lap's colour in
+  its key was past the edge.
+  - The cause was the line-distance chart: it starts at 900 px and sizes itself to its box, but the
+    tab's root would not shrink below it.
+  - Now the tab body and the Line view have `minWidth: 0`, the two maps' grid uses `minmax(0, …)`, and
+    the keys wrap.
+- **The corner chart was 320 px wide in a 300 px panel** on the small phone. Its floor is now 200.
+- **Corner history's table was 12 to 29 px too wide** on the phone and the tablet. Under 300 px it
+  closes up its columns, and the open session's row says "this" by its shading alone.
+- **"the sim never recorded the car off the racing surface"** was shown as a lowercase fragment. It
+  was the parser's stored finding. It now reads "Never off the racing surface, by the sim's own flag."
+- **"1 incident were logged"** now reads "1 incident was logged".
+- **The no-lap screen promised that "the report, the lap list" still worked.** Neither is on that
+  screen. It now points to Sessions and the Rig screen.
+- Removed `derivePlaybackReadiness`: nothing has called it since the Live screen went.
+
+**The smoke learned one check:** a Lap panel whose content scrolls sideways fails it. Boxes built to
+scroll sideways (`.scrollpane-x`) are left out. It failed on the build before these fixes: the Line
+tab on desktop, the corner chart on the small phone, and Corner history on the small phone and the
+tablet.
+
+**Checked**
+- Web 607 tests (−7 playback, +13 opening, +2 road sentences); tsc clean; `next build` passes.
+- The full smoke passes locally. Render-service 79 pass.
+- Screenshots looked at: the all-flagged session, the Line tab on desktop.

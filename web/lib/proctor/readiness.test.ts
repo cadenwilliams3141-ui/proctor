@@ -11,7 +11,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { deriveReadiness, derivePlaybackReadiness, type ReadinessInput } from "./readiness";
+import { deriveReadiness, type ReadinessInput } from "./readiness";
 import type { Trace } from "@/lib/proctor/types";
 
 const TRACE = { lap_number: 1 } as unknown as Trace;
@@ -19,7 +19,7 @@ const TRACE = { lap_number: 1 } as unknown as Trace;
 const base: ReadinessInput = {
   error: null,
   lapCount: 10,
-  referenceLap: 3,
+  openLap: 3,
   lapA: 3,
   lapB: 7,
   traceA: TRACE,
@@ -41,26 +41,28 @@ describe("loading means loading, and nothing else does", () => {
     expect(deriveReadiness({ ...base, lapA: null, lapB: null }).state).toBe("loading");
   });
 
-  it("is NOT loading when the session has arrived and has no clean lap", () => {
+  it("is NOT loading when the session has arrived and has no complete lap", () => {
     // This is the bug: a settled fact rendered as a pending one.
-    const r = deriveReadiness({ ...base, referenceLap: null, lapA: null, lapB: null });
+    const r = deriveReadiness({ ...base, openLap: null, lapA: null, lapB: null });
     expect(r.state).not.toBe("loading");
     expect(r.state).toBe("no-reference");
   });
 });
 
-describe("no reference lap", () => {
-  it("says so, and says what would change it", () => {
-    const r = deriveReadiness({ ...base, lapCount: 9, referenceLap: null });
+describe("no complete lap", () => {
+  it("says so, and says what the laps were", () => {
+    const r = deriveReadiness({ ...base, lapCount: 9, openLap: null });
     expect(r.state).toBe("no-reference");
     if (r.state !== "no-reference") throw new Error("unreachable");
     expect(r.reason).toContain("9 laps");
-    expect(r.reason).toMatch(/clean lap/i);
+    expect(r.reason).toMatch(/out lap/i);
+    // Flagged laps open the session now (opening.ts): never blame a flag here.
+    expect(r.reason).not.toMatch(/flag|clean/i);
   });
 
   it("distinguishes a session with no laps at all from one with only dirty laps", () => {
-    const none = deriveReadiness({ ...base, lapCount: 0, referenceLap: null });
-    const dirty = deriveReadiness({ ...base, lapCount: 4, referenceLap: null });
+    const none = deriveReadiness({ ...base, lapCount: 0, openLap: null });
+    const dirty = deriveReadiness({ ...base, lapCount: 4, openLap: null });
     if (none.state !== "no-reference" || dirty.state !== "no-reference") {
       throw new Error("unreachable");
     }
@@ -70,14 +72,14 @@ describe("no reference lap", () => {
   });
 
   it("gets the grammar right for a single lap", () => {
-    const r = deriveReadiness({ ...base, lapCount: 1, referenceLap: null });
+    const r = deriveReadiness({ ...base, lapCount: 1, openLap: null });
     if (r.state !== "no-reference") throw new Error("unreachable");
-    expect(r.reason).toContain("1 lap is");
+    expect(r.reason).toContain("only lap is");
     expect(r.reason).not.toContain("1 laps");
   });
 });
 
-describe("one clean lap", () => {
+describe("one complete lap", () => {
   it("is a finding, not a self-comparison", () => {
     // Lap A seated, lap B deliberately null: the store no longer falls back to
     // putting the reference lap in both slots, which drew a flat delta and an
@@ -87,6 +89,8 @@ describe("one clean lap", () => {
     if (r.state !== "no-comparison") throw new Error("unreachable");
     expect(r.reason).toContain("Lap 3");
     expect(r.reason).toMatch(/nothing to compare/i);
+    // It used to send the driver to "the rail", which this screen does not show.
+    expect(r.reason).not.toMatch(/rail/i);
   });
 });
 
@@ -119,7 +123,7 @@ describe("a load failure", () => {
       ...base,
       error: "session 12: connection refused",
       lapCount: null,
-      referenceLap: null,
+      openLap: null,
     });
     expect(r.state).toBe("error");
     if (r.state !== "error") throw new Error("unreachable");
@@ -131,8 +135,8 @@ describe("every non-ready state explains itself", () => {
   it("carries a non-empty reason wherever one is expected", () => {
     const inputs: ReadinessInput[] = [
       { ...base, error: "boom" },
-      { ...base, referenceLap: null },
-      { ...base, lapCount: 0, referenceLap: null },
+      { ...base, openLap: null },
+      { ...base, lapCount: 0, openLap: null },
       { ...base, lapB: null, traceB: null },
       { ...base, traceA: null },
       { ...base, traceB: null },
@@ -144,63 +148,5 @@ describe("every non-ready state explains itself", () => {
       if (r.state === "ready" || r.state === "loading") throw new Error("unreachable");
       expect(r.reason.trim().length).toBeGreaterThan(0);
     }
-  });
-});
-
-
-/* Live trace plays ONE lap back. It has its own derivation because the
-   comparison rules do not fit it — and because both Live screens used to guard
-   on `!traceA` and render "Reading…", which on a session with no clean lap was
-   a spinner that could never resolve. */
-describe("playback readiness (one lap, not two)", () => {
-  const playbackBase = {
-    error: null as string | null,
-    lapCount: 10 as number | null,
-    referenceLap: 3 as number | null,
-    lapA: 3 as number | null,
-    traceA: TRACE as Trace | null,
-  };
-
-  it("is ready with a reference, a lap A and its trace", () => {
-    expect(derivePlaybackReadiness(playbackBase).state).toBe("ready");
-  });
-
-  it("does NOT require a lap B — playback is not a comparison", () => {
-    // The comparison path calls the same session no-comparison; playback does not.
-    expect(deriveReadiness({ ...base, lapB: null }).state).toBe("no-comparison");
-    expect(derivePlaybackReadiness(playbackBase).state).toBe("ready");
-  });
-
-  it("says no-reference, never loading, when no lap is clean", () => {
-    const r = derivePlaybackReadiness({
-      ...playbackBase,
-      referenceLap: null,
-      lapA: null,
-      traceA: null,
-    });
-    expect(r.state).toBe("no-reference");
-    expect(r.state !== "ready" && r.state !== "loading" && r.reason).toMatch(/clean/);
-  });
-
-  it("frames the reason as playback rather than comparison", () => {
-    const r = derivePlaybackReadiness({ ...playbackBase, referenceLap: null, lapA: null, traceA: null });
-    expect(r.state !== "ready" && r.state !== "loading" && r.reason).toContain("Playback needs");
-    const c = deriveReadiness({ ...base, referenceLap: null, lapA: null, lapB: null, traceA: null, traceB: null });
-    expect(c.state !== "ready" && c.state !== "loading" && c.reason).toContain("Comparison needs");
-  });
-
-  it("still says loading while the bundle is in flight", () => {
-    expect(derivePlaybackReadiness({ ...playbackBase, lapCount: null }).state).toBe("loading");
-  });
-
-  it("reports a missing trace as a settled fact, not a load", () => {
-    const r = derivePlaybackReadiness({ ...playbackBase, traceA: null });
-    expect(r.state).toBe("no-traces");
-    expect(r.state !== "ready" && r.state !== "loading" && r.reason).toMatch(/play back/);
-  });
-
-  it("surfaces a load error ahead of everything else", () => {
-    const r = derivePlaybackReadiness({ ...playbackBase, error: "boom", referenceLap: null });
-    expect(r.state).toBe("error");
   });
 });

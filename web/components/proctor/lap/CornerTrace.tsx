@@ -80,7 +80,8 @@ export default function CornerTrace({
     if (!el) return;
     const ro = new ResizeObserver(([e]) => {
       const next = {
-        W: Math.max(320, Math.round(e.contentRect.width)),
+        // Never wider than its box: a 320 floor ran past a small phone's panel.
+        W: Math.max(200, Math.round(e.contentRect.width)),
         H: Math.max(MIN_H, Math.round(e.contentRect.height)),
       };
       setSize((s) => (s.W === next.W && s.H === next.H ? s : next));

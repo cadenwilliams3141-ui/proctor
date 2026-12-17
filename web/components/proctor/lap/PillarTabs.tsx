@@ -159,6 +159,10 @@ export default function PillarTabs({
             // The line view lays itself out to fill a height; when the session
             // has no road to draw it is one paragraph and needs none.
             ...(line ? { flex: "1 0 auto", display: "flex", minHeight: lineFills ? LINE_MIN_HEIGHT : undefined } : {}),
+            // Never wider than the panel: a chart that sizes itself to its box
+            // (LineGap starts at 900 px) would otherwise hold the box open at
+            // its first width, and the tab scrolled sideways (2026-12-17).
+            minWidth: 0,
             // The corner tabs are a column whose chart takes the height the
             // panel has left (CornerTrace MIN_H and up).
             ...(cornerTab ? { flex: "1 0 auto", display: "flex", flexDirection: "column" as const } : {}),

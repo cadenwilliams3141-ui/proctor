@@ -261,13 +261,13 @@ export function excludedReason(lap: Lap): string | null {
   if (lap.is_out_lap) return "an out or in lap, so not a representative flying lap";
   if (lap.is_anomalous) {
     return lap.incident_delta > 0
-      ? `flagged: ${lap.incident_delta} incident${lap.incident_delta === 1 ? "" : "s"} were logged on it`
+      ? `flagged: ${lap.incident_delta} incident${lap.incident_delta === 1 ? " was" : "s were"} logged on it`
       : "flagged: its speed profile is unlike your other laps this session";
   }
   return "not a valid lap";
 }
 
-function shortTag(lap: Lap): string {
+export function shortTag(lap: Lap): string {
   if (lap.lap_time_s == null) return "part";
   if (lap.is_out_lap) return "out";
   if (lap.is_anomalous) return "flag";

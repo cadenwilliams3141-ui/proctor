@@ -639,8 +639,10 @@ export function explainRoad(
             : ""
         }Each one is marked on the map with the lap it happened on and what was under the car.`,
       });
-    } else if (surface.finding) {
-      out.push({ headline: surface.finding });
+    } else {
+      // The parser's own finding is a lowercase fragment ("the sim never
+      // recorded…"), stored with every session; the screen says it as a sentence.
+      out.push({ headline: "Never off the racing surface, by the sim's own flag." });
     }
     if (surface.kerb_pct != null && surface.kerb_pct > 0) {
       out.push({

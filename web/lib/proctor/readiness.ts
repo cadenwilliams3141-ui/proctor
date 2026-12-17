@@ -9,6 +9,10 @@
  *
  * Three of the nine sessions in the database have no clean lap at all. For
  * those, "loading" was a promise the screen could not keep.
+ *
+ * Since 2026-12-17 a session short of clean laps opens on its complete laps
+ * (lib/proctor/opening.ts), so "no lap" means no COMPLETE lap: only out laps,
+ * in laps and partial laps.
  */
 
 import type { Trace } from "@/lib/proctor/types";
@@ -17,7 +21,7 @@ export type Readiness =
   | { state: "ready" }
   | { state: "loading" }
   | { state: "error"; reason: string }
-  /** No lap in the session is clean enough to be a reference. */
+  /** No lap in the session ran the whole distance. */
   | { state: "no-reference"; reason: string }
   /** A reference exists, but nothing to measure it against. */
   | { state: "no-comparison"; reason: string }
@@ -28,22 +32,24 @@ export interface ReadinessInput {
   error: string | null;
   /** null while the bundle is in flight. */
   lapCount: number | null;
-  referenceLap: number | null;
+  /** The lap the session opens on as lap A (openingLaps): its quickest clean
+   *  lap, or failing that its quickest complete lap. null: no complete lap. */
+  openLap: number | null;
   lapA: number | null;
   lapB: number | null;
   traceA: Trace | null;
   traceB: Trace | null;
 }
 
-function noReference(lapCount: number, need: string): Readiness {
+function noReference(lapCount: number): Readiness {
   return {
     state: "no-reference",
     reason:
       lapCount === 0
         ? "This session has no completed laps, so there is no lap to measure anything against."
-        : `None of this session's ${lapCount} ${
-            lapCount === 1 ? "lap is" : "laps are"
-          } clean enough to serve as a reference — every one is an out lap, an in lap, a partial lap or was flagged. ${need} needs one clean lap to measure against.`,
+        : lapCount === 1
+          ? "This session's only lap is an out lap, an in lap or a partial lap: it never ran the whole distance, so there is nothing to measure."
+          : `None of this session's ${lapCount} laps ran the whole distance: each is an out lap, an in lap or a partial lap, so there is nothing to measure.`,
   };
 }
 
@@ -51,7 +57,7 @@ export function deriveReadiness(i: ReadinessInput): Readiness {
   if (i.error) return { state: "error", reason: i.error };
   if (i.lapCount == null) return { state: "loading" };
 
-  if (i.referenceLap == null) return noReference(i.lapCount, "Comparison");
+  if (i.openLap == null) return noReference(i.lapCount);
 
   // The reference exists but the opening selection has not been seated yet.
   if (i.lapA == null) return { state: "loading" };
@@ -59,7 +65,7 @@ export function deriveReadiness(i: ReadinessInput): Readiness {
   if (i.lapB == null) {
     return {
       state: "no-comparison",
-      reason: `Lap ${i.referenceLap} is the only clean lap in this session, so there is nothing to compare it against. Pick a second lap from the rail — including a flagged one, which will be labelled as such — or drive more laps.`,
+      reason: `Lap ${i.lapA} is the only complete lap in this session, so there is nothing to compare it against.`,
     };
   }
 
@@ -76,33 +82,5 @@ export function deriveReadiness(i: ReadinessInput): Readiness {
     };
   }
 
-  return { state: "ready" };
-}
-
-
-/* The same question for a view that plays back ONE lap rather than comparing
- * two. Live trace does not need a lap B, so `no-comparison` can never apply to
- * it — but it still cannot draw without a reference, because the store only
- * seats lap A once a reference exists (store.tsx: the effect returns early
- * while referenceLap is null). Without this the Live screen guarded on
- * `!traceA` and rendered "Reading…", which for a session with no clean lap was
- * a promise it could never keep: the bundle had already arrived and nothing
- * further was coming.
- *
- * Kept beside deriveReadiness, sharing its sentences, so the phone and the
- * desktop cannot drift apart on what they say about the same session. */
-export function derivePlaybackReadiness(
-  i: Pick<ReadinessInput, "error" | "lapCount" | "referenceLap" | "lapA" | "traceA">,
-): Readiness {
-  if (i.error) return { state: "error", reason: i.error };
-  if (i.lapCount == null) return { state: "loading" };
-  if (i.referenceLap == null) return noReference(i.lapCount, "Playback");
-  if (i.lapA == null) return { state: "loading" };
-  if (!i.traceA) {
-    return {
-      state: "no-traces",
-      reason: `No stored telemetry trace for lap ${i.lapA}. The lap is recorded but its per-sample data was not saved, so there is nothing to play back.`,
-    };
-  }
   return { state: "ready" };
 }

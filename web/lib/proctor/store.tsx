@@ -34,6 +34,7 @@ import { IDEAL_SESSION, idealAgainstLap, joinIdealLap, type JoinedLap } from "@/
 import { buildLedger } from "@/lib/proctor/ledger";
 import { limitsLap, MIN_LIMITS_LAPS, type LimitsLap } from "@/lib/proctor/limits";
 import { coarserOf, positionResolution, type PositionResolution } from "@/lib/proctor/line";
+import { openingLaps, type Opening } from "@/lib/proctor/opening";
 import { deriveReadiness, type Readiness } from "@/lib/proctor/readiness";
 import type { AgainstLap, AgainstOption, Corner, CornerLedger, SessionBundle, Trace } from "@/lib/proctor/types";
 import { isUsable } from "@/lib/proctor/types";
@@ -215,6 +216,8 @@ interface Ctx {
   /** The driver's own fastest clean lap. */
   referenceLap: number | null;
   cleanLaps: number[];
+  /** The laps the session opened on, and on what basis (lib/proctor/opening.ts). */
+  opening: Opening | null;
   traceA: Trace | null;
   traceB: Trace | null;
   ledger: CornerLedger | null;
@@ -316,28 +319,17 @@ export function ProctorProvider({
     }, cleanLaps[0]);
   }, [bundle, cleanLaps]);
 
-  // Open on the reference lap against the slowest clean lap — the comparison
-  // with something to say. The driver can pick any other lap from the rail.
+  /* The two laps the session opens on (lib/proctor/opening.ts): the quickest
+     clean lap against the slowest other clean lap; or, short of two clean
+     laps, the session's complete laps, which then say they are not clean. */
+  const opening = useMemo<Opening | null>(
+    () => (bundle ? openingLaps(bundle.laps, (n) => bundle.traces[n] != null) : null),
+    [bundle],
+  );
   useEffect(() => {
-    if (!bundle || referenceLap == null || state.lapA != null) return;
-    const others = cleanLaps.filter((n) => n !== referenceLap);
-    /* With one clean lap there is no second lap to open against. This used to
-       fall back to `referenceLap` itself, putting the same lap in both slots —
-       a lap compared against itself gives a flat delta trace and an empty
-       ledger, which the reducer's own guard calls out as reading like a bug.
-       Better to seat the reference and let the view say there is nothing to
-       compare it with. */
-    if (others.length === 0) {
-      dispatch({ t: "initLaps", a: referenceLap, b: null });
-      return;
-    }
-    const worst = others.reduce((w, n) => {
-      const t = bundle.laps.find((l) => l.lap_number === n)?.lap_time_s ?? 0;
-      const wt = bundle.laps.find((l) => l.lap_number === w)?.lap_time_s ?? 0;
-      return t > wt ? n : w;
-    }, others[0]);
-    dispatch({ t: "initLaps", a: referenceLap, b: worst });
-  }, [bundle, referenceLap, cleanLaps, state.lapA]);
+    if (!opening || opening.a == null || state.lapA != null) return;
+    dispatch({ t: "initLaps", a: opening.a, b: opening.b });
+  }, [opening, state.lapA]);
 
   /* Laps from outside the session. The options load with the session; the
      picked lap loads when picked. Until it lands, slot A keeps showing the
@@ -480,13 +472,13 @@ export function ProctorProvider({
       deriveReadiness({
         error,
         lapCount: bundle ? bundle.laps.length : null,
-        referenceLap,
+        openLap: opening?.a ?? null,
         lapA: state.lapA,
         lapB: state.lapB,
         traceA,
         traceB,
       }),
-    [error, bundle, referenceLap, state.lapA, state.lapB, traceA, traceB],
+    [error, bundle, opening, state.lapA, state.lapB, traceA, traceB],
   );
 
   const selectedCornerId = useMemo(() => {
@@ -561,6 +553,7 @@ export function ProctorProvider({
       error,
       referenceLap,
       cleanLaps,
+      opening,
       traceA,
       traceB,
       ledger,
@@ -586,6 +579,7 @@ export function ProctorProvider({
       error,
       referenceLap,
       cleanLaps,
+      opening,
       traceA,
       traceB,
       ledger,

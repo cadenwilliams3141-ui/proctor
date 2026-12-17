@@ -1966,3 +1966,19 @@ button[disabled] {
     top: var(--space-3);
   }
 }
+
+/* Corner history's table in a narrow panel (a phone, or a tablet's two
+   columns): closer columns, and the open session's row says "this" by its
+   shading alone, so all six columns fit without scrolling sideways. */
+.hist-table {
+  container-type: inline-size;
+}
+@container (max-width: 300px) {
+  .hist-table th:not(:first-child),
+  .hist-table td:not(:first-child) {
+    padding-left: 6px !important;
+  }
+  .hist-table .hist-this {
+    display: none;
+  }
+}

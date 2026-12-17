@@ -11,6 +11,35 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
+## 2026-12-17 · A session short of clean laps opens on its complete laps · Active
+
+**Decision.**
+- Two or more clean laps: unchanged. The session opens on the quickest clean lap against the slowest
+  other clean lap.
+- One clean lap: it is lap A, against the quickest other **complete** lap: timed, not an out or in
+  lap, with a stored trace. It may be flagged.
+- No clean lap: the two quickest complete laps.
+- No complete lap at all: the screen says so ("No complete lap") and why. With only one complete
+  lap, it offers the session's other recorded laps (out laps, partial laps) as buttons to compare
+  against.
+- A flagged lap seated this way is still flagged. One line above everything says which laps are
+  left out, why, and that they never count toward the best lap, the grades, the ideal lap or the
+  limits lap. Two laps seated because none is clean share one line.
+- The rule is `openingLaps` in `web/lib/proctor/opening.ts`. The store seats it, and readiness
+  reads it.
+
+**Why.** Six of the 17 stored sessions opened on a blank Lap screen. Road America's five complete
+laps were all flagged for an off-track, so none of them could be looked at. Navarra's one clean lap
+said "pick a second lap from the rail", but the rail was not on screen. Being flagged keeps a lap out
+of everything that ranks or models the driver. It never meant the driver could not look at the lap.
+Picking a flagged lap by hand was already allowed and labelled. This only stops the screen opening
+on nothing.
+
+**Where.** docs/redesign/build-log.md, 2026-12-17 (bug sweep); the header of
+web/lib/proctor/opening.ts.
+
+---
+
 ## 2026-12-17 · A lap's line is checked for jumps when it is read; only a spike is moved · Active
 
 **Decision.**

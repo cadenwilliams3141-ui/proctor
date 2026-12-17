@@ -600,7 +600,7 @@ function Table({
   );
   const td: React.CSSProperties = { padding: "4px 0 4px 10px", textAlign: "right" };
   return (
-    <div style={{ flex: "0 1 auto", minHeight: 84, maxHeight: alone ? undefined : "45%", overflow: "auto" }}>
+    <div className="hist-table" style={{ flex: "0 1 auto", minHeight: 84, maxHeight: alone ? undefined : "45%", overflow: "auto" }}>
       {/* Not wider than it needs: across a full-screen panel a row could not be read. */}
       <table style={{ width: "100%", maxWidth: 520, borderCollapse: "collapse", fontSize: 12 }}>
         <thead>
@@ -650,7 +650,7 @@ function Table({
                     A
                   </span>
                   {fmtDay(lap.recorded_at)}
-                  {lap.open && <span style={{ color: dim(45) }}>&nbsp;· this</span>}
+                  {lap.open && <span className="hist-this" style={{ color: dim(45) }}>&nbsp;· this</span>}
                 </button>
               </td>
               <td className="num" style={td} title={lap.clock === "rebuilt" ? "clock rebuilt from speed and path" : undefined}>

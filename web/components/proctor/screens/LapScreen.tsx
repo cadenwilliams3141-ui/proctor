@@ -21,7 +21,7 @@ import { Info } from "lucide-react";
 import Consistency from "@/components/proctor/lap/Consistency";
 import CornerHistory from "@/components/proctor/lap/CornerHistory";
 import SinceLast from "@/components/proctor/lap/SinceLast";
-import LapList, { excludedReason } from "@/components/proctor/lap/LapList";
+import LapList, { excludedReason, shortTag } from "@/components/proctor/lap/LapList";
 import LapMap from "@/components/proctor/lap/LapMap";
 import LapTraces from "@/components/proctor/lap/LapTraces";
 import PillarTabs from "@/components/proctor/lap/PillarTabs";
@@ -33,6 +33,7 @@ import { buildCard, type Pillar } from "@/lib/proctor/card";
 import type { PickTarget } from "@/lib/proctor/carPicker";
 import { CH, dim } from "@/lib/proctor/channels";
 import { coarsest } from "@/lib/proctor/line";
+import { leftOutNotes } from "@/lib/proctor/opening";
 import { adjacentApex, cornerAt, stepCursor } from "@/lib/proctor/scrub";
 import { pickCorner, useProctor } from "@/lib/proctor/store";
 import { readStretch, type Stretch } from "@/lib/proctor/stretch";
@@ -45,6 +46,9 @@ const CarPicker = dynamic(() => import("@/components/proctor/lap/CarPicker"), {
   ssr: false,
   loading: () => <div style={{ flex: 1 }} />,
 });
+
+/** The lap list's short tags, in words, for a button that stands alone. */
+const TAG_WORDS: Record<string, string> = { part: "partial", out: "out lap", flag: "flagged", excl: "left out" };
 
 export default function LapScreen() {
   const {
@@ -64,6 +68,7 @@ export default function LapScreen() {
     idealJoined,
     limits,
     limitsMissing,
+    opening,
   } = useProctor();
   const { reveal } = useWorkspace();
   // A tab button pointed at, lit on the car when the Car panel is open.
@@ -122,7 +127,7 @@ export default function LapScreen() {
     return [againstLap ? null : state.lapA, state.lapB].flatMap((number) => {
       const lap = bundle.laps.find((l) => l.lap_number === number);
       const reason = lap ? excludedReason(lap) : null;
-      return reason ? [{ number, reason }] : [];
+      return lap && reason ? [{ number: lap.lap_number, reason }] : [];
     });
   }, [bundle, state.lapA, state.lapB, againstLap]);
 
@@ -158,7 +163,33 @@ export default function LapScreen() {
   }, [dispatch]);
 
   if (readiness.state !== "ready" || !bundle || !traceA || !traceB || !card) {
-    return <NotDrawable readiness={bundle ? readiness : { state: "loading" }} />;
+    /* One complete lap: the other laps with a stored trace (out laps, partial
+       laps) can still be put against it, each named for what it is. */
+    const others =
+      readiness.state === "no-comparison" && bundle
+        ? bundle.laps.filter((l) => l.lap_number !== state.lapA && bundle.traces[l.lap_number] != null)
+        : [];
+    return (
+      <NotDrawable readiness={bundle ? readiness : { state: "loading" }}>
+        {others.length > 0 && (
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: "var(--space-4)" }}>
+            <span style={{ fontSize: 12, color: dim(52), marginRight: 2 }}>Compare it with</span>
+            {others.map((l) => (
+              <button
+                key={l.lap_number}
+                type="button"
+                className="btn btn-secondary"
+                title={excludedReason(l) ?? undefined}
+                onClick={() => dispatch({ t: "lapB", lap: l.lap_number })}
+                style={{ fontSize: 12, padding: "3px 10px" }}
+              >
+                lap {l.lap_number} · {TAG_WORDS[shortTag(l)] ?? shortTag(l)}
+              </button>
+            ))}
+          </div>
+        )}
+      </NotDrawable>
+    );
   }
 
   /* A card line opens its tab on its corner. The tabs may be closed or
@@ -256,9 +287,9 @@ export default function LapScreen() {
 
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
-      {flagged.map((f) => (
+      {leftOutNotes(flagged, opening).map((note) => (
         <div
-          key={f.number}
+          key={note.lead}
           style={{
             flex: "none",
             display: "flex",
@@ -275,8 +306,7 @@ export default function LapScreen() {
         >
           <Info size={13} strokeWidth={2} color={CH.warn} style={{ flex: "none" }} />
           <span>
-            <strong style={{ fontWeight: 500, color: CH.warn }}>Lap {f.number} is a left-out lap</strong>: {f.reason}.
-            It is compared because you picked it, and stays out of your best lap and grades.
+            <strong style={{ fontWeight: 500, color: CH.warn }}>{note.lead}</strong>: {note.text}
           </span>
         </div>
       ))}

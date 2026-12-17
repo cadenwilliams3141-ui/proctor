@@ -19,7 +19,8 @@ Both fail on:
 - a page or console error;
 - an API route answering 5xx;
 - a "Reading…" still showing once the page has settled;
-- a Lap panel with nothing in it.
+- a Lap panel with nothing in it;
+- a Lap panel whose content scrolls sideways (boxes built to, `.scrollpane-x`, are left out).
 
 The phone and tablet test also fails on:
 - the Panels menu running off the screen;
@@ -37,13 +38,15 @@ On a failure CI keeps a screenshot of each step.
 
 ## What it reads
 
-**The data.** `render-service/tools/make_fixture_session.py` builds four synthetic
+**The data.** `render-service/tools/make_fixture_session.py` builds five synthetic
 sessions and pushes them through the real parser, modules and ingest into
 Postgres:
 1. healthy;
 2. thin;
-3. none clean;
-4. a newer healthy one with a session before it. Its out lap starts with no position (the sim
+3. no complete lap;
+4. every complete lap flagged, so none is clean: the Lap screen opens on its two quickest
+   complete laps (`lib/proctor/opening.ts`);
+5. a newer healthy one with a session before it. Its out lap starts with no position (the sim
    writes 0, 0 until the car has a fix) and lap 2's distance stalls for six ticks, so the
    racing-line check (`lib/proctor/lineCheck.ts`) has a gap and a dashed jump to draw.
 
@@ -71,7 +74,7 @@ SMOKE_DATABASE_URL=postgresql://localhost/proctor_smoke SMOKE_SHOTS=.smoke-shots
 ```
 
 `SMOKE_SHOTS` is optional: a screenshot per step lands there. Give the
-fixture tool an empty database: it adds four sessions each time it runs.
+fixture tool an empty database: it adds five sessions each time it runs.
 
 ## What it does not prove
 

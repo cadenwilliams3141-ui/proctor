@@ -192,7 +192,7 @@ export default function RacingLine() {
     : 0;
 
   return (
-    <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+    <div style={{ flex: 1, minHeight: 0, minWidth: 0, display: "flex", flexDirection: "column" }}>
       <div style={{ padding: "var(--space-4) var(--space-6) var(--space-3)", flex: "none" }}>
         <Explain items={explainRoad(tb, tw, bundle.trackEdges)} />
       </div>
@@ -201,8 +201,9 @@ export default function RacingLine() {
         style={{
           flex: "none",
           display: "flex",
+          flexWrap: "wrap",
           alignItems: "center",
-          gap: 12,
+          gap: "6px 12px",
           padding: "0 var(--space-6) var(--space-3)",
         }}
       >
@@ -224,7 +225,10 @@ export default function RacingLine() {
           flex: 1,
           minHeight: 0,
           display: "grid",
-          gridTemplateColumns: "1.25fr 1fr",
+          // minmax(0, …): a column may be narrower than its content's widest
+          // line, or the two maps push the tab wider than its panel (950 px in
+          // 906 on a 1440 screen, 2026-12-17).
+          gridTemplateColumns: "minmax(0, 1.25fr) minmax(0, 1fr)",
           gap: "var(--space-3)",
           padding: "0 var(--space-6) var(--space-6)",
         }}
@@ -376,7 +380,7 @@ function gridWords(r: PositionResolution | null, outside = false): string {
 
 function PedalKey() {
   return (
-    <div style={{ display: "flex", gap: 12, alignItems: "center", fontSize: 10, color: dim(42), whiteSpace: "nowrap" }}>
+    <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px", alignItems: "center", fontSize: 10, color: dim(42) }}>
       {(Object.keys(PEDAL_COLOR) as PedalState[]).map((k) => (
         <Key key={k} color={PEDAL_COLOR[k]} label={PEDAL_LABEL[k]} />
       ))}
@@ -443,7 +447,7 @@ function ColourBy({
 
 function WidthKey({ surface = false, a, b }: { surface?: boolean; a: string; b: string }) {
   return (
-    <div style={{ display: "flex", gap: 12, alignItems: "center", fontSize: 10, color: dim(42), whiteSpace: "nowrap" }}>
+    <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px", alignItems: "center", fontSize: 10, color: dim(42) }}>
       <Key color={surface ? "rgba(233,233,237,.14)" : "rgba(145,132,217,.20)"}
            label={surface ? "track" : "every line"} />
       {surface && <Key color="rgba(145,132,217,.26)" label="where you drove" />}
@@ -455,7 +459,7 @@ function WidthKey({ surface = false, a, b }: { surface?: boolean; a: string; b: 
 
 function Key({ color, label }: { color: string; label: string }) {
   return (
-    <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
+    <span style={{ display: "flex", alignItems: "center", gap: 5, whiteSpace: "nowrap" }}>
       <span style={{ width: 10, height: 4, borderRadius: 2, background: color }} />
       {label}
     </span>

@@ -15,7 +15,7 @@ hand-written bundle steps over that seam.
 The schema comes from the service's own migrations, applied first. The web
 smoke test (web/e2e/) is built on this database.
 
-Writes four sessions, chosen because they are the shapes that break different
+Writes five sessions, chosen because they are the shapes that break different
 things:
 
   1. twelve laps, nine of them clean, one flagged  -> the healthy case
@@ -24,7 +24,9 @@ things:
                                                       which is what exposes a
                                                       spinner that never
                                                       resolves
-  4. ten laps the next day, other paces            -> the newest session, with
+  4. five laps, every complete one flagged         -> no clean lap, but laps to
+                                                      open on (2026-12-17)
+  5. ten laps the next day, other paces            -> the newest session, with
                                                       a session before it to
                                                       compare (corner history,
                                                       since last session)
@@ -56,7 +58,7 @@ N_CORNERS = 6
 
 
 def circuit(n_laps=12, ticks_per_lap=900, slow_lap=None, incident_lap=None,
-            clean=True, seed=7, no_fix_ticks=0, stall=None):
+            clean=True, seed=7, no_fix_ticks=0, stall=None, incident_every_lap=False):
     """A lap-by-lap build, so laps can differ in LENGTH and therefore in TIME.
 
     make_core_channels uses a fixed ticks_per_lap, which makes every lap take
@@ -71,6 +73,10 @@ def circuit(n_laps=12, ticks_per_lap=900, slow_lap=None, incident_lap=None,
       stall         (lap, fraction, ticks): lap distance stops for that many
                     ticks while the car goes on, as in a spin. The lap's line
                     jumps there, and is drawn dashed across the jump.
+      incident_every_lap  two incident points halfway round every lap, so
+                    every complete lap is flagged and none is clean (Road
+                    America's session in the real store): the Lap screen opens
+                    on the two quickest complete laps (web/lib/proctor/opening.ts).
     """
     base = make_core_channels(n_laps=2, ticks_per_lap=ticks_per_lap)
     keys = list(base.keys())
@@ -149,7 +155,10 @@ def circuit(n_laps=12, ticks_per_lap=900, slow_lap=None, incident_lap=None,
             "LFtempL": np.full(m, 78.0) + 6 * cp + L * 0.4,
             "LFtempM": np.full(m, 86.0) + 6 * cp + L * 0.4,
             "LFtempR": np.full(m, 94.0) + 6 * cp + L * 0.4,
-            "PlayerCarMyIncidentCount": np.full(m, 4.0 if (incident_lap is not None and L > incident_lap) else 0.0),
+            "PlayerCarMyIncidentCount": (
+                2.0 * L + 2.0 * (t >= m // 2) if incident_every_lap
+                else np.full(m, 4.0 if (incident_lap is not None and L > incident_lap) else 0.0)
+            ),
             "SessionNum": np.zeros(m),
             "OnPitRoad": (np.arange(m) < 10) & (L == 0),
             "FrameRate": np.where(np.arange(m) % 2200 < 24, 52.0, 141.0),
@@ -191,6 +200,10 @@ def main():
          dict(n_laps=4, slow_lap=None, incident_lap=None, clean=False)),
         ("porsche992rgt3_roadatlanta full 2026-08-30 21-40-00.ibt",
          dict(n_laps=2, slow_lap=None, incident_lap=0, clean=False)),
+        # Every complete lap flagged: no clean lap, but laps to look at.
+        ("porsche992rgt3_roadatlanta full 2026-08-30 22-15-00.ibt",
+         dict(n_laps=5, slow_lap=None, incident_lap=None, clean=True, seed=5,
+              incident_every_lap=True)),
         # The next day, same car and layout, other paces: the newest session,
         # so the app opens on it, and session 1 is the one before it with
         # clean laps — what Corner history and Since last session read.

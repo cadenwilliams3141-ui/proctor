@@ -9,6 +9,7 @@
  *   - an API route answering 5xx;
  *   - a "Reading…" that never resolves once the page has settled;
  *   - a Lap panel with nothing in it, or one whose content scrolls sideways;
+ *   - an address that does not follow the screen and laps (a third test);
  * and, on two phones and a tablet:
  *   - the page scrolling sideways, a panel past the right edge, or anything
  *     past it with no sideways-scrolling box to bring it back;
@@ -219,6 +220,8 @@ async function run(fn) {
 test("every screen, panel and session shape renders without errors", () => run(walk));
 
 test("at a phone's width and a tablet's, everything fits and can be reached", () => run(narrow));
+
+test("the address follows the screen and laps: back undoes a screen, a link opens its laps", () => run(address));
 
 /** The walk: the newest session through every layout, panel and tab, then each
  *  session from the list, then the other screens. */
@@ -460,4 +463,51 @@ async function fits(label) {
     return [...new Set(out)];
   });
   for (const f of found) problems.push(`[${label}] ${f}`);
+}
+
+/** The address bar (lib/proctor/address.ts): a plain visit keeps a plain
+ *  address, the back button returns from another screen instead of leaving
+ *  the app, and a link naming a session and two laps opens on those laps,
+ *  through a reload too. */
+async function address() {
+  step = "address: open";
+  await openPage({ viewport: { width: 1440, height: 1000 } });
+  await settle();
+  if (new URL(page.url()).search !== "") problems.push(`[${step}] a plain visit wrote "${new URL(page.url()).search}"`);
+
+  step = "address: to Sessions and back";
+  await rail("Sessions").click();
+  await page.waitForURL(/screen=sessions/);
+  await page.goBack();
+  await page.waitForURL((u) => !u.search.includes("screen="));
+  await check("address: back on the Lap screen");
+  if ((await page.locator(".ws-panel").count()) === 0) problems.push(`[${step}] back did not return to the Lap screen`);
+
+  // Two laps of a session with traces, other than the pair it opens on where
+  // there are enough of them: the second and the last.
+  const [s] = await sql`
+    SELECT l.session_id::text AS id, array_agg(l.lap_number ORDER BY l.lap_number) AS laps
+    FROM laps l WHERE EXISTS (SELECT 1 FROM lap_traces t WHERE t.lap_id = l.id)
+    GROUP BY 1 HAVING count(*) >= 4 ORDER BY count(*) DESC, 1 LIMIT 1`;
+  const a = s.laps[1];
+  const b = s.laps[s.laps.length - 1];
+  const slots = async () =>
+    page.$$eval('section[aria-label="Laps"] button[data-slot]', (rows) =>
+      Object.fromEntries(rows.map((r) => [r.getAttribute("data-slot"), Number(r.getAttribute("data-lap"))])),
+    );
+  for (const how of ["a link", "a reload"]) {
+    step = `address: two laps from ${how}`;
+    if (how === "a link") await page.goto(`${BASE}/?session=${s.id}&a=${a}&b=${b}&tab=grip`, { waitUntil: "networkidle" });
+    else await page.reload({ waitUntil: "networkidle" });
+    await check(`address: laps from ${how}`);
+    const got = await slots();
+    if (got.A !== a || got.B !== b) problems.push(`[${step}] asked for laps ${a} and ${b}, opened on ${got.A} and ${got.B}`);
+    const tab = await page.getByRole("tab", { name: /grip/i }).first().getAttribute("aria-selected");
+    if (tab !== "true") problems.push(`[${step}] asked for the Grip tab, it is not the one open`);
+  }
+  step = "address: picking a lap writes it";
+  const c = s.laps[2];
+  await page.locator(`section[aria-label="Laps"] button[data-lap="${c}"]`).click();
+  await page.waitForURL(new RegExp(`[?&][ab]=${c}(&|$)`));
+  await page.context().close();
 }

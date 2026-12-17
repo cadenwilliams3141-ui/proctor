@@ -133,6 +133,8 @@ export default function LapList() {
               key={lap.lap_number}
               type="button"
               className={selectable ? "lrow" : undefined}
+              data-lap={lap.lap_number}
+              data-slot={isA ? "A" : isB ? "B" : undefined}
               disabled={!selectable}
               title={why}
               onClick={() =>

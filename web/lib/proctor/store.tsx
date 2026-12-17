@@ -30,7 +30,8 @@ import {
 
 import { gridProblem, optionKey, whoForAgainst, whoForLap, type LapWho } from "@/lib/proctor/against";
 import { data } from "@/lib/proctor/data-source";
-import { IDEAL_SESSION, idealAgainstLap, joinIdealLap, type JoinedLap } from "@/lib/proctor/ideal";
+import { IDEAL_LAP, IDEAL_SESSION, idealAgainstLap, joinIdealLap, type JoinedLap } from "@/lib/proctor/ideal";
+import { isNavigation, readAddress, writeAddress, type Address, type AddressVs } from "@/lib/proctor/address";
 import { buildLedger } from "@/lib/proctor/ledger";
 import { limitsLap, MIN_LIMITS_LAPS, type LimitsLap } from "@/lib/proctor/limits";
 import { coarserOf, positionResolution, type PositionResolution } from "@/lib/proctor/line";
@@ -110,7 +111,11 @@ type Action =
   | { t: "pick"; which: "A" | "B" }
   | { t: "initLaps"; a: number; b: number | null }
   | { t: "against"; pick: { session: string; lap: number } | null }
-  | { t: "stretch"; stretch: { from: number; to: number } | null };
+  | { t: "stretch"; stretch: { from: number; to: number } | null }
+  /* The browser's back or forward button: the screen, tab and session the
+     address now names. The laps it names follow once the session's laps are
+     in (the opening-laps effect in the provider). */
+  | { t: "restore"; addr: Address };
 
 /** Select a corner and put the cursor on its apex. */
 export function pickCorner(corners: Corner[], id: number | null): Action {
@@ -187,10 +192,20 @@ function reducer(s: ProctorState, a: Action): ProctorState {
       return { ...s, against: a.pick, selCorner: null };
     case "stretch":
       return { ...s, stretch: a.stretch };
+    case "restore": {
+      const id = a.addr.session ?? "latest";
+      // The laps are cleared even for the same session, so the opening-laps
+      // effect runs again and puts back the ones the address names.
+      const laps = { lapA: null, lapB: null, against: null, selCorner: null };
+      const base = id === s.sessionId ? { ...s, ...laps } : { ...s, ...laps, sessionId: id, stretch: null };
+      return { ...base, screen: a.addr.screen, tab: a.addr.tab, setup: null };
+    }
     default:
       return s;
   }
 }
+
+const PLAIN_ADDRESS: Address = { screen: "lap", tab: "braking", session: null, a: null, b: null, vs: null };
 
 const INITIAL: ProctorState = {
   sessionId: "latest",
@@ -260,16 +275,13 @@ interface Ctx {
 const ProctorCtx = createContext<Ctx | null>(null);
 
 export function ProctorProvider({
-  sessionId = "latest",
-  initialScreen = "lap",
-  initialTab = "braking",
+  address = PLAIN_ADDRESS,
   initialSetup = null,
   children,
 }: {
-  sessionId?: string;
-  /** From ?screen= and ?tab= — a tab is worth being able to link to. */
-  initialScreen?: Screen;
-  initialTab?: LapTab;
+  /** What the address asked to open on (lib/proctor/address.ts): screen, tab,
+   *  and a session with its laps, read on the server for the first render. */
+  address?: Address;
   /** The setup step this visit opens on, decided on the server from a cookie
    *  (lib/setup.ts). */
   initialSetup?: SetupStep | null;
@@ -277,11 +289,14 @@ export function ProctorProvider({
 }) {
   const [state, dispatch] = useReducer(reducer, {
     ...INITIAL,
-    sessionId,
-    screen: initialSetup === "rig" ? "rig" : initialScreen,
-    tab: initialTab,
+    sessionId: address.session ?? "latest",
+    screen: initialSetup === "rig" ? "rig" : address.screen,
+    tab: address.tab,
     setup: initialSetup,
   });
+  /* Laps the address named, waiting for their session's laps to load. Taken
+     once, by the opening-laps effect below, and only for that session. */
+  const wanted = useRef<Address | null>(address.session != null ? address : null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const bundle = loadedFor(loaded, state.sessionId);
   const [error, setError] = useState<string | null>(null);
@@ -327,9 +342,77 @@ export function ProctorProvider({
     [bundle],
   );
   useEffect(() => {
-    if (!opening || opening.a == null || state.lapA != null) return;
-    dispatch({ t: "initLaps", a: opening.a, b: opening.b });
-  }, [opening, state.lapA]);
+    if (!opening || !bundle || state.lapA != null) return;
+    // Laps the address named, if they are this session's and have traces;
+    // otherwise the laps the session opens on.
+    const w = wanted.current?.session === String(bundle.session.id) ? wanted.current : null;
+    if (w) wanted.current = null;
+    const drawn = (n: number | null | undefined): n is number => n != null && bundle.traces[n] != null;
+    const a = w && drawn(w.a) ? w.a : opening.a;
+    if (a == null) return;
+    const b = w && drawn(w.b) && w.b !== a ? w.b : opening.b !== a ? opening.b : null;
+    dispatch({ t: "initLaps", a, b });
+    if (w?.vs) {
+      const pick = w.vs.kind === "ideal" ? { session: IDEAL_SESSION, lap: IDEAL_LAP } : { session: w.vs.session, lap: w.vs.lap };
+      dispatch({ t: "against", pick });
+    }
+  }, [opening, bundle, state.lapA]);
+
+  /* The address bar follows the screen, tab, session and laps
+     (lib/proctor/address.ts). A new screen or session is a step the back
+     button undoes; a new tab or lap replaces the entry. The laps, and the
+     session they belong to, are written only once they are not the ones the
+     session opens on: a plain visit keeps a plain address. */
+  const openedId = bundle ? String(bundle.session.id) : null;
+  const shown = useMemo<Address>(() => {
+    const vs: AddressVs | null = state.against
+      ? state.against.session === IDEAL_SESSION
+        ? { kind: "ideal" }
+        : { kind: "lap", session: state.against.session, lap: state.against.lap }
+      : null;
+    const moved =
+      vs != null || (opening != null && state.lapA != null && (state.lapA !== opening.a || state.lapB !== opening.b));
+    const session = state.sessionId !== "latest" ? state.sessionId : moved ? openedId : null;
+    return {
+      screen: state.screen,
+      tab: state.tab,
+      session,
+      a: moved ? state.lapA : null,
+      b: moved ? state.lapB : null,
+      vs,
+    };
+  }, [state.screen, state.tab, state.sessionId, state.lapA, state.lapB, state.against, opening, openedId]);
+  const written = useRef<Address>(address);
+  useEffect(() => {
+    // Laps still to be put back from the address for the session on its way
+    // in: writing now would drop them. (Not once that session has failed to
+    // load, or the driver has gone to another.)
+    if (wanted.current && wanted.current.session === state.sessionId && error == null) return;
+    const url = new URL(window.location.href);
+    const keep = url.searchParams.has(SETUP_PARAM) ? ([[SETUP_PARAM, url.searchParams.get(SETUP_PARAM) ?? ""]] as [string, string][]) : [];
+    const next = writeAddress(shown, keep);
+    if (next === url.search) {
+      written.current = shown;
+      return;
+    }
+    // "latest" and the session it opened are the same place.
+    const was = { ...written.current, session: written.current.session ?? openedId };
+    const now = { ...shown, session: shown.session ?? openedId };
+    const target = `${url.pathname}${next}${url.hash}`;
+    if (isNavigation(was, now)) window.history.pushState(null, "", target);
+    else window.history.replaceState(null, "", target);
+    written.current = shown;
+  }, [shown, openedId, state.sessionId, error]);
+  useEffect(() => {
+    const back = () => {
+      const addr = readAddress(new URLSearchParams(window.location.search));
+      wanted.current = addr.session != null ? addr : null;
+      written.current = addr;
+      dispatch({ t: "restore", addr });
+    };
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
+  }, []);
 
   /* Laps from outside the session. The options load with the session; the
      picked lap loads when picked. Until it lands, slot A keeps showing the

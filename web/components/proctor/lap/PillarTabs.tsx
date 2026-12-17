@@ -810,7 +810,10 @@ function Grip({ bundle, card, a, b }: Ctx) {
           {bundle.absences.find((x) => x.key === "traction_circle")?.reason ?? "No G-circle was computed for this session."}
         </div>
       ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 460px) 1fr", gap: 22, alignItems: "start" }}>
+        // Side by side when there is room for both; stacked below that, or the
+        // slip table is crushed to a word a line (2026-12-17, phones).
+        <div className="grip-wrap">
+        <div className="grip-split">
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
               <span style={{ font: "500 12.5px var(--font-heading)" }}>G-circle</span>
@@ -827,6 +830,7 @@ function Grip({ bundle, card, a, b }: Ctx) {
             <TractionCircle traction={bundle.traction} events={evB} height={400} />
           </div>
           <SlipList events={evB} corners={bundle.corners} />
+        </div>
         </div>
       )}
 
@@ -969,14 +973,16 @@ function SlipList({ events, corners }: { events: SessionBundle["events"]; corner
     return <div style={{ fontSize: 12.5, color: dim(55), paddingTop: 30 }}>No lockups or wheelspin on this lap.</div>;
   }
   return (
-    <div style={{ minWidth: 0 }}>
+    <div className="slip-list" style={{ minWidth: 0 }}>
       <div style={{ font: "500 12.5px var(--font-heading)", marginBottom: 6 }}>What you were doing when it slipped</div>
       <div className="scrollpane" style={{ maxHeight: 330 }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+        <table className="slip-table" style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
           <thead>
             <tr style={{ color: dim(45), fontSize: 10.5, textAlign: "left" }}>
               {["", "where", "speed", "gear", "throttle", "brake", "steering"].map((h) => (
-                <th key={h} style={{ fontWeight: 400, padding: "4px 8px 4px 0" }}>{h}</th>
+                <th key={h} className={h === "gear" ? "slip-gear" : undefined} style={{ fontWeight: 400 }}>
+                  {h}
+                </th>
               ))}
             </tr>
           </thead>
@@ -987,12 +993,12 @@ function SlipList({ events, corners }: { events: SessionBundle["events"]; corner
               const v = (n: number | null | undefined, u = "") => (n == null ? "—" : `${Math.round(n)}${u}`);
               return (
                 <tr key={i} className="num" style={{ boxShadow: `inset 0 -1px 0 ${dim(6)}` }}>
-                  <td style={{ padding: "6px 8px 6px 0", color: SLIP_COLOR[e.kind], fontFamily: "var(--font-body)" }}>
+                  <td style={{ color: SLIP_COLOR[e.kind], fontFamily: "var(--font-body)" }}>
                     {e.kind === "lockup" ? "lockup" : "wheelspin"}
                   </td>
                   <td>{c ? cornerName(c) : "—"}</td>
                   <td>{v(x?.speed_kmh, " km/h")}</td>
-                  <td>{x?.gear ?? "—"}</td>
+                  <td className="slip-gear">{x?.gear ?? "—"}</td>
                   <td>{v(x?.throttle_pct, "%")}</td>
                   <td>{v(x?.brake_pedal_pct, "%")}</td>
                   <td>{v(x?.steer_deg, "°")}</td>

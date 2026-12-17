@@ -883,7 +883,7 @@ export default function AnatomyScene() {
 
         {!(narrow && current) && (
           <div className="ana-bottom">
-            <div data-chips className="ana-chips" data-narrow={narrow}>
+            <div data-chips className={narrow ? "ana-chips scrollpane-x" : "ana-chips"} data-narrow={narrow}>
               {ANATOMY_PARTS.map((p, i) => (
                 <button
                   key={p.id}

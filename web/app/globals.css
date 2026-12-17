@@ -1982,3 +1982,58 @@ button[disabled] {
     display: none;
   }
 }
+
+/* ── Narrow panels and screens (2026-12-17) ──────────────────────────────
+   Each block below lays out side by side where there is room and folds where
+   there is not, measured on the box itself rather than the window, since a
+   panel on a wide screen can be as narrow as a phone. */
+
+/* Grip tab: the G-circle beside the slip table, stacked below 760 px. */
+.grip-wrap { container-type: inline-size; }
+.grip-split {
+  display: grid;
+  grid-template-columns: minmax(0, 460px) minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+@container (max-width: 760px) {
+  .grip-split { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Rig health rows: name, value, words, (i) on one line; below 560 px the
+   words drop under the name and value. */
+.rh-health { container-type: inline-size; }
+.rh-row {
+  display: grid;
+  grid-template-columns: 210px 120px minmax(0, 1fr) 17px;
+  gap: 4px 12px;
+  align-items: baseline;
+  padding: 8px 0;
+  font-size: 12.5px;
+}
+@container (max-width: 560px) {
+  .rh-row { grid-template-columns: minmax(0, 1fr) auto 17px; }
+  .rh-row .rh-name { grid-area: 1 / 1; }
+  .rh-row .rh-value { grid-area: 1 / 2; }
+  .rh-row .rh-fine { grid-area: 1 / 3; }
+  .rh-row .rh-say { grid-area: 2 / 1 / 3 / -1; font-size: 12px; }
+}
+
+/* Sessions list: car, type and pace have columns where there is room; below
+   640 px the car and type fold in under the track and the pace line goes. */
+.sess-list { container-type: inline-size; }
+.sess-list .sess-narrow { display: none; }
+@container (max-width: 640px) {
+  .sess-list .sess-wide { display: none; }
+  .sess-list .sess-narrow { display: block; }
+}
+
+/* Grip tab's slip table: below 340 px the gear column goes and the columns
+   close up, so the seven readings fit a small phone without scrolling. */
+.slip-list { container-type: inline-size; }
+.slip-table th { padding: 4px 8px 4px 0; }
+.slip-table td { padding: 6px 8px 6px 0; }
+@container (max-width: 340px) {
+  .slip-table .slip-gear { display: none; }
+  .slip-table th, .slip-table td { padding-right: 5px; }
+}

@@ -57,7 +57,6 @@ export function fmtCornerGeometry(
   return `${radius_m} m ${dir}`;
 }
 
-/** "29 Jul" — sessions are read within days of driving, so no year. */
 /** Track and layout as one label: "Road Atlanta · Full Course". The layout is
  *  left off when the file did not name one (single-layout circuits, and
  *  sessions ingested before layouts were recorded). */
@@ -69,11 +68,23 @@ export function trackLabel(
   return s.track_config ? `${name} · ${s.track_config}` : name;
 }
 
+/** "29 Jul" — sessions are read within days of driving, so no year. */
 export function fmtDay(iso: string | null | undefined): string {
   if (!iso) return ABSENT;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return ABSENT;
   return `${d.getDate()} ${d.toLocaleString("en-GB", { month: "short" })}`;
+}
+
+/** "29 Jul 22:47": the day as fmtDay and the local 24-hour clock time, for
+ *  when a file arrived. Short enough for a phone's column, unlike the
+ *  browser's own "7/29/2026, 10:47:04 PM". */
+export function fmtStamp(iso: string | null | undefined): string {
+  if (!iso) return ABSENT;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return ABSENT;
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${fmtDay(iso)} ${two(d.getHours())}:${two(d.getMinutes())}`;
 }
 
 /** Stagger helper. Entrance delays are written once as a string and never

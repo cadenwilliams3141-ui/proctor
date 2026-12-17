@@ -5,7 +5,7 @@
 
 import { describe, expect, it, vi, afterEach } from "vitest";
 
-import { fmtAgo, trackLabel } from "./format";
+import { fmtAgo, fmtStamp, trackLabel } from "./format";
 
 const NOW = Date.parse("2026-08-14T12:00:00Z");
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
@@ -69,5 +69,17 @@ describe("trackLabel", () => {
   });
   it("says when the track itself is unknown", () => {
     expect(trackLabel({ track_name: null })).toBe("Unknown track");
+  });
+});
+
+describe("fmtStamp", () => {
+  it("gives the day and the local 24-hour time, short enough for a phone", () => {
+    // Built from local parts so the test reads the same in any time zone.
+    const iso = new Date(2026, 11, 17, 22, 7, 4).toISOString();
+    expect(fmtStamp(iso)).toBe("17 Dec 22:07");
+  });
+  it("says missing for a missing or unreadable time, never a made-up one", () => {
+    expect(fmtStamp(null)).not.toMatch(/\d/);
+    expect(fmtStamp("not a time")).not.toMatch(/\d/);
   });
 });

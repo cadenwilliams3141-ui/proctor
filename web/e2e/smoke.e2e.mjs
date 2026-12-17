@@ -139,17 +139,24 @@ async function check(label) {
   // scrolls a chart's key sideways to find the second lap's colour
   // (2026-12-17, the Line tab's key at 906 px). Boxes built to scroll sideways
   // (.scrollpane-x, the wide tables) are left out.
-  const sideways = await page.$$eval(".ws-panel", (panels) =>
-    panels.flatMap((p) =>
+  // Screens without panels (Sessions, Rig, Anatomy) are looked at whole.
+  const sideways = await page.evaluate(() => {
+    const panels = [...document.querySelectorAll(".ws-panel")];
+    const roots = panels.length ? panels : [...document.querySelectorAll("main")];
+    return roots.flatMap((p) =>
       [p, ...p.querySelectorAll("*")]
         .filter((a) => {
           if (a.closest(".scrollpane-x")) return false;
           const ox = getComputedStyle(a).overflowX;
           return /(auto|scroll)/.test(ox) && a.clientWidth > 0 && a.scrollWidth > a.clientWidth + 2;
         })
-        .map((a) => `panel "${p.getAttribute("data-panel")}" scrolls sideways (${a.scrollWidth} px in ${a.clientWidth})`),
-    ),
-  );
+        .map((a) => {
+          const where = p.getAttribute("data-panel") ? `panel "${p.getAttribute("data-panel")}"` : "the screen";
+          const cls = typeof a.className === "string" && a.className ? ` (.${a.className.split(" ")[0]})` : "";
+          return `${where} scrolls sideways${cls} (${a.scrollWidth} px in ${a.clientWidth})`;
+        }),
+    );
+  });
   for (const s of sideways) problems.push(`[${label}] ${s}`);
   if (SHOTS) {
     shot += 1;
@@ -308,6 +315,15 @@ async function narrow() {
     await page.keyboard.press("Escape");
     await check(`${name}: every panel`);
     await fits(`${name}: every panel`);
+
+    // Each pillar tab at this width: a tab's two blocks side by side can
+    // crush one to a word a line (the Grip tab's slip table, 2026-12-17).
+    for (const tab of LAP_TABS) {
+      step = `${name}: choosing tab ${tab}`;
+      await page.getByRole("tab", { name: new RegExp(tab, "i") }).first().click();
+      await check(`${name}: tab ${tab}`);
+      await fits(`${name}: tab ${tab}`);
+    }
 
     for (const s of ["Sessions", "Rig", "Anatomy"]) {
       step = `${name}: going to ${s}`;

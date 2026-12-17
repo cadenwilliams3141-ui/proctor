@@ -67,7 +67,7 @@ export default function SessionsScreen() {
       <div style={{ maxWidth: 1240, margin: "0 auto" }}>
         <ThisSession />
 
-      <section style={{ marginTop: "var(--space-8)" }}>
+      <section className="sess-list" style={{ marginTop: "var(--space-8)" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: "var(--space-2)" }}>
           <h2 style={{ fontSize: 13, margin: 0 }}>All sessions</h2>
           <Fine align="left">
@@ -79,11 +79,11 @@ export default function SessionsScreen() {
           <thead>
             <tr>
               <th>track</th>
-              <th style={{ width: 130 }}>car</th>
-              <th style={{ width: 80 }}>type</th>
+              <th className="sess-wide" style={{ width: 130 }}>car</th>
+              <th className="sess-wide" style={{ width: 80 }}>type</th>
               <th style={{ width: 70 }}>laps</th>
               <th style={{ width: 90 }}>best valid</th>
-              <th style={{ width: 130 }}>pace</th>
+              <th className="sess-wide" style={{ width: 130 }}>pace</th>
               <th style={{ width: 80 }}>when</th>
             </tr>
           </thead>
@@ -102,16 +102,20 @@ export default function SessionsScreen() {
                       open
                     </span>
                   )}
+                  {/* On a phone the car and type columns fold in under the track. */}
+                  <div className="sess-narrow" style={{ fontSize: 11, color: dim(50), marginTop: 2 }}>
+                    {[s.car_name, s.session_type].filter(Boolean).join(" · ")}
+                  </div>
                 </td>
-                <td style={{ color: dim(62) }}>{s.car_name}</td>
-                <td style={{ color: dim(62) }}>{s.session_type}</td>
+                <td className="sess-wide" style={{ color: dim(62) }}>{s.car_name}</td>
+                <td className="sess-wide" style={{ color: dim(62) }}>{s.session_type}</td>
                 <td className="num" style={{ color: dim(62) }}>
                   {s.valid_laps} of {s.lap_count}
                 </td>
                 <td className="num" style={{ color: CH.a }}>
                   {fmtLap(s.best_lap_s)}
                 </td>
-                <td>
+                <td className="sess-wide">
                   <PaceSpark times={s.pace} />
                 </td>
                 <td className="num" style={{ color: dim(45) }}>
@@ -182,7 +186,7 @@ function ThisSession() {
       }}
     >
       <header style={{ display: "flex", alignItems: "flex-end", gap: 24, flexWrap: "wrap", rowGap: 12 }}>
-        <div style={{ minWidth: 240 }}>
+        <div style={{ minWidth: "min(240px, 100%)" }}>
           <div style={{ fontSize: 11, letterSpacing: ".08em", textTransform: "uppercase", color: dim(45) }}>
             Open session
           </div>

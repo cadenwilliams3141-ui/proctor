@@ -34,6 +34,7 @@ export default function RigHealth() {
 
   return (
     <section
+      className="rh-health"
       style={{
         background: "var(--color-surface)",
         borderRadius: "var(--radius-lg)",
@@ -120,23 +121,13 @@ function Row({
 }) {
   const absent = value == null;
   return (
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "210px 120px 1fr 17px",
-        gap: 12,
-        alignItems: "baseline",
-        padding: "8px 0",
-        boxShadow: `inset 0 -1px 0 ${dim(6)}`,
-        fontSize: 12.5,
-      }}
-    >
-      <span style={{ color: dim(72) }}>{name}</span>
-      <span className="num" style={{ color: absent ? dim(40) : "var(--color-text)" }}>{absent ? "—" : value}</span>
-      <span style={{ color: dim(absent ? 45 : 62), lineHeight: 1.5 }}>
+    <div className="rh-row" style={{ boxShadow: `inset 0 -1px 0 ${dim(6)}` }}>
+      <span className="rh-name" style={{ color: dim(72) }}>{name}</span>
+      <span className="num rh-value" style={{ color: absent ? dim(40) : "var(--color-text)" }}>{absent ? "—" : value}</span>
+      <span className="rh-say" style={{ color: dim(absent ? 45 : 62), lineHeight: 1.5 }}>
         {absent ? missing ?? "Not measured this session." : say}
       </span>
-      {fine ? <Fine>{fine}</Fine> : <span />}
+      <span className="rh-fine">{fine ? <Fine>{fine}</Fine> : null}</span>
     </div>
   );
 }

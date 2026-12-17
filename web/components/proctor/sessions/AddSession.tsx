@@ -33,6 +33,7 @@ import Caveat from "@/components/proctor/ui/Caveat";
 import Panel from "@/components/proctor/ui/Panel";
 import { CH, dim } from "@/lib/proctor/channels";
 import { data } from "@/lib/proctor/data-source";
+import { fmtStamp } from "@/lib/proctor/format";
 import {
   chooseFolder,
   folderPermission,
@@ -541,14 +542,14 @@ export default function AddSession() {
                 <tr>
                   <th>file</th>
                   <th style={{ width: 90 }}>status</th>
-                  <th style={{ width: 150 }}>uploaded</th>
+                  <th style={{ width: 96 }}>uploaded</th>
                 </tr>
               </thead>
               <tbody>
                 {queue.map((row) => (
                   <tr key={row.id}>
                     <td>
-                      <span className="mono" style={{ fontSize: 11 }}>{row.filename}</span>
+                      <span className="mono" style={{ fontSize: 11, overflowWrap: "anywhere" }}>{row.filename}</span>
                       {row.role === "reference" && (
                         <span style={{ marginLeft: 8, fontSize: 10.5, color: dim(50) }}>
                           reference{row.label ? ` · ${row.label}'s lap` : ""}
@@ -568,8 +569,12 @@ export default function AddSession() {
                     <td>
                       <StatusTag status={row.status} />
                     </td>
-                    <td className="num" style={{ color: dim(50), fontSize: 11 }}>
-                      {new Date(row.uploaded_at).toLocaleString()}
+                    <td
+                      className="num"
+                      style={{ color: dim(50), fontSize: 11 }}
+                      title={new Date(row.uploaded_at).toLocaleString()}
+                    >
+                      {fmtStamp(row.uploaded_at)}
                     </td>
                   </tr>
                 ))}

@@ -1,5 +1,8 @@
 # Dev scripts
 
+(The browser smoke test that runs in CI is in `../e2e/`; it replays the same
+fixture sessions without capturing bundles first.)
+
 Not part of the build. Nothing in `app/` or `components/` imports these.
 
 ## `responsive-sweep.mjs` — look at the pixels
@@ -18,13 +21,10 @@ found four real defects, including a detail-tier switcher sitting at x=995 on a
 ### The loop
 
 ```bash
-# 1. a local database with the real schema
+# 1-2. a local database, and four session shapes through the REAL ingest path
+#      (the tool applies the service's own migrations first)
 createdb proctordb
 export DATABASE_URL=postgresql://localhost/proctordb
-psql "$DATABASE_URL" -f ../migrations/001_init.sql
-psql "$DATABASE_URL" -f ../migrations/002_track_boundaries.sql
-
-# 2. three session shapes, through the REAL ingest path
 python ../render-service/tools/make_fixture_session.py
 
 # 3. capture the bundles the app would serve  (see the caveat below)

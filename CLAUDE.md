@@ -83,6 +83,9 @@ copy the repo entries across, and restore the old wording (`git show 3b3625f:CLA
   `cd render-service && PYTHONPATH=../parser python -m pytest tests -q` (**79 pass**; needs
   render-service/requirements.txt installed, psycopg included). If you touch /uploader, also
   `cd uploader && python -m pytest tests -q` (**17 pass**; needs requests and watchdog).
+  If you touch a screen, CI's `web (browser smoke)` job opens every screen, panel, tab and session
+  shape in Chromium and fails on any page error, 5xx, stuck "Reading…" or empty panel; to run it
+  locally, see web/e2e/README.md (it needs a local Postgres).
   If these numbers move, you broke something.
   The count above was stale at "51" for five sessions — correct it here when you add tests.
 

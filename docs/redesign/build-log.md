@@ -1607,3 +1607,55 @@ the "did it help" view, and declutter the Lap screen.
 - Caden's file: run the check on it first. If it is a golden file, re-measure the pace number and
   correct CLAUDE.md.
 - "Since last session" is not in any preset yet; it fits Track-first once the card is shorter.
+
+---
+
+## 2026-12-17 · A browser smoke test in CI
+
+This was fourth in the recommended order. The first, the rig tasks (golden tests and a re-ingest),
+waits on Caden's files.
+
+**Built**
+- `web/e2e/smoke.e2e.mjs` runs as a new CI job, `web (browser smoke)`, on every push. It takes
+  30 s locally, and opens the production build in Chromium:
+  - the newest session through all three presets;
+  - every panel at once, and the five pillar tabs;
+  - another lap as B;
+  - each of the four sessions from the Sessions list;
+  - Rig and Anatomy.
+- It fails on a page or console error, a 5xx from a route, a "Reading…" still up after the page
+  settles, or an empty Lap panel. On a failure it names the step and lists what it saw before it.
+  CI keeps a screenshot per step.
+- **The data is real-shaped.**
+  - `make_fixture_session.py` pushes synthetic sessions through the real parser, modules and ingest
+    into a Postgres service container.
+  - The browser's `/api/*` calls are answered in-process by the app's own route handlers, with
+    `@/lib/db` aliased to a `pg` shim. This happens only in the smoke config; the Neon driver and the
+    production data layer are unchanged.
+- `make_fixture_session.py` changes:
+  - it applies the service's migrations itself;
+  - it has a fourth session the next day with other paces, so the app opens on a session with one
+    before it, and Corner history and Since last session have something to read;
+  - it no longer runs on import.
+- Playwright and `pg` live in `web/e2e/package.json`, not the app's, so Vercel's install never
+  carries them.
+
+**Checked that it fails** (a test that has never failed proves nothing)
+- A route made to 500 (a table renamed): the test stopped at the first step and named the route and
+  the database error.
+- A panel made to throw (Since last session): the test reported the page error, at the step that
+  opened the panel.
+- Both plants removed, rebuilt: passes. The screenshots show every step filled.
+
+**Found on the way**
+- The card's limits figure could read "−0.00 s" when the difference was under half a hundredth. It
+  now shows only a difference that survives rounding.
+
+**Checked**
+- Web 576, tsc clean, `next build` passes; render service 79; the smoke passes locally.
+
+**Next**
+- Caden's file: `python -I parser/check_ibt.py "<file>"` first.
+- The smoke runs one desktop size. Phone widths still go through `web/scripts/responsive-sweep.mjs`
+  by hand, which predates the redesign and names the old screens. Folding phone widths into the
+  smoke would retire it.

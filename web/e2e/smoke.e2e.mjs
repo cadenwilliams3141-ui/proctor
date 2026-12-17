@@ -1,0 +1,244 @@
+/* The browser smoke test: every screen, every Lap panel, every session shape,
+ * in a real browser on the production build, reading real routes.
+ *
+ * WHY. Unit tests check the arithmetic and the build checks the types; neither
+ * opens a page. Twice a screen has shipped green and broken (a hardcoded
+ * measurement, a spinner that never resolved), found only by looking at the
+ * pixels. This looks, on every push, and fails on:
+ *   - an uncaught page error or a console error;
+ *   - an API route answering 5xx;
+ *   - a "Reading…" that never resolves once the page has settled;
+ *   - a Lap panel with nothing in it.
+ *
+ * HOW. `next start` serves the built app. The browser's /api/* requests are
+ * answered here, in-process, by the app's own route handlers reading a Postgres
+ * that render-service/tools/make_fixture_session.py filled through the real
+ * ingest path (four sessions: healthy, thin, none clean, and a newer healthy
+ * one with a session before it). So the bundles are the ones the app would
+ * serve; only the database driver differs (e2e/pg-shim.mjs). The ingest
+ * service is stubbed: the rig has sent nothing.
+ *
+ * Env: SMOKE_DATABASE_URL (required), SMOKE_BASE (default http://127.0.0.1:3210),
+ *      SMOKE_SHOTS (a folder: a screenshot per step, for looking at failures). */
+
+import fs from "node:fs";
+import path from "node:path";
+
+import { chromium } from "playwright";
+import { afterAll, beforeAll, expect, test } from "vitest";
+
+import * as against from "@/app/api/session/[id]/against/route";
+import * as cornerNames from "@/app/api/corner-names/route";
+import * as data from "@/app/api/session/[id]/data/route";
+import * as history from "@/app/api/session/[id]/history/route";
+import * as ingest from "@/app/api/ingest/route";
+import * as ingestUrl from "@/app/api/ingest-url/route";
+import * as references from "@/app/api/references/route";
+import * as sessions from "@/app/api/sessions/route";
+import * as traces from "@/app/api/session/[id]/traces/route";
+import { LAP_TABS } from "@/lib/proctor/screens";
+import { PANEL_IDS, PANELS, PRESETS } from "@/lib/proctor/workspace";
+
+import { end, sql } from "./pg-shim.mjs";
+
+const BASE = process.env.SMOKE_BASE ?? "http://127.0.0.1:3210";
+const INGEST = "http://ingest.smoke.invalid";
+const SHOTS = process.env.SMOKE_SHOTS ?? null;
+// Read per request by the ingest-url route: the stint watcher then asks the stub.
+process.env.PROCTOR_INGEST_URL = `${INGEST}/ingest`;
+
+const ROUTES = [
+  [/^\/api\/sessions$/, sessions],
+  [/^\/api\/ingest$/, ingest],
+  [/^\/api\/ingest-url$/, ingestUrl],
+  [/^\/api\/corner-names$/, cornerNames],
+  [/^\/api\/references$/, references],
+  [/^\/api\/session\/([^/]+)\/data$/, data],
+  [/^\/api\/session\/([^/]+)\/traces$/, traces],
+  [/^\/api\/session\/([^/]+)\/against$/, against],
+  [/^\/api\/session\/([^/]+)\/history$/, history],
+];
+
+/** Everything wrong, each with the step it happened in. */
+const problems = [];
+let step = "start";
+let browser;
+let page;
+let shot = 0;
+
+async function answer(route) {
+  const req = route.request();
+  const url = new URL(req.url());
+  for (const [re, mod] of ROUTES) {
+    const m = url.pathname.match(re);
+    if (!m) continue;
+    const handler = mod[req.method()];
+    if (!handler) return route.fulfill({ status: 405, body: "" });
+    const body = ["GET", "HEAD"].includes(req.method()) ? undefined : req.postDataBuffer();
+    const res = await handler(new Request(url, { method: req.method(), headers: req.headers(), body }), {
+      params: Promise.resolve(m[1] ? { id: decodeURIComponent(m[1]) } : {}),
+    });
+    const bytes = Buffer.from(await res.arrayBuffer());
+    if (res.status >= 500) {
+      problems.push(`[${step}] ${req.method()} ${url.pathname}${url.search} answered ${res.status}: ${bytes.toString().slice(0, 300)}`);
+    }
+    return route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: bytes });
+  }
+  problems.push(`[${step}] no route handles ${req.method()} ${url.pathname}`);
+  return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
+}
+
+/** The ingest service, asleep to nothing: no rig, no files. */
+function ingestStub(route) {
+  const { pathname } = new URL(route.request().url());
+  const body = pathname === "/activity" ? { rig_seen_s_ago: null, ingests: [] } : {};
+  return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+}
+
+/** Wait for the network to go quiet and every "Reading…" to resolve. */
+async function settle() {
+  await page.waitForLoadState("networkidle").catch(() => {});
+  const deadline = Date.now() + 15_000;
+  for (;;) {
+    await page.waitForTimeout(400);
+    const stuck = await readingLines();
+    if (stuck.length === 0) return;
+    if (Date.now() > deadline) {
+      problems.push(`[${step}] still reading after 15 s: ${stuck.join(" | ")}`);
+      return;
+    }
+  }
+}
+
+async function readingLines() {
+  const text = await page.evaluate(() => document.body.innerText);
+  return text.split("\n").filter((l) => /Reading[^\n]{0,80}…/.test(l));
+}
+
+/** Settle, then look: every Lap panel on screen has something in it. */
+async function check(label) {
+  step = label;
+  await settle();
+  const empty = await page.$$eval(".ws-panel", (panels) =>
+    panels
+      .filter((p) => {
+        const body = p.querySelector(".ws-body");
+        if (!body) return true;
+        return body.innerText.trim().length === 0 && !body.querySelector("svg, canvas");
+      })
+      .map((p) => p.getAttribute("data-panel")),
+  );
+  for (const id of empty) problems.push(`[${label}] panel "${id}" is empty`);
+  if (SHOTS) {
+    shot += 1;
+    const name = `${String(shot).padStart(2, "0")}-${label.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.png`;
+    await page.screenshot({ path: path.join(SHOTS, name) });
+  }
+}
+
+const rail = (label) => page.getByRole("navigation", { name: "Screens" }).getByRole("button", { name: label, exact: true });
+
+beforeAll(async () => {
+  if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+  const [{ n }] = await sql`SELECT count(*)::int AS n FROM sessions`;
+  if (n < 4) throw new Error(`the smoke database has ${n} sessions; run render-service/tools/make_fixture_session.py first`);
+  browser = await chromium.launch();
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  await context.addCookies([{ name: "proctor-setup", value: "done", url: BASE }]);
+  await context.route(`${BASE}/api/**`, answer);
+  await context.route(`${INGEST}/**`, ingestStub);
+  page = await context.newPage();
+  page.on("pageerror", (e) => problems.push(`[${step}] page error: ${e.message}`));
+  page.on("console", (m) => m.type() === "error" && problems.push(`[${step}] console error: ${m.text()}`));
+  page.on("request", (r) => {
+    const host = new URL(r.url()).host;
+    if (host !== new URL(BASE).host && host !== new URL(INGEST).host && !r.url().startsWith("data:")) {
+      problems.push(`[${step}] asked another host: ${r.url()}`);
+    }
+  });
+});
+
+afterAll(async () => {
+  await browser?.close();
+  await end();
+});
+
+test("every screen, panel and session shape renders without errors", async () => {
+  let failure = null;
+  try {
+    await walk();
+  } catch (e) {
+    failure = e;
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "failure.png") }).catch(() => {});
+  }
+  // A step that could not run (a button that never appeared) usually has its
+  // cause among the problems seen before it: report both.
+  const seen = problems.length ? problems.join("\n") : "none";
+  if (failure) throw new Error(`stopped at "${step}": ${failure.message}\n\nProblems seen before it:\n${seen}`);
+  expect(problems, seen).toEqual([]);
+});
+
+/** The walk: the newest session through every layout, panel and tab, then each
+ *  session from the list, then the other screens. */
+async function walk() {
+  step = "open";
+  await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: "networkidle" });
+  await check("lap, newest session");
+
+  // Each preset, then every panel at once.
+  const presets = page.getByRole("group", { name: "Layout" });
+  for (const { label } of Object.values(PRESETS)) {
+    step = `choosing ${label}`;
+    await presets.getByRole("button", { name: label, exact: true }).click();
+    await check(`preset ${label}`);
+  }
+  step = "opening every panel";
+  await page.getByRole("button", { name: "Panels" }).first().click();
+  const menu = page.getByRole("dialog", { name: "Panels" });
+  // The menu lists PANEL_IDS in order, one checkbox each.
+  const boxes = menu.locator('input[type="checkbox"]');
+  expect(await boxes.count()).toBe(PANEL_IDS.length);
+  for (const [k, id] of PANEL_IDS.entries()) {
+    const box = boxes.nth(k);
+    expect(await box.locator("xpath=..").innerText()).toContain(PANELS[id].title);
+    if (!(await box.isChecked())) await box.check();
+  }
+  await page.keyboard.press("Escape");
+  await check("every panel open");
+  const open = await page.$$eval(".ws-panel", (ps) => ps.map((p) => p.getAttribute("data-panel")));
+  expect(open.sort()).toEqual([...PANEL_IDS].sort());
+
+  // The five pillar tabs.
+  for (const tab of LAP_TABS) {
+    step = `choosing tab ${tab}`;
+    await page.getByRole("tab", { name: new RegExp(tab, "i") }).first().click();
+    await check(`tab ${tab}`);
+  }
+
+  // Another lap as B: the first selectable row that is not already A or B.
+  const rows = page.locator('section[aria-label="Laps"] button.lrow');
+  if ((await rows.count()) > 2) {
+    step = "choosing another lap as B";
+    await rows.nth(2).click();
+    await check("another lap as B");
+  }
+
+  // Every session, from the list: healthy, thin, none clean, newest.
+  const ids = (await sql`SELECT id FROM sessions ORDER BY recorded_at, id`).map((r) => String(r.id));
+  for (const [k] of ids.entries()) {
+    step = "going to Sessions";
+    await rail("Sessions").click();
+    await check("sessions");
+    step = `opening session row ${k + 1}`;
+    await page.locator("table.table tbody tr").nth(k).click();
+    await check(`lap, session row ${k + 1} of ${ids.length}`);
+  }
+
+  for (const s of ["Rig", "Anatomy"]) {
+    step = `going to ${s}`;
+    await rail(s).click();
+    await check(s.toLowerCase());
+  }
+}

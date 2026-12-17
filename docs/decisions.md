@@ -11,6 +11,24 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
+## 2026-12-17 · A browser smoke test runs in CI, on the real routes · Active
+
+**Decision.** Every push opens the production build in Chromium and walks every screen, Lap panel,
+tab and fixture session (`web/e2e/`).
+- The sessions go through the real ingest into a Postgres service container.
+- The app's own route handlers answer the browser, reading that database through a `pg` shim aliased
+  in for `@/lib/db`, in the smoke config only.
+- Playwright and `pg` are in `web/e2e/package.json`, not the app's.
+
+**Why.** Screens have shipped green and broken more than once, found only by looking (CLAUDE.md).
+Hand-written JSON would skip the seam where absent modules are handled, and captured bundles go stale.
+Running the real handlers keeps both honest without changing the production driver. Making the app
+speak two drivers was rejected in web/scripts/README.md, for the same reason as before. Keeping
+Playwright out of web/package.json follows responsive-sweep.mjs's choice: the app's install stays
+free of test tools.
+
+---
+
 ## 2026-12-16 · "Since last session" reads the typical lap, not the best · Active
 
 **Decision.** The "did it help" view compares the session before this one (same car, same layout)

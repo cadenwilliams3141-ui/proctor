@@ -1,0 +1,9 @@
+{
+  "name": "proctor-web-smoke",
+  "private": true,
+  "description": "The browser smoke test's own dependencies (web/e2e/README.md). Kept out of web/package.json so the app's install, and Vercel's, never carries a browser driver or a Postgres client.",
+  "dependencies": {
+    "pg": "8.23.1",
+    "playwright": "1.63.0"
+  }
+}

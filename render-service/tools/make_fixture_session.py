@@ -10,12 +10,13 @@ in the seam between a module's payload and what a screen makes of it, and a
 hand-written bundle steps over that seam.
 
     createdb proctordb
-    psql "$DATABASE_URL" -f migrations/001_init.sql
-    psql "$DATABASE_URL" -f migrations/002_track_boundaries.sql
-    DATABASE_URL=... python render-service/tools/make_fixture_session.py
+    DATABASE_URL=postgresql://localhost/proctordb python render-service/tools/make_fixture_session.py
 
-Writes three sessions, chosen because they are the three shapes that break
-different things:
+The schema comes from the service's own migrations, applied first. The web
+smoke test (web/e2e/) is built on this database.
+
+Writes four sessions, chosen because they are the shapes that break different
+things:
 
   1. twelve laps, nine of them clean, one flagged  -> the healthy case
   2. four laps, two clean                          -> a thin session
@@ -23,6 +24,10 @@ different things:
                                                       which is what exposes a
                                                       spinner that never
                                                       resolves
+  4. ten laps the next day, other paces            -> the newest session, with
+                                                      a session before it to
+                                                      compare (corner history,
+                                                      since last session)
 
 TWO TRAPS THIS FILE EXISTS TO AVOID REPEATING. Both were hit while writing it,
 and both produce a fixture that renders without complaint and proves nothing:
@@ -51,7 +56,7 @@ N_CORNERS = 6
 
 
 def circuit(n_laps=12, ticks_per_lap=900, slow_lap=None, incident_lap=None,
-            clean=True):
+            clean=True, seed=7):
     """A lap-by-lap build, so laps can differ in LENGTH and therefore in TIME.
 
     make_core_channels uses a fixed ticks_per_lap, which makes every lap take
@@ -63,7 +68,7 @@ def circuit(n_laps=12, ticks_per_lap=900, slow_lap=None, incident_lap=None,
     keys = list(base.keys())
     per_lap = {k: [] for k in keys}
 
-    rng = np.random.default_rng(7)
+    rng = np.random.default_rng(seed)
     for L in range(n_laps):
         # Lap 0 is the out lap; the last lap is deliberately partial.
         pace = 1.0 + 0.028 * rng.random() + (0.06 if L == 0 else 0.0)
@@ -158,8 +163,11 @@ def circuit(n_laps=12, ticks_per_lap=900, slow_lap=None, incident_lap=None,
 
 def main():
     from app.ingest import process_file
-    from app.db import connect
+    from app.db import apply_migrations, connect
 
+    # The schema the service itself would boot with, so the tool needs only an
+    # empty database (it is idempotent, as on Render).
+    apply_migrations()
     conn = connect()
     for filename, kwargs in [
         ("porsche992rgt3_roadatlanta full 2026-08-30 19-04-11.ibt",
@@ -168,6 +176,11 @@ def main():
          dict(n_laps=4, slow_lap=None, incident_lap=None, clean=False)),
         ("porsche992rgt3_roadatlanta full 2026-08-30 21-40-00.ibt",
          dict(n_laps=2, slow_lap=None, incident_lap=0, clean=False)),
+        # The next day, same car and layout, other paces: the newest session,
+        # so the app opens on it, and session 1 is the one before it with
+        # clean laps — what Corner history and Since last session read.
+        ("porsche992rgt3_roadatlanta full 2026-08-31 18-30-00.ibt",
+         dict(n_laps=10, slow_lap=4, incident_lap=None, clean=True, seed=11)),
     ]:
         data = build_ibt(circuit(**kwargs))
         row = conn.execute(
@@ -188,4 +201,5 @@ def main():
         "SELECT DISTINCT metric_key FROM session_metrics ORDER BY 1").fetchall()])
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -315,7 +315,8 @@ function Targets({
             {c.time != null ? (
               <div className="num" style={{ fontSize: 13.5, color: "var(--color-text)" }}>
                 {fmtLap(c.time)}
-                {c.under > 0.0005 && (
+                {/* Only a difference that survives rounding: never "−0.00 s". */}
+                {c.under >= 0.005 && (
                   <span style={{ fontSize: 11.5, color: dim(55) }}> −{c.under.toFixed(2)} s</span>
                 )}
               </div>

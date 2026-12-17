@@ -139,8 +139,10 @@ export default function ReportCard({
         minWidth: 0,
       }}
     >
-      <header style={{ display: "flex", alignItems: "flex-end", gap: 14, flex: "none" }}>
-        <div style={{ minWidth: 0, flex: 1 }}>
+      {/* Wraps when the panel is too narrow for both: the gap goes under the lap
+          rather than over its time. */}
+      <header style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: "8px 14px", flex: "none" }}>
+        <div style={{ minWidth: 0, flex: "1 1 180px" }}>
           <div style={{ font: "500 22px var(--font-heading)" }}>
             Lap {card.lapB} <span className="num" style={{ fontSize: 15, color: dim(55) }}>{fmtLap(lapBTime)}</span>
           </div>
@@ -242,20 +244,19 @@ function Row({ line, active, onClick }: { line: PillarLine; active: boolean; onC
   return (
     <div
       role="listitem"
-      className="crow"
+      className="crow card-row"
       onClick={onClick}
       onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onClick())}
       tabIndex={0}
       aria-current={active ? "true" : undefined}
       style={{
-        display: "grid",
-        /* The value column is capped: an `auto` track takes its full
+        /* The grid is in globals.css (.card-row), because it changes with the
+           panel's width: in a narrow panel the sentence takes its own line.
+           The value column is capped: an `auto` track takes its full
            one-line width before `1fr` gets any, so a long sub-label
            ("widest gap to your best line on 16 Jul", or a reference
            driver's name) squeezed the sentence to one word a line. */
-        gridTemplateColumns: "26px 70px 1fr fit-content(128px)",
         alignItems: "center",
-        gap: 10,
         padding: "9px 6px",
         margin: "0 -6px",
         borderRadius: "var(--radius-sm)",
@@ -264,12 +265,16 @@ function Row({ line, active, onClick }: { line: PillarLine; active: boolean; onC
         background: active ? dim(5) : "transparent",
       }}
     >
-      <GradeChip grade={line.grade} />
-      <span style={{ font: "500 12.5px var(--font-heading)" }}>{PILLAR_LABEL[line.pillar]}</span>
-      <span style={{ fontSize: 12.5, lineHeight: 1.45, color: line.say ? dim(82) : dim(45), minWidth: 0 }}>
+      <span className="cr-chip">
+        <GradeChip grade={line.grade} />
+      </span>
+      <span className="cr-label" style={{ font: "500 12.5px var(--font-heading)" }}>
+        {PILLAR_LABEL[line.pillar]}
+      </span>
+      <span className="cr-say" style={{ fontSize: 12.5, lineHeight: 1.45, color: line.say ? dim(82) : dim(45), minWidth: 0 }}>
         {line.say ?? line.missing ?? "Nothing to compare here."}
       </span>
-      <span style={{ textAlign: "right" }}>
+      <span className="cr-mark" style={{ textAlign: "right" }}>
         <span className="num" style={{ display: "block", fontSize: 12.5, color: TONE[line.mark.tone] }}>
           {line.mark.value}
         </span>
@@ -308,7 +313,7 @@ function Targets({
   );
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-      <div style={{ display: "flex", gap: 18, alignItems: "flex-end" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 18px", alignItems: "flex-end" }}>
         {cells.map((c) => (
           <div key={c.key} style={{ minWidth: 0 }}>
             <div style={{ fontSize: 10.5, color: dim(45) }}>{c.label}</div>

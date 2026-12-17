@@ -1824,6 +1824,9 @@ button[disabled] {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  /* A panel's width is not the window's: a narrow card can sit on a wide
+     screen. What a panel lays out by its own width asks this (@container). */
+  container-type: inline-size;
 }
 /* While a panel is moved or resized its contents must not take the pointer:
    a chart under a fast drag would otherwise start a scrub of its own. */
@@ -1875,4 +1878,59 @@ button[disabled] {
 .ws .react-grid-item > .react-resizable-handle-e:hover,
 .ws .react-grid-item > .react-resizable-handle-s:hover {
   background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+}
+
+/* ── Report card rows ──────────────────────────────────────────────────────
+   Grade, pillar, sentence, value on one line; in a narrow panel the sentence
+   takes a line of its own under the pillar, rather than one word a line. */
+.card-row {
+  display: grid;
+  grid-template-columns: 26px 70px minmax(0, 1fr) fit-content(128px);
+  grid-template-areas: "chip label say mark";
+  column-gap: 10px;
+}
+.card-row > .cr-chip { grid-area: chip; }
+.card-row > .cr-label { grid-area: label; }
+.card-row > .cr-say { grid-area: say; }
+.card-row > .cr-mark { grid-area: mark; }
+@container (max-width: 400px) {
+  .card-row {
+    grid-template-columns: 26px minmax(0, 1fr) fit-content(120px);
+    grid-template-areas: "chip label mark" "chip say say";
+    row-gap: 3px;
+  }
+}
+
+/* ── The top bar on a phone ───────────────────────────────────────────────
+   The title takes the first line, the controls the second (the layouts
+   scroll sideways if they must), and the stint watcher keeps only its icon,
+   its words staying as its accessible name. */
+@media (max-width: 720px) {
+  .topbar {
+    height: auto !important;
+    flex-wrap: wrap;
+    row-gap: 6px;
+    padding: 8px var(--space-4) !important;
+  }
+  .topbar .tb-title {
+    flex: 1 1 100% !important;
+  }
+  .topbar .tb-spacer {
+    display: none;
+  }
+  .topbar .tb-controls {
+    flex: 1 1 0 !important;
+  }
+  .tb-watch-label {
+    display: none;
+  }
+}
+
+/* On a phone the camera buttons and the hint share too little width at the
+   bottom of the rig view: the hint goes to the top. */
+@media (max-width: 720px) {
+  .rig-stage[data-state="live"] .rig-note {
+    bottom: auto;
+    top: var(--space-3);
+  }
 }

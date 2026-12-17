@@ -513,6 +513,29 @@ export function removePanel(items: Item[], id: PanelId): Item[] {
   return items.filter((it) => it.i !== id);
 }
 
+/** Below this workspace width the panels stack in one column, full width, in
+ *  the order the grid has them. Twelve columns of a phone's width gave the
+ *  report card a sliver with its numbers printed over each other. */
+export const STACK_BELOW = 640;
+
+/** No stacked panel is shorter than this, in pixels. */
+export const STACK_MIN_PX = 220;
+
+/** The stacked column: top to bottom, then left to right, as on the grid. Each
+ *  panel is as tall as its grid height at a row of `viewH / 20` (at least
+ *  32 px), never under its own minimum or STACK_MIN_PX, and never taller than
+ *  90% of `viewH`, so the panel after it can always be scrolled to. */
+export function stackLayout(items: Item[], viewH: number): { id: PanelId; height: number }[] {
+  const rowPx = Math.max(32, viewH / 20);
+  const most = Math.max(STACK_MIN_PX, Math.round(viewH * 0.9));
+  return [...items]
+    .sort((a, b) => a.y - b.y || a.x - b.x)
+    .map((it) => {
+      const rows = Math.max(it.h, PANELS[it.i].minH);
+      return { id: it.i, height: Math.min(most, Math.max(STACK_MIN_PX, Math.round(rows * rowPx))) };
+    });
+}
+
 /** A row's height in pixels such that ROWS rows and their gaps fill `height`,
  *  never below `floor`: on a short window the grid gets taller than the screen
  *  and scrolls rather than squash every panel. */

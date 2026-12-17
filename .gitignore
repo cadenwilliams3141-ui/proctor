@@ -13,10 +13,6 @@ node_modules/
 config.json
 uploader.log
 *.egg-info/
-# Captured bundles and screenshots from web/scripts/responsive-sweep.mjs.
-# Regenerated on demand and megabytes of it; the script is the artifact, not
-# its output.
-.sweep/
 # Screenshots and the server log from the browser smoke test (web/e2e/), kept
 # only when a CI run fails.
 .smoke-shots/

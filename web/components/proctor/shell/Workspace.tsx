@@ -45,6 +45,8 @@ import {
   resizePanel,
   rowHeightFor,
   saveLayout,
+  STACK_BELOW,
+  stackLayout,
   savedItems,
   savedOf,
   toLayouts,
@@ -283,52 +285,74 @@ export default function Workspace({ render }: { render: (id: PanelId) => React.R
     static: maximized != null,
   }));
 
+  // On a phone the grid is a single column instead: same panels, same order,
+  // full width, no dragging (lib/proctor/workspace.ts, STACK_BELOW).
+  const stacked = box != null && box.w > 0 && box.w < STACK_BELOW;
+  const head = (it: Item) => (
+    <header className={stacked ? "ws-head" : "ws-head ws-drag"} title={stacked ? undefined : "Drag to move. Drag an edge or the corner to resize."}>
+      {!stacked && <GripVertical size={13} strokeWidth={2} style={{ flex: "none", color: dim(32) }} />}
+      <span className="ws-title">{PANELS[it.i].title}</span>
+      <span style={{ flex: 1 }} />
+      <button
+        type="button"
+        className="ws-btn ws-nodrag pk"
+        aria-label={maximized === it.i ? `Put ${PANELS[it.i].title} back` : `Fill the screen with ${PANELS[it.i].title}`}
+        title={maximized === it.i ? "Put it back" : "Fill the screen"}
+        onClick={() => setMaximized(maximized === it.i ? null : it.i)}
+      >
+        {maximized === it.i ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
+      </button>
+      {maximized == null && (
+        <button
+          type="button"
+          className="ws-btn ws-nodrag pk"
+          aria-label={`Close ${PANELS[it.i].title}`}
+          title="Close (bring it back from Panels, top right)"
+          onClick={() => toggle(it.i)}
+        >
+          <X size={13} />
+        </button>
+      )}
+    </header>
+  );
+
   return (
     <div ref={ref} className="scrollpane ws" style={{ flex: 1, minHeight: 0, position: "relative" }}>
-      {box && box.w > 0 && (
-        <ReactGridLayout
-          width={box.w}
-          layout={layout}
-          gridConfig={{ cols: COLS, rowHeight, margin: [MARGIN, MARGIN], containerPadding: [MARGIN, MARGIN] }}
-          dragConfig={{ enabled: maximized == null, handle: ".ws-drag", cancel: ".ws-nodrag", enableUserSelectHack: false }}
-          resizeConfig={{ enabled: maximized == null, handles: ["s", "e", "se"] }}
-          compactor={compactor}
-          onDragStart={begin("drag")}
-          onResizeStart={begin("resize")}
-          onDragStop={end}
-          onResizeStop={end}
-        >
-          {visible.map((it) => (
-            <div key={it.i} className="ws-panel" data-panel={it.i}>
-              <header className="ws-head ws-drag" title="Drag to move. Drag an edge or the corner to resize.">
-                <GripVertical size={13} strokeWidth={2} style={{ flex: "none", color: dim(32) }} />
-                <span className="ws-title">{PANELS[it.i].title}</span>
-                <span style={{ flex: 1 }} />
-                <button
-                  type="button"
-                  className="ws-btn ws-nodrag pk"
-                  aria-label={maximized === it.i ? `Put ${PANELS[it.i].title} back` : `Fill the screen with ${PANELS[it.i].title}`}
-                  title={maximized === it.i ? "Put it back" : "Fill the screen"}
-                  onClick={() => setMaximized(maximized === it.i ? null : it.i)}
-                >
-                  {maximized === it.i ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
-                </button>
-                {maximized == null && (
-                  <button
-                    type="button"
-                    className="ws-btn ws-nodrag pk"
-                    aria-label={`Close ${PANELS[it.i].title}`}
-                    title="Close (bring it back from Panels, top right)"
-                    onClick={() => toggle(it.i)}
-                  >
-                    <X size={13} />
-                  </button>
-                )}
-              </header>
-              <div className="ws-body">{render(it.i)}</div>
-            </div>
-          ))}
-        </ReactGridLayout>
+      {stacked ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: MARGIN, padding: MARGIN }}>
+          {(maximized ? [{ id: maximized, height: box.h - 2 * MARGIN }] : stackLayout(items, box.h)).map(({ id, height }) => {
+            const it = visible.find((v) => v.i === id)!;
+            return (
+              <div key={id} className="ws-panel" data-panel={id} style={{ height, flex: "none" }}>
+                {head(it)}
+                <div className="ws-body">{render(id)}</div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        box &&
+        box.w > 0 && (
+          <ReactGridLayout
+            width={box.w}
+            layout={layout}
+            gridConfig={{ cols: COLS, rowHeight, margin: [MARGIN, MARGIN], containerPadding: [MARGIN, MARGIN] }}
+            dragConfig={{ enabled: maximized == null, handle: ".ws-drag", cancel: ".ws-nodrag", enableUserSelectHack: false }}
+            resizeConfig={{ enabled: maximized == null, handles: ["s", "e", "se"] }}
+            compactor={compactor}
+            onDragStart={begin("drag")}
+            onResizeStart={begin("resize")}
+            onDragStop={end}
+            onResizeStop={end}
+          >
+            {visible.map((it) => (
+              <div key={it.i} className="ws-panel" data-panel={it.i}>
+                {head(it)}
+                <div className="ws-body">{render(it.i)}</div>
+              </div>
+            ))}
+          </ReactGridLayout>
+        )
       )}
       {box && items.length === 0 && (
         <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", fontSize: 12.5, color: dim(50) }}>

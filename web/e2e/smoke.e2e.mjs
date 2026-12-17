@@ -8,7 +8,12 @@
  *   - an uncaught page error or a console error;
  *   - an API route answering 5xx;
  *   - a "Reading…" that never resolves once the page has settled;
- *   - a Lap panel with nothing in it.
+ *   - a Lap panel with nothing in it;
+ * and, at a phone's width and a tablet's:
+ *   - the page scrolling sideways, a panel past the right edge, or anything
+ *     past it with no sideways-scrolling box to bring it back;
+ *   - a panel that cannot be scrolled to;
+ *   - text printed over other text.
  *
  * HOW. `next start` serves the built app. The browser's /api/* requests are
  * answered here, in-process, by the app's own route handlers reading a Postgres
@@ -24,7 +29,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { chromium } from "playwright";
+import { chromium, devices } from "playwright";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
 import * as against from "@/app/api/session/[id]/against/route";
@@ -143,7 +148,12 @@ beforeAll(async () => {
   const [{ n }] = await sql`SELECT count(*)::int AS n FROM sessions`;
   if (n < 4) throw new Error(`the smoke database has ${n} sessions; run render-service/tools/make_fixture_session.py first`);
   browser = await chromium.launch();
-  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+});
+
+/** A fresh browser context at `options` (a viewport or a device), with the
+ *  routes answered and every problem recorded; `page` is its page. */
+async function openPage(options) {
+  const context = await browser.newContext(options);
   await context.addCookies([{ name: "proctor-setup", value: "done", url: BASE }]);
   await context.route(`${BASE}/api/**`, answer);
   await context.route(`${INGEST}/**`, ingestStub);
@@ -156,17 +166,21 @@ beforeAll(async () => {
       problems.push(`[${step}] asked another host: ${r.url()}`);
     }
   });
-});
+  await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: "networkidle" });
+}
 
 afterAll(async () => {
   await browser?.close();
   await end();
 });
 
-test("every screen, panel and session shape renders without errors", async () => {
+async function run(fn) {
+  problems.length = 0;
   let failure = null;
   try {
-    await walk();
+    await fn();
   } catch (e) {
     failure = e;
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "failure.png") }).catch(() => {});
@@ -176,15 +190,17 @@ test("every screen, panel and session shape renders without errors", async () =>
   const seen = problems.length ? problems.join("\n") : "none";
   if (failure) throw new Error(`stopped at "${step}": ${failure.message}\n\nProblems seen before it:\n${seen}`);
   expect(problems, seen).toEqual([]);
-});
+}
+
+test("every screen, panel and session shape renders without errors", () => run(walk));
+
+test("at a phone's width and a tablet's, everything fits and can be reached", () => run(narrow));
 
 /** The walk: the newest session through every layout, panel and tab, then each
  *  session from the list, then the other screens. */
 async function walk() {
   step = "open";
-  await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
-  await page.evaluate(() => localStorage.clear());
-  await page.reload({ waitUntil: "networkidle" });
+  await openPage({ viewport: { width: 1440, height: 1000 } });
   await check("lap, newest session");
 
   // Each preset, then every panel at once.
@@ -241,4 +257,141 @@ async function walk() {
     await rail(s).click();
     await check(s.toLowerCase());
   }
+  await page.context().close();
+}
+
+/** A phone and a tablet: the newest session's Lap screen with its default
+ *  panels and then every panel, and the other three screens, each checked
+ *  for fit (fits) as well as for errors (check). */
+async function narrow() {
+  for (const [name, options] of [
+    ["phone", devices["iPhone 13"]],
+    ["tablet", { viewport: { width: 768, height: 1024 } }],
+  ]) {
+    step = `${name}: open`;
+    await openPage(options);
+    await check(`${name}: lap`);
+    await fits(`${name}: lap`);
+
+    step = `${name}: opening every panel`;
+    await page.getByRole("button", { name: "Panels" }).first().click();
+    const boxes = page.getByRole("dialog", { name: "Panels" }).locator('input[type="checkbox"]');
+    for (let k = 0; k < (await boxes.count()); k++) {
+      if (!(await boxes.nth(k).isChecked())) await boxes.nth(k).check();
+    }
+    await page.keyboard.press("Escape");
+    await check(`${name}: every panel`);
+    await fits(`${name}: every panel`);
+
+    for (const s of ["Sessions", "Rig", "Anatomy"]) {
+      step = `${name}: going to ${s}`;
+      await rail(s).click();
+      await check(`${name}: ${s.toLowerCase()}`);
+      await fits(`${name}: ${s.toLowerCase()}`);
+    }
+    await page.context().close();
+  }
+}
+
+/** What a reader at this width cannot get at: a page that scrolls sideways, a
+ *  panel past the right edge or out of scrolling reach, or text printed over
+ *  other text. Each Lap panel is scrolled into view and looked at there,
+ *  since what is clipped out of view cannot be seen to overlap. */
+async function fits(label) {
+  const found = await page.evaluate(() => {
+    const out = [];
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    const doc = document.documentElement.scrollWidth;
+    if (doc > W + 1) out.push(`the page scrolls sideways (${doc} px wide in ${W})`);
+
+    // Anything past the right edge that no sideways-scrolling box can bring
+    // back. (A row in a box that scrolls sideways is reachable; one in a box
+    // that clips is simply gone.) A chart counts as one box: what it clips
+    // inside itself, a zoomed map say, is its own business.
+    const reachable = (el) => {
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+        const cs = getComputedStyle(a);
+        if (/(auto|scroll)/.test(cs.overflowX) && a.scrollWidth > a.clientWidth + 1) return true;
+        if (cs.overflowX === "hidden" || cs.overflowX === "clip") return false;
+      }
+      return false;
+    };
+    const past = [];
+    for (const el of document.body.querySelectorAll("*")) {
+      if (el.parentElement?.closest("svg")) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && r.right > W + 1.5 && !reachable(el)) {
+        const cls = typeof el.className === "string" ? el.className : "";
+        past.push(`<${el.tagName.toLowerCase()}${cls ? ` class="${cls.slice(0, 30)}"` : ""}> "${(el.textContent || "").trim().slice(0, 24)}" ends at ${Math.round(r.right)}`);
+      }
+    }
+    if (past.length) out.push(`${past.length} element(s) past the right edge (${W} px) with no way to scroll to them: ${past.slice(0, 4).join("; ")}`);
+
+    /** A text box cut down to what its element and that element's ancestors
+     *  leave visible (an ellipsis clips at the element itself). */
+    const visible = (el, r) => {
+      let { left, top, right, bottom } = r;
+      for (let a = el; a && a !== document.documentElement; a = a.parentElement) {
+        const cs = getComputedStyle(a);
+        if (cs.overflowX === "visible" && cs.overflowY === "visible") continue;
+        const ar = a.getBoundingClientRect();
+        left = Math.max(left, ar.left);
+        top = Math.max(top, ar.top);
+        right = Math.min(right, ar.right);
+        bottom = Math.min(bottom, ar.bottom);
+      }
+      return { left, top, right, bottom, w: right - left, h: bottom - top };
+    };
+
+    /** Lines of HTML text under `root` printed over each other: two lines
+     *  sharing more than a third of the smaller one. (SVG labels are a chart's
+     *  business and are left out.) */
+    const overlaps = (root, where) => {
+      const lines = [];
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const text = n.textContent.trim();
+        const el = n.parentElement;
+        if (!text || !el || el.closest("svg")) continue;
+        const cs = getComputedStyle(el);
+        if (cs.visibility === "hidden" || Number(cs.opacity) === 0) continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        for (const r of range.getClientRects()) {
+          const v = visible(el, r);
+          if (v.w > 2 && v.h > 2) lines.push({ n, text: text.slice(0, 32), ...v });
+        }
+      }
+      for (let i = 0; i < lines.length; i++) {
+        for (let j = i + 1; j < lines.length; j++) {
+          const a = lines[i];
+          const b = lines[j];
+          if (a.n === b.n) continue;
+          const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+          const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+          if (w <= 0 || h <= 0) continue;
+          if (w * h > Math.min(a.w * a.h, b.w * b.h) / 3) out.push(`${where}: "${a.text}" is printed over "${b.text}"`);
+        }
+      }
+    };
+
+    const bar = document.querySelector(".topbar");
+    if (bar) overlaps(bar, "top bar");
+    const panels = [...document.querySelectorAll(".ws-panel")];
+    for (const p of panels) {
+      p.scrollIntoView({ behavior: "instant", block: "start" });
+      const r = p.getBoundingClientRect();
+      const id = p.getAttribute("data-panel");
+      if (r.top >= H - 40 || r.bottom <= 0) out.push(`panel "${id}" cannot be scrolled into view`);
+      if (r.right > W + 1) out.push(`panel "${id}" runs ${Math.round(r.right - W)} px past the right edge`);
+      overlaps(p, `panel "${id}"`);
+    }
+    if (panels.length === 0) {
+      const main = document.querySelector("main");
+      if (main) overlaps(main, "screen");
+    }
+    return [...new Set(out)];
+  });
+  for (const f of found) problems.push(`[${label}] ${f}`);
 }

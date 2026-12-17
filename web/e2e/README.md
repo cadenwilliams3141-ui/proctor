@@ -1,17 +1,31 @@
 # Browser smoke test
 
-`smoke.e2e.mjs` opens the production build in Chromium and walks it:
+`smoke.e2e.mjs` opens the production build in Chromium and runs two tests.
+
+**On a desktop (1440 × 1000)** it walks:
 - the newest session through each layout preset;
 - every panel at once, and the five pillar tabs;
 - another lap as B;
 - each session from the Sessions list;
 - the Rig and Anatomy screens.
 
-It fails on:
+**On a phone (Playwright's iPhone 13) and a tablet (768 × 1024)** it opens:
+- the Lap screen with its default panels, then with every panel;
+- Sessions, Rig and Anatomy.
+
+Both fail on:
 - a page or console error;
 - an API route answering 5xx;
 - a "Reading…" still showing once the page has settled;
 - a Lap panel with nothing in it.
+
+The phone and tablet test also fails on:
+- the page scrolling sideways, or a panel running past the right edge;
+- anything past the right edge that no sideways-scrolling box can bring back
+  (each chart counts as one box);
+- a Lap panel that cannot be scrolled into view;
+- a line of text printed over another, in the top bar or in any panel (text
+  inside charts is left out).
 
 CI runs it on every push (`web (browser smoke)` in `.github/workflows/ci.yml`).
 On a failure CI keeps a screenshot of each step.
@@ -28,8 +42,10 @@ Postgres:
 
 **The API.** The browser's `/api/*` requests are answered in-process by the app's
 own route handlers. `vitest.config.mts` points `@/lib/db` at `pg-shim.mjs`
-because the app's Neon driver cannot reach a plain Postgres
-(`../scripts/README.md`). The production data layer is unchanged.
+because the app's Neon driver cannot reach a plain Postgres: it derives an
+endpoint from the hostname and sends its queries to `https://api.<host>/sql`.
+The production data layer is unchanged: making the app speak both drivers
+would change it for a test's convenience.
 
 **The ingest service.** It is stubbed: the rig has sent nothing.
 
@@ -55,5 +71,9 @@ fixture tool an empty database: it adds four sessions each time it runs.
 - **The numbers.** It proves every screen opens and fills on these sessions, not
   that a screen's numbers are right; the unit tests and the golden fixtures do
   that.
-- **Phone layouts.** It runs at one desktop size. `../scripts/responsive-sweep.mjs`
-  covers phone widths by hand.
+- **Every width.** It runs at three sizes. The layout changes at two widths:
+  - under 640 px of workspace, the Lap panels stack in one scrolling column;
+  - under 720 px of window, the top bar wraps.
+
+  A layout bug that shows only between those sizes can slip through.
+- **Touch.** It clicks; it does not drag, pinch or swipe.

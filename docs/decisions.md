@@ -11,6 +11,35 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
+## 2026-12-17 · Phones stack the Lap panels; the smoke checks phone and tablet · Active
+
+**Decision.**
+- When the Lap workspace is under 640 px wide, its panels stack in one scrolling column, in their
+  layout's order (top to bottom, then left to right). Each panel keeps a height from its layout,
+  between 220 px and 90% of the workspace's height (`stackLayout`, lib/proctor/workspace.ts). Dragging and
+  resizing are off there. At 640 px and wider, the grid is unchanged, so a portrait tablet (768)
+  keeps it.
+- The report card's rows follow the card's own width (a container query), not the window's: under
+  400 px each row puts its sentence on a second line.
+- Under 720 px of window the top bar wraps onto two lines.
+- The browser smoke test also opens a phone (iPhone 13) and a 768 × 1024 tablet and fails on
+  anything past the right edge, a panel out of scrolling reach, or text printed over text.
+- `web/scripts/responsive-sweep.mjs` is retired. Its one check the smoke lacked (nothing past the
+  right edge without a scroll box) moved into the smoke.
+
+**Why.** The phone layout was broken, and nothing in CI looked at it:
+- the grid squeezed twelve columns into 390 px, so the map was a dot and the card's numbers overlapped;
+- the screen could not scroll, so every panel below the first two was out of reach.
+
+A one-column stack is what a phone can show. Basing it on the workspace's width rather than the
+device keeps a narrow desktop window working the same way. The sweep needed bundles captured by
+hand, and still set a "tier" the app dropped in the redesign; the smoke runs on every push with no
+capture step.
+
+**Where.** docs/redesign/build-log.md, 2026-12-17 (phone and tablet); web/e2e/README.md.
+
+---
+
 ## 2026-12-17 · A browser smoke test runs in CI, on the real routes · Active
 
 **Decision.** Every push opens the production build in Chromium and walks every screen, Lap panel,
@@ -23,9 +52,9 @@ tab and fixture session (`web/e2e/`).
 **Why.** Screens have shipped green and broken more than once, found only by looking (CLAUDE.md).
 Hand-written JSON would skip the seam where absent modules are handled, and captured bundles go stale.
 Running the real handlers keeps both honest without changing the production driver. Making the app
-speak two drivers was rejected in web/scripts/README.md, for the same reason as before. Keeping
-Playwright out of web/package.json follows responsive-sweep.mjs's choice: the app's install stays
-free of test tools.
+speak two drivers was rejected earlier, for the same reason (now in web/e2e/README.md). Keeping
+Playwright out of web/package.json follows responsive-sweep.mjs's choice (that script was retired
+the same day, see above): the app's install stays free of test tools.
 
 ---
 

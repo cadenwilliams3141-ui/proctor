@@ -33,6 +33,8 @@ import {
   toSaved,
   type Item,
   type SavedLayout,
+  STACK_MIN_PX,
+  stackLayout,
 } from "./workspace";
 
 const overlap = (a: Item, b: Item) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -377,5 +379,27 @@ describe("named layouts", () => {
   it("delete by name, leaving the rest in order", () => {
     expect(deleteLayout(two, "Rig")).toEqual([{ name: "Laptop", items: laptop }]);
     expect(deleteLayout(two, "Nope")).toEqual(two);
+  });
+});
+
+describe("stackLayout (a phone's single column)", () => {
+  const items = PRESETS.track.items;
+
+  it("keeps the grid's reading order: top to bottom, then left to right", () => {
+    expect(stackLayout(items, 700).map((p) => p.id)).toEqual(["map", "card", "tabs", "laps"]);
+  });
+
+  it("keeps every panel between the floor and most of the screen", () => {
+    for (const viewH of [300, 700, 2000]) {
+      for (const p of stackLayout(items, viewH)) {
+        expect(p.height).toBeGreaterThanOrEqual(STACK_MIN_PX);
+        expect(p.height).toBeLessThanOrEqual(Math.max(STACK_MIN_PX, Math.round(viewH * 0.9)));
+      }
+    }
+  });
+
+  it("gives a taller grid panel a taller stacked panel", () => {
+    const h = Object.fromEntries(stackLayout(items, 700).map((p) => [p.id, p.height]));
+    expect(h.card).toBeGreaterThan(h.laps);
   });
 });

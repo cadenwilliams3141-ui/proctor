@@ -63,7 +63,11 @@ export default function AppShell() {
     >
       <IconRail />
 
-      <main style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
+      {/* minHeight 0: on a phone the shell is a column, and a column's flex
+          item is as tall as its content unless told otherwise. Without it
+          the screen grew past the bottom of the window and the shell's
+          overflow: hidden cut it off, with nothing left to scroll. */}
+      <main style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column" }}>
         <TopBar />
 
         {error && needsSession ? (

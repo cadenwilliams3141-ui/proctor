@@ -1659,3 +1659,57 @@ waits on Caden's files.
 - The smoke runs one desktop size. Phone widths still go through `web/scripts/responsive-sweep.mjs`
   by hand, which predates the redesign and names the old screens. Folding phone widths into the
   smoke would retire it.
+
+## 2026-12-17 · Phone and tablet
+
+**What got built**
+- **The smoke test opens a phone and a tablet.** A second test in `web/e2e/smoke.e2e.mjs` opens the
+  app as an iPhone 13 and as a 768 × 1024 tablet:
+  - the Lap screen with its default panels, then with every panel;
+  - Sessions, Rig and Anatomy.
+
+  On top of the desktop checks, it fails on:
+  - the page scrolling sideways;
+  - a panel past the right edge, or anything past it that no sideways-scrolling box can reach;
+  - a panel that cannot be scrolled into view;
+  - a line of text printed over another, in the top bar or in a panel.
+- **The Lap panels stack on a phone.** Under 640 px of workspace the panels form one scrolling
+  column, in their layout's order, each with a height from its layout (`stackLayout`, 3 new tests).
+  Wider than that, the grid is unchanged.
+- **The report card fits its own width.** Its rows are a CSS grid that drops the sentence to a
+  second line when the card is under 400 px wide (a container query on the panel body). Before,
+  the tablet card wrapped one word per line.
+- **The top bar wraps under 720 px**: title on the first line, controls on the second. The track
+  name ends in "…" when short of room. The watch button keeps only its icon.
+- **The old responsive sweep is retired** (`web/scripts/`). Its right-edge check moved into the smoke.
+  It still set a "tier" the app dropped in the redesign, and needed bundles captured by hand.
+
+**What broke (found by the new test or by looking at its screenshots)**
+- **The phone screen could not scroll.** The shell's `<main>` had no `min-height: 0`, so on a phone
+  it grew to its content and the shell's `overflow: hidden` cut it off. Every panel below the card
+  was out of reach.
+- **The map was a dot** and the card's numbers overlapped: the grid squeezed twelve columns into
+  390 px.
+- **The whole-lap traces key** ("your best lap", "lap 8") overlapped the Limits lap button on a
+  phone. The row now wraps.
+- **The Sessions lap chart** was a 1180-wide drawing shrunk to a phone, so its labels were about
+  4 px tall, with an empty band above it. It now draws at the width it is shown at.
+- **On Rig, the hint box covered the "Driver's seat" button** on a phone. The hint moves to the
+  top there.
+
+**Checked that it fails**
+- With `min-height: 0` taken out again, the phone test failed: every panel below the card was
+  reported out of reach. Put back, it passes.
+- The right-edge rule was not planted. Its first run flagged parts of the zoomed map clipped by
+  their own chart, so it now treats each chart as one box.
+
+**Checked**
+- Web 579 (3 new), tsc clean, `next build` passes, both smoke tests pass locally (about 50 s).
+- Screenshots of every phone and tablet step looked at.
+
+**Next**
+- Caden's file: `python -I parser/check_ibt.py "<file>"` first.
+- On a phone the Lap layout buttons scroll sideways ("Road first" is cut at the edge), and on
+  Sessions the top bar's second line holds only the watch button. Both are usable but could be
+  tidier.
+

@@ -48,6 +48,7 @@ export default function TopBar() {
 
   return (
     <header
+      className="topbar"
       style={{
         height: 46,
         flex: "none",
@@ -59,12 +60,24 @@ export default function TopBar() {
         boxShadow: `inset 0 -1px 0 ${dim(8)}`,
       }}
     >
-      <div style={{ display: "flex", alignItems: "baseline", gap: "var(--space-3)", minWidth: 0, flex: "0 1 auto" }}>
+      <div className="tb-title" style={{ display: "flex", alignItems: "baseline", gap: "var(--space-3)", minWidth: 0, flex: "0 1 auto" }}>
         <span style={{ font: "500 14px var(--font-heading)", flex: "none" }}>{meta.title}</span>
         {session ? (
           <span style={{ display: "flex", alignItems: "baseline", gap: 8, minWidth: 0, fontSize: 12, color: dim(55) }}>
-            <span style={{ color: "var(--color-text)", fontWeight: 500, whiteSpace: "nowrap" }}>{trackLabel(session)}</span>
-            <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+            <span
+              style={{
+                color: "var(--color-text)",
+                fontWeight: 500,
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                minWidth: 0,
+                flex: "0 1 auto",
+              }}
+            >
+              {trackLabel(session)}
+            </span>
+            <span className="tb-sub" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0, flex: "0 1000 auto" }}>
               {[session.car_name, session.session_type, `${session.lap_count} ${session.lap_count === 1 ? "lap" : "laps"}`]
                 .filter(Boolean)
                 .join(" · ")}
@@ -87,7 +100,7 @@ export default function TopBar() {
           </span>
         )}
       </div>
-      <span style={{ flex: 1 }} />
+      <span className="tb-spacer" style={{ flex: 1 }} />
       {state.screen === "lap" && bundle && <LayoutControls />}
       <StintWatch />
     </header>
@@ -165,8 +178,8 @@ function LayoutControls() {
   const unnamed = preset == null && savedName == null && items.length > 0;
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, flex: "0 1 auto", minWidth: 0 }}>
-      <div className="seg" role="group" aria-label="Layout" style={{ minWidth: 0 }}>
+    <div className="tb-controls" style={{ display: "flex", alignItems: "center", gap: 8, flex: "0 1 auto", minWidth: 0 }}>
+      <div className="seg scrollpane-x" role="group" aria-label="Layout" style={{ minWidth: 0 }}>
         {PRESET_IDS.map((id) => (
           <button
             key={id}

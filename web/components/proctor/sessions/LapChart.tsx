@@ -8,7 +8,7 @@
  * Laps more than four times the clean spread behind are drawn clipped, with a
  * break through the bar, so one slow in-lap cannot flatten the rest. */
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import Fine from "@/components/proctor/lap/Fine";
 import { excludedReason } from "@/components/proctor/lap/LapList";
@@ -17,16 +17,35 @@ import { fmtLap } from "@/lib/proctor/format";
 import { useProctor } from "@/lib/proctor/store";
 import { isUsable } from "@/lib/proctor/types";
 
+// The chart is drawn at the width it is shown at, so its labels stay their
+// real size on a phone instead of a 1180-wide drawing shrunk to fit.
 const VBW = 1180;
+const MIN_W = 280;
 const VBH = 230;
 const TOP = 26; // the zero line: your best clean lap
 const BOTTOM = 186;
 const LEFT = 46;
-const RIGHT = 1168;
+const PAD_R = 12;
 
 export default function LapChart({ best, sd }: { best: number | null; sd: number }) {
   const { bundle, state, dispatch } = useProctor();
   const [hover, setHover] = useState<number | null>(null);
+  // A callback ref: the chart's box only exists once there is a best lap,
+  // which can arrive after the first render.
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const [W, setW] = useState(VBW);
+  const RIGHT = W - PAD_R;
+
+  useEffect(() => {
+    const el = box;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => {
+      const next = Math.max(MIN_W, Math.round(e.contentRect.width));
+      setW((w) => (w === next ? w : next));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [box]);
 
   const chart = useMemo(() => {
     if (!bundle || best == null) return null;
@@ -63,7 +82,7 @@ export default function LapChart({ best, sd }: { best: number | null; sd: number
     );
 
     return { laps, cap, slot, barW, X, Y, every, bestIndex };
-  }, [bundle, best, sd]);
+  }, [bundle, best, sd, RIGHT]);
 
   if (!bundle) return null;
   if (best == null || !chart) {
@@ -80,9 +99,9 @@ export default function LapChart({ best, sd }: { best: number | null; sd: number
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * cap);
 
   return (
-    <>
+    <div ref={setBox}>
       <svg
-        viewBox={`0 0 ${VBW} ${VBH}`}
+        viewBox={`0 0 ${W} ${VBH}`}
         preserveAspectRatio="xMidYMid meet"
         style={{ width: "100%", height: VBH, display: "block" }}
         role="img"
@@ -225,7 +244,7 @@ export default function LapChart({ best, sd }: { best: number | null; sd: number
           report card.
         </Fine>
       </div>
-    </>
+    </div>
   );
 }
 

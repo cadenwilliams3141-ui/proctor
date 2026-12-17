@@ -239,7 +239,18 @@ export default function LapTraces({
       aria-label="The whole lap, channel by channel"
       style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", padding: "6px 10px 8px", gap: 4 }}
     >
-      <div style={{ flex: "none", display: "flex", alignItems: "center", gap: 12, fontSize: 11.5, color: dim(60), minWidth: 0 }}>
+      <div
+        style={{
+          flex: "none",
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          gap: "4px 12px",
+          fontSize: 11.5,
+          color: dim(60),
+          minWidth: 0,
+        }}
+      >
         <Key color={CH.a}>{nameA}</Key>
         <Key color={CH.b}>{nameB}</Key>
         {model && <Key color={LIMITS_INK} dashed>limits lap</Key>}
@@ -560,7 +571,7 @@ function Key({ color, dashed = false, children }: { color: string; dashed?: bool
           flex: "none",
         }}
       />
-      {children}
+      <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{children}</span>
     </span>
   );
 }

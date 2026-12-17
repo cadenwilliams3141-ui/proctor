@@ -1,7 +1,7 @@
 /* lib/db.ts, over plain Postgres, for the smoke test only.
  *
- * The app speaks Neon's HTTP driver, which cannot reach a local Postgres
- * (web/scripts/README.md, "Caveat on step 3"). The smoke test runs the app's
+ * The app speaks Neon's HTTP driver, which cannot reach a local Postgres: it
+ * sends its queries to https://api.<host>/sql. The smoke test runs the app's
  * real route handlers in-process, with vitest pointing "@/lib/db" here
  * (e2e/vitest.config.mts). Nothing in the app imports this file, and the
  * production data layer is unchanged.

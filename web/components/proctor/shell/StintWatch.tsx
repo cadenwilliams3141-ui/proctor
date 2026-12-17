@@ -275,10 +275,13 @@ export default function StintWatch() {
           setOpen((v) => !v);
         }}
         title={watching ? "Watching for new stints" : "Not watching for new stints"}
+        aria-label={watching ? (unreachable ? "Waiting for the ingest service" : "Watching for new stints") : "Not watching; watch"}
         style={{ ...pill, color: dim(watching ? 50 : 42), background: "transparent", boxShadow: `inset 0 0 0 1px ${dim(10)}` }}
       >
         {watching ? <Eye size={12} /> : <EyeOff size={12} />}
-        {watching ? (unreachable ? "Waiting for the ingest service" : "Watching for new stints") : "Not watching · watch"}
+        <span className="tb-watch-label">
+          {watching ? (unreachable ? "Waiting for the ingest service" : "Watching for new stints") : "Not watching · watch"}
+        </span>
       </button>
       {open && (
         <div

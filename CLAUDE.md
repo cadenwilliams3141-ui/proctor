@@ -79,13 +79,15 @@ copy the repo entries across, and restore the old wording (`git show 3b3625f:CLA
   the header, core channels, laps, grid, modules, JSON and the golden numbers, and exits 1 on a FAIL.
 - If you change the parser or a module, RE-RUN `cd parser && python -m pytest tests -q`
   (**206 collected: 199 pass, 7 golden skip** without the .ibt fixtures on the machine) AND
-  `cd web && npx vitest run` (**576 tests**). If you touch /render-service, also
+  `cd web && npx vitest run` (**579 tests**). If you touch /render-service, also
   `cd render-service && PYTHONPATH=../parser python -m pytest tests -q` (**79 pass**; needs
   render-service/requirements.txt installed, psycopg included). If you touch /uploader, also
   `cd uploader && python -m pytest tests -q` (**17 pass**; needs requests and watchdog).
   If you touch a screen, CI's `web (browser smoke)` job opens every screen, panel, tab and session
-  shape in Chromium and fails on any page error, 5xx, stuck "Reading…" or empty panel; to run it
-  locally, see web/e2e/README.md (it needs a local Postgres).
+  shape in Chromium and fails on any page error, 5xx, stuck "Reading…" or empty panel. It also opens
+  the app on a phone and a tablet, and fails on anything past the right edge, a panel that cannot be
+  scrolled to, or text printed over text. To run it locally, see web/e2e/README.md (it needs a local
+  Postgres).
   If these numbers move, you broke something.
   The count above was stale at "51" for five sessions — correct it here when you add tests.
 

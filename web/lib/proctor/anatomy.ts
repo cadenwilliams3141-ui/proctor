@@ -343,7 +343,8 @@ export function placeTag(
     let left = k % 2 === 1;
     if (x + w + 16 > stageW) left = !left;
     const rect = tagRect(x, y, w, h, lead, left, down);
-    if (rect[1] > 0 && rect[3] < stageH && !taken.some((t) => overlaps(rect, t))) {
+    const onStage = rect[0] >= 0 && rect[2] <= stageW && rect[1] > 0 && rect[3] < stageH;
+    if (onStage && !taken.some((t) => overlaps(rect, t))) {
       return { lead, left, down, rect };
     }
   }

@@ -8,7 +8,11 @@
  * panels with CSS transforms, and a transformed ancestor becomes what "fixed"
  * is measured from. So the popover is portalled to <body> and placed against
  * its anchor's on-screen box, below it, or above when there is no room below,
- * and kept inside the window. It follows the anchor when anything scrolls. */
+ * and kept inside the window. It follows the anchor when anything scrolls.
+ *
+ * When it fits on neither side (a long menu on a phone), it goes on the side
+ * with more room and scrolls inside itself; without that, its last items sat
+ * below the bottom of the screen with no way to reach them. */
 
 import { forwardRef, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -30,7 +34,9 @@ const Floating = forwardRef<HTMLDivElement, Props>(function Floating(
   outer,
 ) {
   const own = useRef<HTMLDivElement | null>(null);
-  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+  const [at, setAt] = useState<{ left: number; top: number; room: number | null } | null>(null);
+  // The height cap this placement set, if any (see below).
+  const capped = useRef<number | null>(null);
 
   useLayoutEffect(() => {
     const place = () => {
@@ -38,12 +44,26 @@ const Floating = forwardRef<HTMLDivElement, Props>(function Floating(
       const p = own.current;
       if (!a || !p) return;
       const w = p.offsetWidth;
-      const h = p.offsetHeight;
+      // Its height as drawn, under any cap of its own; once this placement
+      // has capped it, its full height, so the cap does not undo itself.
+      const h = capped.current != null ? p.scrollHeight : p.offsetHeight;
       let left = (align === "right" ? a.right - w : a.left) + shift;
       left = Math.min(Math.max(EDGE, left), window.innerWidth - w - EDGE);
-      let top = a.bottom + gap;
-      if (top + h > window.innerHeight - EDGE && a.top - gap - h >= EDGE) top = a.top - gap - h;
-      setAt((o) => (o && o.left === left && o.top === top ? o : { left, top }));
+      const below = window.innerHeight - EDGE - (a.bottom + gap);
+      const above = a.top - gap - EDGE;
+      let top: number;
+      let room: number | null = null;
+      if (h <= below) top = a.bottom + gap;
+      else if (h <= above) top = a.top - gap - h;
+      else if (below >= above) {
+        room = Math.max(80, Math.floor(below));
+        top = a.bottom + gap;
+      } else {
+        room = Math.max(80, Math.floor(above));
+        top = a.top - gap - room;
+      }
+      capped.current = room;
+      setAt((o) => (o && o.left === left && o.top === top && o.room === room ? o : { left, top, room }));
     };
     place();
     window.addEventListener("resize", place);
@@ -68,6 +88,10 @@ const Floating = forwardRef<HTMLDivElement, Props>(function Floating(
       }}
       style={{
         ...style,
+        ...(at?.room != null && {
+          maxHeight: style?.maxHeight == null ? at.room : `min(${cssLength(style.maxHeight)}, ${at.room}px)`,
+          overflowY: style?.overflowY ?? "auto",
+        }),
         position: "fixed",
         left: at?.left ?? 0,
         top: at?.top ?? 0,
@@ -80,5 +104,9 @@ const Floating = forwardRef<HTMLDivElement, Props>(function Floating(
     document.body,
   );
 });
+
+function cssLength(v: string | number): string {
+  return typeof v === "number" ? `${v}px` : v;
+}
 
 export default Floating;

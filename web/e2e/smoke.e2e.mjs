@@ -9,7 +9,7 @@
  *   - an API route answering 5xx;
  *   - a "Reading…" that never resolves once the page has settled;
  *   - a Lap panel with nothing in it;
- * and, at a phone's width and a tablet's:
+ * and, on two phones and a tablet:
  *   - the page scrolling sideways, a panel past the right edge, or anything
  *     past it with no sideways-scrolling box to bring it back;
  *   - a panel that cannot be scrolled to;
@@ -260,12 +260,13 @@ async function walk() {
   await page.context().close();
 }
 
-/** A phone and a tablet: the newest session's Lap screen with its default
+/** Two phones and a tablet: the newest session's Lap screen with its default
  *  panels and then every panel, and the other three screens, each checked
  *  for fit (fits) as well as for errors (check). */
 async function narrow() {
   for (const [name, options] of [
     ["phone", devices["iPhone 13"]],
+    ["small phone", devices["iPhone SE"]],
     ["tablet", { viewport: { width: 768, height: 1024 } }],
   ]) {
     step = `${name}: open`;
@@ -275,7 +276,15 @@ async function narrow() {
 
     step = `${name}: opening every panel`;
     await page.getByRole("button", { name: "Panels" }).first().click();
-    const boxes = page.getByRole("dialog", { name: "Panels" }).locator('input[type="checkbox"]');
+    const menu = page.getByRole("dialog", { name: "Panels" });
+    // A menu taller than the screen must scroll inside itself, or its last
+    // items cannot be reached.
+    const off = await menu.evaluate((m) => {
+      const r = m.getBoundingClientRect();
+      return r.top < -1 || r.bottom > window.innerHeight + 1 ? `${Math.round(r.top)}..${Math.round(r.bottom)}` : null;
+    });
+    if (off) problems.push(`[${step}] the Panels menu runs off the screen (${off} in ${options.viewport.height})`);
+    const boxes = menu.locator('input[type="checkbox"]');
     for (let k = 0; k < (await boxes.count()); k++) {
       if (!(await boxes.nth(k).isChecked())) await boxes.nth(k).check();
     }
@@ -317,11 +326,20 @@ async function fits(label) {
       }
       return false;
     };
+    // Hidden or faded out (a 3D view's labels keep their place while out of
+    // sight): not seen, so not cut off either.
+    const shown = (el) => {
+      if (getComputedStyle(el).visibility === "hidden") return false;
+      for (let a = el; a && a !== document.body; a = a.parentElement) {
+        if (Number(getComputedStyle(a).opacity) < 0.01) return false;
+      }
+      return true;
+    };
     const past = [];
     for (const el of document.body.querySelectorAll("*")) {
       if (el.parentElement?.closest("svg")) continue;
       const r = el.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0 && r.right > W + 1.5 && !reachable(el)) {
+      if (r.width > 0 && r.height > 0 && r.right > W + 1.5 && !reachable(el) && shown(el)) {
         const cls = typeof el.className === "string" ? el.className : "";
         past.push(`<${el.tagName.toLowerCase()}${cls ? ` class="${cls.slice(0, 30)}"` : ""}> "${(el.textContent || "").trim().slice(0, 24)}" ends at ${Math.round(r.right)}`);
       }

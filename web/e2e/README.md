@@ -9,8 +9,10 @@
 - each session from the Sessions list;
 - the Rig and Anatomy screens.
 
-**On a phone (Playwright's iPhone 13) and a tablet (768 × 1024)** it opens:
-- the Lap screen with its default panels, then with every panel;
+**On two phones (Playwright's iPhone 13, 390 × 664, and iPhone SE, 320 × 568)
+and a tablet (768 × 1024)** it opens:
+- the Lap screen with its default panels, then with every panel from the Panels
+  menu;
 - Sessions, Rig and Anatomy.
 
 Both fail on:
@@ -20,9 +22,10 @@ Both fail on:
 - a Lap panel with nothing in it.
 
 The phone and tablet test also fails on:
+- the Panels menu running off the screen;
 - the page scrolling sideways, or a panel running past the right edge;
-- anything past the right edge that no sideways-scrolling box can bring back
-  (each chart counts as one box);
+- anything shown past the right edge that no sideways-scrolling box can bring
+  back (each chart counts as one box; hidden and faded-out things are skipped);
 - a Lap panel that cannot be scrolled into view;
 - a line of text printed over another, in the top bar or in any panel (text
   inside charts is left out).
@@ -71,7 +74,7 @@ fixture tool an empty database: it adds four sessions each time it runs.
 - **The numbers.** It proves every screen opens and fills on these sessions, not
   that a screen's numbers are right; the unit tests and the golden fixtures do
   that.
-- **Every width.** It runs at three sizes. The layout changes at two widths:
+- **Every width.** It runs at four sizes. The layout changes at two widths:
   - under 640 px of workspace, the Lap panels stack in one scrolling column;
   - under 720 px of window, the top bar wraps.
 

@@ -22,8 +22,9 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 - The report card's rows follow the card's own width (a container query), not the window's: under
   400 px each row puts its sentence on a second line.
 - Under 720 px of window the top bar wraps onto two lines.
-- The browser smoke test also opens a phone (iPhone 13) and a 768 × 1024 tablet and fails on
-  anything past the right edge, a panel out of scrolling reach, or text printed over text.
+- The browser smoke test also opens two phones (iPhone 13 and the 320-wide iPhone SE) and a
+  768 × 1024 tablet. It fails on anything past the right edge, a panel out of scrolling reach, a
+  menu off the screen, or text printed over text.
 - `web/scripts/responsive-sweep.mjs` is retired. Its one check the smoke lacked (nothing past the
   right edge without a scroll box) moved into the smoke.
 

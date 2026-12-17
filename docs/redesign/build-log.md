@@ -1663,12 +1663,13 @@ waits on Caden's files.
 ## 2026-12-17 · Phone and tablet
 
 **What got built**
-- **The smoke test opens a phone and a tablet.** A second test in `web/e2e/smoke.e2e.mjs` opens the
-  app as an iPhone 13 and as a 768 × 1024 tablet:
+- **The smoke test opens two phones and a tablet.** A second test in `web/e2e/smoke.e2e.mjs` opens
+  the app as an iPhone 13 (390 wide), an iPhone SE (320 wide) and a 768 × 1024 tablet:
   - the Lap screen with its default panels, then with every panel;
   - Sessions, Rig and Anatomy.
 
   On top of the desktop checks, it fails on:
+  - the Panels menu running off the screen;
   - the page scrolling sideways;
   - a panel past the right edge, or anything past it that no sideways-scrolling box can reach;
   - a panel that cannot be scrolled into view;
@@ -1696,15 +1697,24 @@ waits on Caden's files.
   4 px tall, with an empty band above it. It now draws at the width it is shown at.
 - **On Rig, the hint box covered the "Driver's seat" button** on a phone. The hint moves to the
   top there.
+- **The Panels menu ran off the bottom of a phone**, so its last boxes could not be reached. The
+  first CI run caught it (CI's fonts are taller than this machine's); here it showed once the
+  check looked at the menu itself. Every popover now caps its height at the room on screen and
+  scrolls inside itself (`Floating`).
+- **An Anatomy part label could run off the side of the view.** The label placer checked the
+  stage's top and bottom but not its sides (`placeTag`; a new test failed before the fix).
 
 **Checked that it fails**
 - With `min-height: 0` taken out again, the phone test failed: every panel below the card was
   reported out of reach. Put back, it passes.
+- Against the build before the popover fix, the menu check failed on both phones (the menu ran to
+  761 px on a 664 px screen) and the small phone could not reach its last box.
 - The right-edge rule was not planted. Its first run flagged parts of the zoomed map clipped by
   their own chart, so it now treats each chart as one box.
 
 **Checked**
-- Web 579 (3 new), tsc clean, `next build` passes, both smoke tests pass locally (about 50 s).
+- Web 580 (4 new), tsc clean, `next build` passes, both smoke tests pass locally (about 60 s),
+  twice in a row.
 - Screenshots of every phone and tablet step looked at.
 
 **Next**

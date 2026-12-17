@@ -181,6 +181,18 @@ describe("placeTag", () => {
     expect(placeTag(400, 10, 90, 24, [], W, H)).toMatchObject({ down: true });
   });
 
+  it("never runs a tag off either side of the stage", () => {
+    // Near the right edge with the left-hand slots taken, the right-hand slot
+    // would run past the edge: no slot is better than one cut off.
+    const x = W - 20;
+    expect(placeTag(x, 300, 90, 24, [], W, H)?.left).toBe(true);
+    // Everything left of the point is taken: the only clear slot runs off the
+    // right edge.
+    expect(placeTag(x, 300, 90, 24, [[0, 0, x - 7, H]], W, H)).toBeNull();
+    // And the same at the left edge.
+    expect(placeTag(15, 300, 90, 24, [[22, 0, W, H]], W, H)).toBeNull();
+  });
+
   it("gives up rather than overlap", () => {
     const everything: Rect = [0, 0, W, H];
     expect(placeTag(400, 300, 90, 24, [everything], W, H)).toBeNull();

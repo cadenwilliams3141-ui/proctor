@@ -1,6 +1,6 @@
 # How Coach Dave Delta tracks the car, and how Proctor beats it
 
-Written 2026-12-11. Part one is research, part two is the plan your answers chose.
+Written 2026-12-11. Part one is research, part two is the plan your answers chose. Part three (2026-12-17) lists what Delta has that Proctor still doesn't.
 
 ## Part one: how Delta works
 
@@ -135,6 +135,38 @@ iRacing writes a new `.ibt` each time you get out of the car. So the loop is: ge
 - **A live delta in the car, and other sims.** Not chosen now. Both need a live app on the rig, and iRacing's live line would be rebuilt rather than measured.
 - **Pro setups and setup tuning.** They aren't analysis of your driving.
 
+## Part three: what Delta has that Proctor doesn't (2026-12-17)
+
+Checked against Delta's pages as they stood in December 2026 (sources at the end). Each row says whether Proctor has it, whether it fits Proctor's rule (the driver against themselves, observations not verdicts), and what it would take.
+
+### Side by side
+
+| Delta has | Proctor today | Verdict |
+|---|---|---|
+| Auto Insights: braking, entry, apex and exit per corner, green or red, after 2–3 clean laps | The report card: the same phases per corner, graded among your own clean laps, plus the ledger of time per corner | **Have.** Delta's sentences advise; Proctor's describe. Settled in round two. |
+| Pro reference laps for every car and track | References you add (another driver's lap, same car and layout, named as theirs) | **Won't copy** a pro library: the thesis is you against you. You can still add a pro's lap file yourself as a labelled reference. |
+| Share a session with a teammate or coach | Since today, a link names the session, the laps, the tab and the compare-against lap. The app has no login, so anyone with the link sees what you see. | **Half have.** Missing: a file to send (an export of the card and the numbers). |
+| Session history, PBs over time, laps driven, weekly streak, total time saved | The Sessions list (each session's pace line), corner history across sessions, "since last session" | **Gap that fits:** your best lap here, session by session, same car and layout, on one chart. The numbers are already stored. Streaks and "time saved" totals are gamified, so they are a lower priority. |
+| 400+ hand-drawn track maps with sector splits and named sequences | Measured maps and edges from the file's own positions, seeded and renameable corner names, time per corner | **Ahead** on maps. **Small gap:** sector times. The ledger already splits the lap finer than sectors, so this is a display question, not new data. |
+| Stint view: setup used, tyre compound, tread per stint (iRacing) | Fuel used per lap; no setup at all | **Gap that fits, if the file carries it.** An `.ibt`'s session text usually includes the car's setup sheet. Showing what you ran, and what changed since last time, describes your car without tuning it. The parser doesn't read it yet; check on a golden file first. |
+| Live delta in the car; trace toggles; click a trace to jump | Scrub and jump across every view; no live delta | **Have** the review half. **Won't copy** the live half (see "What we won't copy"). |
+| Records in the background | The rig watcher uploads each file when it closes and opens the new stint on the rig monitor | **Have.** |
+| Video synced with telemetry | None | **Can't:** there is no video in an `.ibt`. A synced replay would need a capture tool on the rig. |
+| Fuel calculator (mostly Le Mans Ultimate) | Fuel used, per lap on average | **Small gap that fits:** litres for a race of N laps or minutes, from your own consumption, labelled as an estimate. |
+| Leaderboards and leaderboard challenges | None | **Won't copy:** other drivers' times, and challenges that set targets. |
+| Eleven languages; Windows app | English; any browser, phones included | Language is a later question; the web app is ahead on reach. |
+
+Not found in Delta, and worth having: **notes** on a session or a corner ("new brake pads", "tried a later turn-in at T5"), kept with the session so the next one can be read against them.
+
+### The order I'd build them in
+
+1. **Your progress here.** Best clean lap per session, same car and layout, on one chart, with the spread of each session's clean laps. Uses stored numbers only. This is Delta's session history, but it shows the driver against themselves.
+2. **Notes.** One short note per session and per corner, stored with the layout like corner names. A note is the driver's own words, so it never risks becoming a verdict.
+3. **Setup sheet.** Read the setup from the file, show it per session, and mark what changed since the previous session in the same car. Needs a golden-file check that the values are there.
+4. **Export.** The card and the per-corner numbers as a file to send to a coach.
+5. **Fuel for a race,** from your own consumption, labelled as an estimate.
+6. **Sector times,** if wanted, as a view of the ledger.
+
 ## Sources
 
 - [Delta: how to use Auto Insights](https://coachdaveacademy.com/documentation/how-to-use-auto-insights-ai-coaching-in-delta/)
@@ -145,3 +177,7 @@ iRacing writes a new `.ibt` each time you get out of the car. So the loop is: ge
 - [RaceEngineerOverlays issue 23: where iRacing gives positions](https://github.com/jwh3times/RaceEngineerOverlays/issues/23)
 - [Garage 61 review (line distance view)](https://projectgrs.com/blog/garage-61-review-iracing-telemetry/)
 - [Sim racing telemetry tools compared](https://simracingmanual.com/resources/telemetry-and-overlays/)
+- [Delta: five features in the quality-of-life update](https://coachdaveacademy.com/announcements/5-big-features-in-new-qol-delta-update/)
+- [Coach Dave Academy: iRacing Season 4 2026](https://coachdaveacademy.com/announcements/iracing-season-4-2026-news/)
+- [Coach Dave Academy: iRacing Season 3 2026 plan](https://coachdaveacademy.com/announcements/coach-dave-academy-iracing-season-3-2026-plan/)
+- [Delta vs VRS](https://coachdaveacademy.com/tutorials/coach-dave-delta-vs-vrs-which-one-is-best-for-you/)

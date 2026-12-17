@@ -1872,3 +1872,50 @@ tablet.
 - Web 607 tests (−7 playback, +13 opening, +2 road sentences); tsc clean; `next build` passes.
 - The full smoke passes locally. Render-service 79 pass.
 - Screenshots looked at: the all-flagged session, the Line tab on desktop.
+
+## 2026-12-17 (later) · Phones fit every tab, the address bar works, the gap with Delta
+
+**Asked (same message):** what Delta has that Proctor is missing, a friendlier app, every bug.
+
+**Phones** (19f592e). A live walk at iPhone 13 width over six real sessions found what the smoke
+could not, because it never cycled the tabs on a phone and only looked for sideways scroll inside
+Lap panels:
+- The **Grip tab** put the G-circle and the slip table side by side, crushing the table to a word a
+  line. They now sit side by side only where both fit (a container query at 760 px); below 340 px
+  the slip table drops its gear column.
+- The **Line tab's** line-distance chart had a 360 px floor; it is 200 now.
+- The **Sessions table** was 464 px in 390. Below 640 px the car and type fold in under the track and
+  the pace line goes. Upload times read "17 Dec 22:47" (new `fmtStamp`) instead of the browser's
+  "12/17/2026, 10:47:04 PM", and long file names wrap.
+- **Rig health** rows were 469 px in 390. Below 560 px the words drop under the name and value. (A
+  first try reused the class name `rig-row`, which the rig builder already had, and the smoke caught
+  the builder's rows breaking.)
+- Anatomy's chip strip scrolls sideways on purpose; it is now marked as such.
+- The smoke now cycles every tab on both phones and the tablet, and checks Sessions, Rig and
+  Anatomy for sideways scroll. It failed in nine places on the build before.
+
+**API** (0a8a655). `/api/session/99999999999999999999/data` and `?laps=99999999999`
+answered 500 ("out of range for type bigint") on the live site. One shared check
+(`server/ids.ts`) answers them 400; a lap list with one bad entry is refused whole.
+
+**The address bar** (56ae569). It never changed, so back left the app, a reload lost the laps,
+and a link could not name a session. `lib/proctor/address.ts` writes `?screen`, `?tab`,
+`?session`, `?a`, `?b` and `?vs`; back and forward restore them. Rules in docs/decisions.md. The
+smoke gained a third test: a plain visit stays plain, back returns from Sessions, a link and a
+reload open on the laps and tab named, and a lap click writes itself.
+
+**Delta.** docs/coaching/delta-teardown.md, part three: side by side, with a verdict per feature.
+The gaps that fit the thesis, in the order I'd build them: your best lap here session by session,
+notes, the setup sheet from the file (needs a golden-file check), an export for a coach, fuel for
+a race, sector times.
+
+**Checked**
+- Web 628 tests (+2 fmtStamp, +7 ids, +12 address); tsc clean; `next build` passes.
+- The full smoke passes locally (3 tests). CI passed on 684f14b.
+- Screenshots looked at: Grip, Sessions and Rig on the 320 px phone.
+
+**Next**
+- Caden's file: `python -I parser/check_ibt.py "<file>"` first. With it, check whether the setup
+  sheet is in the session text.
+- "Your progress here" (Delta gap 1).
+

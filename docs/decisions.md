@@ -11,6 +11,28 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
+## 2026-12-17 · The address carries the screen, tab, session and laps · Active
+
+**Decision.**
+- The address reads and writes `?screen`, `?tab`, `?session`, `?a`, `?b` and `?vs` (`ideal`, or
+  `41-5` for lap 5 of session 41). Defaults are left out, so a plain visit keeps a plain address and
+  still opens the newest session.
+- Laps are written only once they differ from the pair the session opens on, and always with the
+  session they belong to. Laps in an address with no session are ignored.
+- A new screen or session is a history step (back undoes it). A new tab or lap replaces the entry,
+  so back does not step through every lap clicked.
+- The rules are pure functions in `web/lib/proctor/address.ts`; the store writes, the server page
+  reads for the first render.
+
+**Why.** Back left the app, a reload lost the laps being compared, and a link could not point at a
+session. Writing a lap number without its session would let a link land on a different session's
+laps of the same numbers after a new file arrives, so the two always travel together.
+
+**Where.** docs/redesign/build-log.md, 2026-12-17 (later); the header of
+web/lib/proctor/address.ts.
+
+---
+
 ## 2026-12-17 · A session short of clean laps opens on its complete laps · Active
 
 **Decision.**

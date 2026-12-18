@@ -11,7 +11,45 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
-## 2026-12-18 · "Progress here" reads stored lap times, your own sessions only · Active
+## 2026-12-18 · A session opens on its quickest clean lap against its typical clean lap · Active
+- **Decision:** With two or more clean laps, lap A is the quickest and lap B is the session's typical
+  clean lap: the middle one when the clean laps are put in time order, the slower of the two middles
+  when their number is even (`typicalLap` in `web/lib/proctor/opening.ts`). With two clean laps that
+  is the other one. Ties in time go to the earlier lap. Sessions with fewer clean laps open as before.
+- **Why:** Chosen by the driver after the usability walk. The slowest clean lap is the one most
+  likely to be the start, traffic or a moment: Road Atlanta (session 43) opened on lap 3, 8.4 s off
+  with every pillar graded F, while 22 other clean laps were within 2.4 s of the best. The typical
+  lap is the gap the driver usually had, which is what the card is for. "Since last session" already
+  reads the typical lap for the same reason.
+- **Replaces:** the first bullet of "A session short of clean laps opens on its complete laps"
+  (2026-12-17), which kept the quickest-against-slowest pairing.
+- **More:** build log, "Easier to pick up".
+
+## 2026-12-18 · A first visit opens on the laps; the rig setup is an invitation · Active
+- **Decision:** A plain first visit, on any browser or phone, opens on the newest session's Lap
+  screen. The guided rig setup runs only when asked: the "Build your rig" button in a one-line
+  invitation at the top of the Rig screen, which stays until the setup has been through once
+  (finished, skipped or left), or `?setup=1`. Finishing it stays on the Rig screen.
+- **Why:** Chosen by the driver after the usability walk. A first visit opened on a questionnaire
+  about the rig, so the first thing Proctor showed was not telemetry. It came back on every new
+  browser or phone, since the cookie that remembers it is per browser.
+- **Replaces:** the first-visit setup, decided before the repo was the record (Notion), as described
+  in `web/lib/setup.ts` until today.
+- **More:** build log, "Easier to pick up"; `web/lib/setup.ts`.
+
+## 2026-12-18 · Layouts are named for what they are for; a Progress layout · Active
+- **Decision:** The Lap screen's starting layouts are Lap review, Inputs, Road and line, and
+  Progress (ids unchanged: track, traces, road, progress). Progress holds Progress here, Since last
+  session, Corner history and Consistency, a quarter each. Below 900 px wide the layouts are one
+  picker (a `<select>`) instead of buttons. A layout the driver saved under what is now a layout's
+  name is kept as "<name> (yours)".
+- **Why:** Chosen by the driver after the usability walk. "Track first", "Traces first" and "Road
+  first" said where a panel went, not why to pick one. Eight of the eleven panels were reachable only
+  through the Panels menu, so the four that look across sessions were found only by reading it.
+  Four buttons did not fit a phone's top bar (229 px of buttons in 157 px on the small phone).
+- **More:** build log, "Easier to pick up"; `web/lib/proctor/workspace.ts`.
+
+## 2026-12-18 · "Progress here" reads stored lap times, your own sessions only · Superseded in part (2026-12-18: it is in the Progress layout, above)
 - **Decision:** A Lap-screen panel lists each of the driver's sessions in the same car on the same
   layout, this one included, by its quickest clean lap, with every clean lap behind it and their
   middle half. It uses the lap times stored when each session was read in, so a session on another
@@ -128,7 +166,7 @@ web/lib/proctor/address.ts.
 
 ---
 
-## 2026-12-17 · A session short of clean laps opens on its complete laps · Active
+## 2026-12-17 · A session short of clean laps opens on its complete laps · Superseded in part (2026-12-18: two or more clean laps open on the typical one, above)
 
 **Decision.**
 - Two or more clean laps: unchanged. The session opens on the quickest clean lap against the slowest

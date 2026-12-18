@@ -2,7 +2,11 @@
 
 /* 56px icon rail, full height. Four screens since the 2026-12 redesign:
  * Sessions, Lap, Rig, Anatomy. Report, Physics, Live and Upload folded into
- * these or went (docs/redesign/round-1-answers.md). */
+ * these or went (docs/redesign/round-1-answers.md).
+ *
+ * Each icon has its name under it since 2026-12-18. Four bare glyphs asked a
+ * newcomer to hover each one to find out where it went, and a phone cannot
+ * hover at all. */
 
 import { Armchair, ChartLine, Layers, LayoutGrid } from "lucide-react";
 
@@ -61,26 +65,30 @@ export default function IconRail() {
           <button
             key={id}
             type="button"
-            className="pk"
-            title={label}
+            className="pk rail-btn"
             aria-label={label}
             aria-current={active ? "page" : undefined}
             onClick={() => dispatch({ t: "screen", screen: id })}
             style={{
-              width: 38,
-              height: 38,
+              width: 50,
               flex: "none",
+              padding: "6px 0 5px",
               borderRadius: "var(--radius-md)",
               border: 0,
-              display: "grid",
-              placeItems: "center",
-              color: active ? "var(--ch-a)" : dim(40),
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: 3,
+              color: active ? "var(--ch-a)" : dim(45),
               background: active
                 ? "color-mix(in srgb, var(--color-accent) 14%, transparent)"
                 : "transparent",
             }}
           >
-            <Icon size={19} strokeWidth={1.6} />
+            <Icon size={18} strokeWidth={1.6} />
+            <span aria-hidden style={{ fontSize: 10, lineHeight: 1, letterSpacing: "0.01em" }}>
+              {label}
+            </span>
           </button>
         );
       })}

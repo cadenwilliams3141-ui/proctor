@@ -1,7 +1,16 @@
 /* Which two laps a session opens on.
  *
  * With two or more clean laps: the quickest clean lap (lap A, the reference)
- * against the slowest other clean lap, the comparison with something to say.
+ * against the session's typical clean lap: the middle one when the clean laps
+ * are put in time order, the slower of the two middles when there is an even
+ * number of them (`typicalLap`). With two clean laps that is the other one.
+ *
+ * It was the slowest other clean lap until 2026-12-18. That lap is the one
+ * most likely to be the start, traffic or a moment, not how the driver
+ * usually went: Road Atlanta (session 43) opened on lap 3, 8.4 s off with
+ * every pillar graded F, beside 22 other clean laps within 2.4 s of the best.
+ * The typical lap is the gap the driver usually had, which is what the card is
+ * for. ("Since last session" reads the typical lap for the same reason.)
  *
  * With fewer, the session used to open on nothing. Six of the seventeen stored
  * sessions (2026-12-17) did: a Lap screen that said "no lap to measure
@@ -43,13 +52,24 @@ export function isComplete(l: Lap): boolean {
 
 const time = (l: Lap) => l.lap_time_s ?? Infinity;
 
+/** Quickest first; the earlier lap first on a tie, so the order never depends
+ *  on how the rows arrived. */
+const byTime = (p: Lap, q: Lap) => time(p) - time(q) || p.lap_number - q.lap_number;
+
+/** The session's typical clean lap: the middle of its clean laps in time
+ *  order, the slower middle when their number is even. Never the quickest
+ *  when there are two or more, so it can sit beside lap A. Null with none. */
+export function typicalLap(clean: Lap[]): Lap | null {
+  if (clean.length === 0) return null;
+  const sorted = [...clean].sort(byTime);
+  return sorted[Math.floor(sorted.length / 2)];
+}
+
 export function openingLaps(laps: Lap[], hasTrace: (lap: number) => boolean): Opening {
   const clean = laps.filter(isUsable);
   if (clean.length >= 2) {
-    const ref = clean.reduce((q, l) => (time(l) < time(q) ? l : q));
-    const others = clean.filter((l) => l !== ref);
-    const worst = others.reduce((w, l) => (time(l) > time(w) ? l : w));
-    return { a: ref.lap_number, b: worst.lap_number, basis: "clean" };
+    const sorted = [...clean].sort(byTime);
+    return { a: sorted[0].lap_number, b: typicalLap(sorted)!.lap_number, basis: "clean" };
   }
   // Quickest first; a lap with no stored trace cannot be drawn, so it cannot open.
   const complete = laps

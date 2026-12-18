@@ -684,7 +684,15 @@ button[disabled] {
     width: 100% !important;
     flex-direction: row !important;
     justify-content: space-between;
+    padding: 6px 12px !important;
     box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+  }
+  /* The logo sits on the row's left; it needs no gap under it here. */
+  .icon-rail > div[aria-hidden] {
+    margin-bottom: 0 !important;
+  }
+  .icon-rail .rail-btn {
+    width: 64px !important;
   }
   /* The switch-to-phone link is pushed to the foot of a column rail; in a row
      it belongs at the end of the row instead. */
@@ -1009,6 +1017,70 @@ button[disabled] {
   line-height: 1.5;
   text-wrap: pretty;
   color: color-mix(in srgb, var(--color-text) 62%, transparent);
+}
+
+/* Adding a session (components/proctor/sessions/Uploads.tsx): the bar at the
+   top of Sessions, and the veil over the window while a file is dragged in. */
+.add-bar {
+  margin-bottom: var(--space-4);
+}
+
+.add-bar-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+
+.add-bar-row .btn {
+  font-size: 12.5px;
+  padding: 6px 12px;
+}
+
+.add-bar-hint {
+  font-size: 12px;
+  color: color-mix(in srgb, var(--color-text) 50%, transparent);
+}
+
+/* A phone or tablet cannot drag a file into a page: the button is the way. */
+@media (hover: none) and (pointer: coarse) {
+  .add-bar-hint {
+    display: none;
+  }
+}
+
+.drop-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--color-bg) 72%, transparent);
+  box-shadow: inset 0 0 0 2px var(--color-accent);
+}
+
+.drop-veil-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-8);
+  border-radius: var(--radius-md);
+  text-align: center;
+  background: var(--color-surface);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-accent) 45%, transparent);
+}
+
+/* The invitation to the guided setup: one line until it has been through. */
+.rig-invite {
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  font-size: 13px;
+}
+
+.rig-invite .btn {
+  font-size: 12.5px;
+  padding: 5px 12px;
 }
 
 .rig-guide-count {
@@ -1906,14 +1978,27 @@ button[disabled] {
    its full name as its accessible name. The smoke test fails if the layout
    buttons have to scroll, or a line holds the watch button alone.
      ≤ 1100  the stint watcher keeps only its icon;
-     ≤ 900   the layout buttons say "Track", "Traces", "Road";
+     ≤ 900   the layout buttons become one Layout picker (a <select>);
      ≤ 720   the title takes the first line and the controls the second, and
              Save keeps only its icon;
      ≤ 400   Panels keeps only its icon.
    A screen with no layout controls keeps the watcher on the title's line
    while the title still has two fifths of it. */
-.seg-short {
+/* The layout picker that stands in for the buttons below 900 px. */
+.tb-layout-select {
   display: none;
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--color-text);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text) 14%, transparent);
+  color-scheme: dark;
+  cursor: pointer;
 }
 @media (max-width: 1100px) {
   .tb-watch-label {
@@ -1921,11 +2006,14 @@ button[disabled] {
   }
 }
 @media (max-width: 900px) {
-  .seg-long {
-    display: none;
+  /* Four layouts and any saved ones will not fit as buttons here
+     (2026-12-18): one picker instead. */
+  .tb-layout-seg {
+    display: none !important;
   }
-  .seg-short {
-    display: inline;
+  .tb-layout-select {
+    display: inline-block;
+    flex: 0 1 auto;
   }
 }
 @media (max-width: 720px) {

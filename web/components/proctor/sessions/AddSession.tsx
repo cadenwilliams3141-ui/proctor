@@ -4,7 +4,8 @@
  * handler, no drop target. It does now, three ways:
  *
  *   1. Choose a file        a real file input, everywhere
- *   2. Drag one in          the dashed box is a live drop target
+ *   2. Drag one in          anywhere in the window since 2026-12-18
+ *                           (Uploads.tsx); the dashed box lights up
  *   3. Remember my folder   pick the telemetry folder once, then "load my
  *                           newest session" is one click on every later visit
  *
@@ -14,20 +15,15 @@
  * lib/proctor/telemetryFolder for why, and for what happens in the browsers
  * that have no such API.
  *
+ * The sending, and this visit's uploads, live in Uploads.tsx: the top of the
+ * Sessions screen shows them, and a drop on any screen feeds them.
+ *
  * The queue below is not decoration either. A file that fails to parse has to
  * come back with the reason it failed, or the driver cannot tell whether to
  * retry it, re-record it, or leave it alone. */
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  CheckCircle2,
-  CircleAlert,
-  FileUp,
-  FolderOpen,
-  Loader2,
-  RefreshCw,
-  Upload as UploadIcon,
-} from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { FileUp, FolderOpen, Loader2, RefreshCw, Upload as UploadIcon } from "lucide-react";
 
 import Caveat from "@/components/proctor/ui/Caveat";
 import Panel from "@/components/proctor/ui/Panel";
@@ -47,34 +43,14 @@ import {
 } from "@/lib/proctor/telemetryFolder";
 import type { IngestRow } from "@/lib/proctor/types";
 import { stepWords } from "@/lib/proctor/stintWatch";
-import { ingestCaps, postFile } from "@/lib/proctor/upload";
-
-type Job = {
-  name: string;
-  size: number;
-  state: "uploading" | "queued" | "duplicate" | "failed";
-  detail?: string;
-  ingestId?: number;
-  /** 0..1 of bytes sent. A 136 MB file over a home connection is minutes of
-   *  silence otherwise, and silence is indistinguishable from a hang. */
-  progress?: number;
-};
+import { useUploads } from "@/components/proctor/sessions/Uploads";
 
 const POLL_MS = 4000;
-
-export function fmtBytes(n: number): string {
-  if (n >= 1e9) return `${(n / 1e9).toFixed(1)} GB`;
-  if (n >= 1e6) return `${(n / 1e6).toFixed(1)} MB`;
-  if (n >= 1e3) return `${Math.round(n / 1e3)} kB`;
-  return `${n} B`;
-}
 
 /* Lives inside the Sessions screen since the 2026-12 redesign: Upload stopped
    being a screen of its own and became "Add a session" there. */
 export default function AddSession() {
-  const input = useRef<HTMLInputElement>(null);
-  const [dragging, setDragging] = useState(false);
-  const [jobs, setJobs] = useState<Job[]>([]);
+  const { add, choose, dragging, sent } = useUploads();
   const [queue, setQueue] = useState<IngestRow[] | null>(null);
   const [queueError, setQueueError] = useState<string | null>(null);
 
@@ -100,6 +76,11 @@ export default function AddSession() {
       setQueueError(String((e as Error)?.message ?? e));
     }
   }, []);
+
+  // A file the ingest service has just taken is in the queue now.
+  useEffect(() => {
+    if (sent > 0) refreshQueue();
+  }, [sent, refreshQueue]);
 
   useEffect(() => {
     refreshQueue();
@@ -128,88 +109,6 @@ export default function AddSession() {
       live = false;
     };
   }, [canRemember]);
-
-  const upload = useCallback(
-    async (files: File[]) => {
-      /* The address comes from the server so PROCTOR_INGEST_URL still works,
-         but the FILE never travels through this app — see app/api/ingest-url. */
-      let target: string;
-      try {
-        const res = await fetch("/api/ingest-url");
-        target = ((await res.json()) as { url: string }).url;
-      } catch (e) {
-        setJobs((j) => [
-          {
-            name: files[0]?.name ?? "that file",
-            size: files[0]?.size ?? 0,
-            state: "failed",
-            detail: `Could not work out where to send it: ${String((e as Error)?.message ?? e)}`,
-          },
-          ...j,
-        ]);
-        return;
-      }
-
-      // Asked once per batch: compress only if this service inflates gzip.
-      const caps = await ingestCaps(target);
-
-      for (const file of files) {
-        const key = `${file.name}:${file.size}`;
-        setJobs((j) => [
-          { name: file.name, size: file.size, state: "uploading", progress: 0 }, ...j,
-        ]);
-        const patch = (fn: (job: Job) => Job) =>
-          setJobs((j) =>
-            j.map((job) =>
-              `${job.name}:${job.size}` === key && job.state === "uploading" ? fn(job) : job,
-            ),
-          );
-
-        try {
-          const body = await postFile(target, file, (p) => patch((job) => ({ ...job, progress: p })), { role: "own" }, { gzip: caps.gzip === true });
-          patch((job) => ({
-            ...job,
-            state: body.duplicate ? "duplicate" : "queued",
-            progress: 1,
-            ingestId: body.ingest_file_id,
-            detail: body.duplicate
-              ? "These exact bytes are already in the database — nothing was re-parsed."
-              : "Sent. The parser picks it up from here; watch the queue below.",
-          }));
-          refreshQueue();
-        } catch (e) {
-          patch((job) => ({
-            ...job,
-            state: "failed",
-            detail: String((e as Error)?.message ?? e),
-          }));
-        }
-      }
-    },
-    [refreshQueue],
-  );
-
-  const onDrop = useCallback(
-    (e: React.DragEvent) => {
-      e.preventDefault();
-      setDragging(false);
-      const files = Array.from(e.dataTransfer.files).filter((f) => /\.ibt$/i.test(f.name));
-      if (files.length === 0) {
-        setJobs((j) => [
-          {
-            name: Array.from(e.dataTransfer.files)[0]?.name ?? "that",
-            size: 0,
-            state: "failed",
-            detail: "Not a .ibt telemetry file. iRacing writes those into your telemetry folder at the end of a session.",
-          },
-          ...j,
-        ]);
-        return;
-      }
-      upload(files);
-    },
-    [upload],
-  );
 
   const pickFolder = useCallback(async () => {
     setFolderBusy(true);
@@ -266,23 +165,17 @@ export default function AddSession() {
         setFolderNote("That folder holds no .ibt files yet, so there was nothing to send.");
         return;
       }
-      await upload([found.file]);
+      await add([found.file]);
     } finally {
       setFolderBusy(false);
     }
-  }, [folder, upload]);
+  }, [folder, add]);
 
   return (
     <div>
       <div style={{ maxWidth: 860 }}>
         {/* ── The drop target ──────────────────────────────────────────── */}
         <div
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={onDrop}
           style={{
             border: `1px dashed ${dragging ? "var(--color-accent)" : "var(--color-neutral-700)"}`,
             background: dragging
@@ -300,7 +193,7 @@ export default function AddSession() {
         >
           <FileUp size={26} strokeWidth={1.4} color={CH.a} />
           <div style={{ font: "500 15px var(--font-heading)" }}>
-            {dragging ? "Let go to upload" : "Drop a .ibt file here"}
+            {dragging ? "Let go to upload" : "Drop a .ibt file here, or anywhere in the window"}
           </div>
           <div style={{ fontSize: 12.5, color: dim(52), maxWidth: 480, lineHeight: 1.6 }}>
             iRacing writes these to your telemetry folder at the end of every
@@ -308,24 +201,11 @@ export default function AddSession() {
             sim and no setting changes.
           </div>
 
-          <input
-            ref={input}
-            type="file"
-            accept=".ibt"
-            multiple
-            hidden
-            onChange={(e) => {
-              const files = Array.from(e.target.files ?? []);
-              if (files.length) upload(files);
-              // Cleared so choosing the same file twice fires again.
-              e.target.value = "";
-            }}
-          />
           <div style={{ display: "flex", gap: "var(--space-2)", marginTop: "var(--space-2)", flexWrap: "wrap", justifyContent: "center" }}>
             <button
               type="button"
               className="btn btn-primary"
-              onClick={() => input.current?.click()}
+              onClick={choose}
             >
               <UploadIcon size={14} />
               Choose a file
@@ -432,77 +312,6 @@ export default function AddSession() {
           </Caveat>
         )}
 
-        {/* ── This visit's uploads ─────────────────────────────────────── */}
-        {jobs.length > 0 && (
-          <Panel
-            title="This visit"
-            sub={`${jobs.length} file${jobs.length === 1 ? "" : "s"}`}
-            padding="var(--space-4)"
-            style={{ marginTop: "var(--space-3)" }}
-          >
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              {jobs.map((job, i) => (
-                <div key={`${job.name}-${i}`} style={{ display: "flex", gap: 9, alignItems: "flex-start" }}>
-                  <JobIcon state={job.state} />
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
-                      <span className="mono" style={{ fontSize: 11.5 }}>{job.name}</span>
-                      {job.size > 0 && (
-                        <span style={{ fontSize: 10.5, color: dim(38) }}>
-                          {fmtBytes(job.size)}
-                        </span>
-                      )}
-                      {job.state === "uploading" && job.progress != null && (
-                        <span className="num" style={{ fontSize: 10.5, color: CH.a }}>
-                          {Math.round(job.progress * 100)}%
-                          {job.size > 0 && (
-                            <span style={{ color: dim(38) }}>
-                              {" "}· {fmtBytes(job.progress * job.size)} sent
-                            </span>
-                          )}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* These files are tens of megabytes. Without a bar the
-                        screen sits silent for minutes, which is exactly what
-                        "it will not take my file" looked like. */}
-                    {job.state === "uploading" && (
-                      <div
-                        style={{
-                          height: 4,
-                          borderRadius: 2,
-                          background: dim(9),
-                          overflow: "hidden",
-                          marginTop: 5,
-                          width: 260,
-                          maxWidth: "100%",
-                        }}
-                      >
-                        <div
-                          style={{
-                            height: "100%",
-                            borderRadius: 2,
-                            background: CH.a,
-                            width: `${Math.round((job.progress ?? 0) * 100)}%`,
-                            transition: "width .2s linear",
-                          }}
-                        />
-                      </div>
-                    )}
-
-                    {job.detail && (
-                      <div style={{ fontSize: 11.5, color: job.state === "failed" ? CH.loss : dim(55), lineHeight: 1.5, marginTop: 2 }}>
-                        {job.detail}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Panel>
-        )}
-
         {/* ── The queue ────────────────────────────────────────────────── */}
         <Panel
           title="Ingest queue"
@@ -586,14 +395,6 @@ export default function AddSession() {
       </div>
     </div>
   );
-}
-
-function JobIcon({ state }: { state: Job["state"] }) {
-  const common = { size: 14, strokeWidth: 1.9, style: { flex: "none", marginTop: 2 } } as const;
-  if (state === "uploading") return <Loader2 {...common} color={CH.a} className="spin" />;
-  if (state === "failed") return <CircleAlert {...common} color={CH.loss} />;
-  if (state === "duplicate") return <CheckCircle2 {...common} color={dim(45)} />;
-  return <CheckCircle2 {...common} color={CH.gain} />;
 }
 
 function StatusTag({ status }: { status: IngestRow["status"] }) {

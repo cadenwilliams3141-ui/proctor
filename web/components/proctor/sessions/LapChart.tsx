@@ -14,6 +14,7 @@ import Fine from "@/components/proctor/lap/Fine";
 import { excludedReason } from "@/components/proctor/lap/LapList";
 import { CH, INK, dim, inkA } from "@/lib/proctor/channels";
 import { fmtLap } from "@/lib/proctor/format";
+import { ticks as niceTicks } from "@/lib/proctor/lapTraces";
 import { useProctor } from "@/lib/proctor/store";
 import { isUsable } from "@/lib/proctor/types";
 
@@ -96,7 +97,10 @@ export default function LapChart({ best, sd }: { best: number | null; sd: number
   }
 
   const { laps, cap, X, Y, barW, every, bestIndex } = chart;
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * cap);
+  // Round steps (1, 2 or 5 × 10^k): quarters of the axis read "+3.06, +6.12".
+  const ticks = niceTicks(0, cap, 3);
+  const step = ticks.length > 1 ? ticks[1] - ticks[0] : 1;
+  const dp = Math.max(0, Math.min(2, -Math.floor(Math.log10(step) + 1e-9)));
 
   return (
     <div ref={setBox}>
@@ -130,7 +134,7 @@ export default function LapChart({ best, sd }: { best: number | null; sd: number
               strokeWidth={i === 0 ? 1.2 : 1}
             />
             <text x={LEFT - 8} y={Y(t) + 3.5} fill={inkA(i === 0 ? 0.5 : 0.3)} fontSize={9.5} textAnchor="end">
-              {i === 0 ? "best" : `+${t.toFixed(2)}`}
+              {i === 0 ? "best" : `+${t.toFixed(dp)}`}
             </text>
           </g>
         ))}

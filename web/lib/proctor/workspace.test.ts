@@ -43,7 +43,9 @@ import {
 /* The presets as they were with the Corner by corner tabs in them (until
    2026-12-18): the moving and resizing tests below were written against these
    five-panel arrangements, and still read them. */
-const old = (id: PresetId): Item[] => OLD_PRESETS[id].map((it) => ({ ...it }));
+const old = (id: PresetId): Item[] => OLD_PRESETS[id]!.map((it) => ({ ...it }));
+/** The presets that had an older arrangement to renew. */
+const OLD_IDS = PRESET_IDS.filter((id) => OLD_PRESETS[id] != null);
 
 const overlap = (a: Item, b: Item) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
@@ -71,7 +73,8 @@ describe("presets", () => {
   });
 
   it("opens an untouched old preset kept in the browser as the preset it was", () => {
-    for (const id of PRESET_IDS) {
+    expect(OLD_IDS).toEqual(["track", "traces", "road"]);
+    for (const id of OLD_IDS) {
       expect(renewed(old(id))).toEqual(PRESETS[id].items);
       expect(readSaved(toSaved([...old(id)].reverse()))).toEqual(PRESETS[id].items);
     }
@@ -195,7 +198,7 @@ const tiled = (items: Item[]) => {
 
 describe("dropping a panel", () => {
   it("swaps places and sizes with the panel it is dropped on", () => {
-    // Track first: Laps (8,15 4x9) dragged left so its middle is over the tabs.
+    // Lap review: Laps (8,15 4x9) dragged left so its middle is over the tabs.
     const got = dropPanel(old("track"), "laps", 2, 15);
     expect(at(got, "laps")).toEqual({ i: "laps", x: 0, y: 13, w: 8, h: 11 });
     expect(at(got, "tabs")).toEqual({ i: "tabs", x: 8, y: 15, w: 4, h: 9 });
@@ -230,7 +233,7 @@ describe("dropping a panel", () => {
 
 describe("resizing a panel", () => {
   it("moves the edge it shares, and the panel beside it gives the room", () => {
-    // Track first: widen the map by one; the card, beside it, narrows by one.
+    // Lap review: widen the map by one; the card, beside it, narrows by one.
     const got = resizePanel(old("track"), "map", 9, 13);
     expect(at(got, "map")).toEqual({ i: "map", x: 0, y: 0, w: 9, h: 13 });
     expect(at(got, "card")).toEqual({ i: "card", x: 9, y: 0, w: 3, h: 15 });
@@ -260,7 +263,7 @@ describe("resizing a panel", () => {
   });
 
   it("stops before a panel it does not share an edge with", () => {
-    // Traces first: the card grows right into the tabs, which it shares an
+    // Inputs: the card grows right into the tabs, which it shares an
     // edge with, and they narrow; the laps past them are not touched.
     const got = resizePanel(old("traces"), "card", 6, 10);
     expect(at(got, "card").w).toBe(5);
@@ -285,7 +288,7 @@ describe("row height", () => {
 
 describe("named layouts", () => {
   // Three arrangements that are no preset: the car added to each preset, and
-  // Track first without its laps.
+  // Lap review without its laps.
   const rig = addPanel(presetItems("track"), "car");
   const laptop = addPanel(presetItems("traces"), "car");
   const bare = removePanel(presetItems("track"), "laps");
@@ -302,7 +305,12 @@ describe("named layouts", () => {
     for (const raw of [null, "", "not json", "{}", "[]", '{"layouts":{}}', "null"]) expect(readLayouts(raw)).toEqual([]);
   });
 
-  it("drop entries without a name, with a repeated or preset name, or with no usable cells", () => {
+  it("are named for what each is for, and Progress gathers the panels that look across sessions", () => {
+    expect(PRESET_IDS.map((id) => PRESETS[id].label)).toEqual(["Lap review", "Inputs", "Road and line", "Progress"]);
+    expect(PRESETS.progress.items.map((it) => it.i).sort()).toEqual(["consistency", "history", "progress", "since"]);
+  });
+
+  it("drop entries without a name, with a repeated name, or with no usable cells", () => {
     const raw = JSON.stringify({
       v: 1,
       layouts: [
@@ -310,7 +318,6 @@ describe("named layouts", () => {
         { name: "  ", items: laptop },
         { name: 7, items: laptop },
         { name: "RIG", items: laptop },
-        { name: "track first", items: laptop },
         { name: "Radar", items: [{ i: "radar", x: 0, y: 0, w: 4, h: 4 }] },
         {
           name: "Stacked",
@@ -324,6 +331,15 @@ describe("named layouts", () => {
       ],
     });
     expect(readLayouts(raw)).toEqual(two);
+  });
+
+  it("keep one saved under what is now a preset's name, as the driver's", () => {
+    // The presets were renamed on 2026-12-18; "Progress" was free before then.
+    const raw = toLayouts([{ name: "progress", items: rig }, { name: "Laptop", items: laptop }]);
+    expect(readLayouts(raw)).toEqual([
+      { name: "progress (yours)", items: rig },
+      { name: "Laptop", items: laptop },
+    ]);
   });
 
   it(`keep at most ${MAX_SAVED} when more were stored`, () => {
@@ -374,7 +390,7 @@ describe("named layouts", () => {
   });
 
   it("refuse to save what is already a preset or another named layout, by its name", () => {
-    expect(checkSave(two, "Mine", presetItems("traces"))).toEqual({ ok: false, why: "This is Traces first already." });
+    expect(checkSave(two, "Mine", presetItems("traces"))).toEqual({ ok: false, why: "This is Inputs already." });
     expect(checkSave(two, "Mine", laptop)).toEqual({ ok: false, why: "This is Laptop already." });
     expect(checkSave(two, "", laptop)).toEqual({ ok: false, why: "This is Laptop already." });
     expect(checkSave(two, "Rig", rig)).toEqual({ ok: false, why: "Saved as Rig." });
@@ -383,7 +399,7 @@ describe("named layouts", () => {
 
   it("refuse an empty name quietly, a preset's name, and an empty workspace", () => {
     expect(checkSave(two, "   ", bare)).toEqual({ ok: false, why: null });
-    expect(checkSave(two, "TRACK FIRST", bare)).toEqual({ ok: false, why: "Track first is a preset’s name." });
+    expect(checkSave(two, "LAP REVIEW", bare)).toEqual({ ok: false, why: "Lap review is a preset’s name." });
     expect(checkSave(two, "Empty", [])).toEqual({ ok: false, why: "Every panel is closed." });
   });
 
@@ -397,7 +413,7 @@ describe("named layouts", () => {
 
   it("rename, refusing a blank, a preset's name or another layout's name, allowing a change of case", () => {
     expect(renameProblem(two, "Rig", " ")).toBe("Give it a name.");
-    expect(renameProblem(two, "Rig", "traces first")).toBe("Traces first is a preset’s name.");
+    expect(renameProblem(two, "Rig", "progress")).toBe("Progress is a preset’s name.");
     expect(renameProblem(two, "Rig", "laptop")).toBe("Laptop is taken.");
     expect(renameProblem(two, "Rig", "RIG")).toBeNull();
     expect(renameLayout(two, "Rig", "  Sim  rig ").map((l) => l.name)).toEqual(["Sim rig", "Laptop"]);

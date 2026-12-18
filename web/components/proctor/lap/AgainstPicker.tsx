@@ -116,7 +116,9 @@ export default function AgainstPicker() {
       ]
         .filter(Boolean)
         .join(" · ")
-    : [state.lapA != null && whoA.kind === "best" ? `lap ${state.lapA}` : null, timeA != null ? fmtLap(timeA) : null]
+    : // The time first: "your best lap 1:19.600 · lap 22", where the lap
+      // number first read "your best lap lap 22".
+      [timeA != null ? fmtLap(timeA) : null, state.lapA != null && whoA.kind === "best" ? `lap ${state.lapA}` : null]
         .filter(Boolean)
         .join(" · ");
 

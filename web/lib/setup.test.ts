@@ -5,22 +5,12 @@ import { SETUP_DONE, SETUP_STEPS, isSetupDone, openingStep, stepOf } from "@/lib
 describe("openingStep", () => {
   const first = SETUP_STEPS[0];
 
-  it("opens a plain first visit on the setup", () => {
-    expect(openingStep({ done: false, linked: false, asked: false })).toBe(first);
+  it("opens a plain first visit on the laps, not the setup", () => {
+    expect(openingStep({ asked: false })).toBeNull();
   });
 
-  it("goes straight into the app once the setup has been through", () => {
-    expect(openingStep({ done: true, linked: false, asked: false })).toBeNull();
-  });
-
-  it("does not stand in front of a link to a particular screen", () => {
-    expect(openingStep({ done: false, linked: true, asked: false })).toBeNull();
-  });
-
-  it("runs again when asked, whatever else is true", () => {
-    expect(openingStep({ done: true, linked: false, asked: true })).toBe(first);
-    expect(openingStep({ done: true, linked: true, asked: true })).toBe(first);
-    expect(openingStep({ done: false, linked: true, asked: true })).toBe(first);
+  it("runs when asked", () => {
+    expect(openingStep({ asked: true })).toBe(first);
   });
 });
 

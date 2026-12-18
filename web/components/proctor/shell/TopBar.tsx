@@ -28,6 +28,7 @@ import {
   PRESET_IDS,
   checkSave,
   renameProblem,
+  type PresetId,
 } from "@/lib/proctor/workspace";
 
 /* Titles only: the screens say what they are (2026-12-12, "less words"). */
@@ -183,7 +184,7 @@ function LayoutControls() {
 
   return (
     <div className="tb-controls" style={{ display: "flex", alignItems: "center", gap: 8, flex: "0 1 auto", minWidth: 0 }}>
-      <div className="seg scrollpane-x" role="group" aria-label="Layout" style={{ minWidth: 0 }}>
+      <div className="seg scrollpane-x tb-layout-seg" role="group" aria-label="Layout" style={{ minWidth: 0 }}>
         {PRESET_IDS.map((id) => (
           <button
             key={id}
@@ -195,8 +196,7 @@ function LayoutControls() {
             onClick={() => applyPreset(id)}
             style={{ fontSize: 11.5, padding: "4px 10px", flex: "none" }}
           >
-            <span className="seg-long">{PRESETS[id].label}</span>
-            <span className="seg-short">{PRESETS[id].short}</span>
+            {PRESETS[id].label}
           </button>
         ))}
         {saved.map((l) => (
@@ -215,6 +215,34 @@ function LayoutControls() {
           </button>
         ))}
       </div>
+      {/* Where four buttons will not fit (a phone, a tablet), one picker: the
+          phone's own list, every layout by its full name. */}
+      <select
+        className="tb-layout-select"
+        aria-label="Layout"
+        value={preset ? `p:${preset}` : savedName != null ? `s:${savedName}` : ""}
+        onChange={(e) => {
+          const v = e.target.value;
+          if (v.startsWith("p:")) applyPreset(v.slice(2) as PresetId);
+          else if (v.startsWith("s:")) applySaved(v.slice(2));
+        }}
+      >
+        {preset == null && savedName == null && (
+          <option value="" disabled>
+            Your arrangement
+          </option>
+        )}
+        {PRESET_IDS.map((id) => (
+          <option key={id} value={`p:${id}`}>
+            {PRESETS[id].label}
+          </option>
+        ))}
+        {saved.map((l) => (
+          <option key={l.name} value={`s:${l.name}`}>
+            {l.name}
+          </option>
+        ))}
+      </select>
       <SaveMenu unnamed={unnamed} />
       <button
         ref={anchor}

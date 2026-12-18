@@ -2074,3 +2074,63 @@ became "slower".
 **Next**
 - Notes (Delta gap 2): one short note per session and per corner, kept with the layout.
 
+
+## 2026-12-18 · Easier to pick up
+
+**Pushed to main first:** e34845a (Progress here), at the driver's word. Production answers
+`/api/session/43/progress` with sessions 32 (1:20.900, 4 clean laps) and 43 (1:19.600, 24).
+
+**Asked:** "Focus on the user. What would make it easier or more intuitive to use?" Notes (Delta gap
+2) waits.
+
+**The walk.** The live site as a first-time visitor, at 1440 wide and on an iPhone 13, on real
+sessions. What stood in the way, most often hit first:
+1. A first visit opened on "Build your rig", a questionnaire, not on any lap.
+2. A session opened on its slowest clean lap: Road Atlanta's lap 3, 8.4 s off, F in every pillar.
+3. Adding a file was at the foot of Sessions, under every session row.
+4. Eight of eleven panels were only in the Panels menu; the layouts were named "Track first",
+   "Traces first", "Road first".
+5. The rail was four bare icons.
+6. The pillar pages (Braking, Steering…) cannot change laps; Overview's Laps panel is the only way.
+7. Small copy: "against your best lap lap 22"; a lap's tooltip read "Already Set lap 22 as B"; the
+   Sessions chart's axis read +3.06, +6.12, +9.19.
+The driver chose 1, 2 (the typical lap), 3, 4 and 5; not 6. The copy was fixed regardless.
+
+**Built**
+- **First visit** (`lib/setup.ts`, `HardwareScreen`). Opens on the newest session's laps. The rig
+  setup runs only when asked: a one-line "Your rig is not described yet. [Build your rig]" at the top
+  of the Rig screen until it has been through once, or `?setup=1`. Finishing stays on Rig. The server
+  hands the cookie's answer to the store (`setupDone`).
+- **The opening lap** (`lib/proctor/opening.ts`). Two or more clean laps: the quickest against the
+  typical clean lap, the middle one in time order (`typicalLap`; the slower middle when even). Road
+  Atlanta now opens on lap 31, 1:21.000, +1.40.
+- **Adding a session** (`sessions/Uploads.tsx`). The sending moved out of AddSession into a provider
+  round the shell. An "Add a session" button and this visit's uploads sit at the top of Sessions. A
+  .ibt dropped anywhere in the window is sent; a drop away from Sessions switches to it, so the upload
+  is in view. A dropped file was opened by the browser as a download before. The foot keeps the
+  remembered folder and the ingest queue, under "Uploads". The file still goes browser → Render.
+- **Layouts** (`lib/proctor/workspace.ts`). Lap review, Inputs, Road and line, and a new Progress
+  layout (Progress here, Since last session, Corner history, Consistency). Below 900 px the layouts
+  are one picker. A layout saved under what is now a layout's name is kept as "<name> (yours)".
+- **The rail** names each screen under its icon, on desktop and phone.
+- **Copy.** "against your best lap 1:19.600 · lap 22"; lap tooltips say "Lap 22 is lap A" or "Set lap
+  9 as lap B"; the Sessions chart's axis steps are round (+0.5, +1.0, +1.5). The drag hint hides on
+  touch screens, which cannot drag a file in.
+
+**Caught by the smoke.** Four layout buttons did not fit: 229 px of buttons in 227 px on the phone,
+157 on the small phone, 207 on the tablet. Hence the picker below 900 px.
+
+**Looked at.** The Progress layout and Sessions at 1440; the small phone's top bar with the picker;
+a first visit, the Rig invitation, the drop veil and Sessions after a drop, at 1440 and on an
+iPhone 13.
+
+**Checked**
+- Web 698 tests (opening +5: the outlier, two laps, an even count, ties, `typicalLap`; setup 4 → 2;
+  workspace +2: the names and Progress, a saved layout that now clashes). tsc clean; `next build`
+  passes.
+- The full smoke passes locally (3 tests). The address test now opens a first visit without the
+  setup cookie (laps, not the setup; the Rig invitation) and drops a .ibt on the Rig screen (Sessions
+  opens; the file is sent to the stub and listed at the top).
+
+**Next**
+- Notes (Delta gap 2), unless the driver wants the lap switch on the pillar pages first.

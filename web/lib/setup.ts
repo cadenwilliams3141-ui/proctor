@@ -21,25 +21,14 @@ export function isSetupDone(cookie: string | undefined | null): boolean {
 
 /* Which step a visit opens on, or null for straight into the app.
  *
- *   asked    the address says ?setup=1: run it, even for someone who has been
- *            through it. This is how it is shown to someone again.
- *   linked   the address names a screen or a view. Someone sent this driver to
- *            look at a particular thing, and a setup in front of it would be in
- *            the way for the same reason the launch screen would be.
- *   done     it has been finished, skipped or walked away from before. All
- *            three are an answer, and asking again every visit is nagging. */
-export function openingStep({
-  done,
-  linked,
-  asked,
-}: {
-  done: boolean;
-  linked: boolean;
-  asked: boolean;
-}): SetupStep | null {
-  if (asked) return SETUP_STEPS[0];
-  if (done || linked) return null;
-  return SETUP_STEPS[0];
+ * Only when asked: the address says ?setup=1, or a button on the Rig screen
+ * starts it. Until 2026-12-18 a plain first visit opened on it, so a driver's
+ * first sight of Proctor (and of it on every new browser or phone) was a
+ * questionnaire about their rig, not their laps. A first visit now opens on the
+ * newest session, and the Rig screen invites the driver to describe their rig
+ * until they have been through it once (`done`, from the cookie). */
+export function openingStep({ asked }: { asked: boolean }): SetupStep | null {
+  return asked ? SETUP_STEPS[0] : null;
 }
 
 /** "1 of 2", for the step's eyebrow. */

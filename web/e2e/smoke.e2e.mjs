@@ -186,10 +186,11 @@ beforeAll(async () => {
 });
 
 /** A fresh browser context at `options` (a viewport or a device), with the
- *  routes answered and every problem recorded; `page` is its page. */
-async function openPage(options) {
+ *  routes answered and every problem recorded; `page` is its page. `firstVisit`
+ *  leaves out the cookie that says the rig setup has been through. */
+async function openPage(options, { firstVisit = false } = {}) {
   const context = await browser.newContext(options);
-  await context.addCookies([{ name: "proctor-setup", value: "done", url: BASE }]);
+  if (!firstVisit) await context.addCookies([{ name: "proctor-setup", value: "done", url: BASE }]);
   await context.route(`${BASE}/api/**`, answer);
   await context.route(`${INGEST}/**`, ingestStub);
   page = await context.newPage();
@@ -541,6 +542,34 @@ async function fits(label) {
  *  leaving the app, and a link naming a session, two laps and a page opens
  *  there, through a reload too. */
 async function address() {
+  // A first visit opens on the laps (lib/setup.ts, 2026-12-18), and the Rig
+  // screen invites the driver to describe their rig instead.
+  step = "first visit: opens on the laps";
+  await openPage({ viewport: { width: 1440, height: 1000 } }, { firstVisit: true });
+  await settle();
+  if ((await page.locator(".ws-panel").count()) === 0) problems.push(`[${step}] a first visit did not open on the Lap screen`);
+  if (await page.getByRole("region", { name: "Setup" }).count()) problems.push(`[${step}] a first visit opened on the rig setup`);
+  step = "first visit: the Rig screen invites the setup";
+  await rail("Rig").click();
+  await page.waitForURL(/screen=rig/);
+  if ((await page.getByRole("region", { name: "Describe your rig" }).count()) === 0)
+    problems.push(`[${step}] no invitation to describe the rig`);
+
+  // A .ibt dropped on any screen is sent (to the stub), and Sessions opens so
+  // the upload is in view (components/proctor/sessions/Uploads.tsx).
+  step = "drop anywhere: a .ibt dropped on the Rig screen";
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array(64)], "smoke drop 2026-12-18.ibt"));
+    for (const type of ["dragenter", "dragover", "drop"])
+      document.body.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+  });
+  await page.waitForURL(/screen=sessions/, { timeout: 10_000 }).catch(() => problems.push(`[${step}] Sessions did not open`));
+  const bar = page.getByRole("region", { name: "Add a session" });
+  await bar.getByText("Sent.", { exact: false }).waitFor({ timeout: 10_000 }).catch(() => problems.push(`[${step}] the file was not sent`));
+  if ((await bar.getByText("smoke drop 2026-12-18.ibt").count()) === 0) problems.push(`[${step}] the upload is not listed at the top`);
+  await page.context().close();
+
   step = "address: open";
   await openPage({ viewport: { width: 1440, height: 1000 } });
   await settle();

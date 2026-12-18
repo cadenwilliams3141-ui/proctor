@@ -8,8 +8,8 @@
  * gap went), the map (where on the track), the whole lap as traces, the lap
  * list and, if wanted, the 3D car, the Corner by corner tabs and the rest of
  * the Panels menu. Each is a panel on a grid
- * (components/proctor/shell/Workspace.tsx), with "Track first", "Traces first"
- * and "Road first" as the starting layouts.
+ * (components/proctor/shell/Workspace.tsx), with "Lap review", "Inputs",
+ * "Road and line" and "Progress" as the starting layouts.
  *
  * Braking, Steering, Throttle, Line and Grip each have a page of their own
  * (components/proctor/lap/TracePage.tsx): MoTeC-style traces built on that

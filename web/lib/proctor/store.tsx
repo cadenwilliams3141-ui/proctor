@@ -289,6 +289,9 @@ interface Ctx {
   traceOwn: Trace | null;
   /** The coarser of lap A's and lap B's position grids. */
   lineResolution: PositionResolution | null;
+  /** Whether the guided rig setup has been through on this browser: finished,
+   *  skipped or walked away from. Until it has, the Rig screen invites it. */
+  setupDone: boolean;
 }
 
 const ProctorCtx = createContext<Ctx | null>(null);
@@ -296,6 +299,7 @@ const ProctorCtx = createContext<Ctx | null>(null);
 export function ProctorProvider({
   address = PLAIN_ADDRESS,
   initialSetup = null,
+  initialSetupDone = false,
   children,
 }: {
   /** What the address asked to open on (lib/proctor/address.ts): screen, tab,
@@ -304,6 +308,8 @@ export function ProctorProvider({
   /** The setup step this visit opens on, decided on the server from a cookie
    *  (lib/setup.ts). */
   initialSetup?: SetupStep | null;
+  /** Whether the setup cookie says it has been through, read on the server. */
+  initialSetupDone?: boolean;
   children: ReactNode;
 }) {
   const [state, dispatch] = useReducer(reducer, {
@@ -355,7 +361,7 @@ export function ProctorProvider({
   }, [bundle, cleanLaps]);
 
   /* The two laps the session opens on (lib/proctor/opening.ts): the quickest
-     clean lap against the slowest other clean lap; or, short of two clean
+     clean lap against the typical (middle) clean lap; or, short of two clean
      laps, the session's complete laps, which then say they are not clean. */
   const opening = useMemo<Opening | null>(
     () => (bundle ? openingLaps(bundle.laps, (n) => bundle.traces[n] != null) : null),
@@ -594,8 +600,8 @@ export function ProctorProvider({
 
   /* Once a setup that was running stops, remember that it has been through,
      however it ended: finished, skipped, or walked away from. A visit that
-     never opened one (a shared link, say) writes nothing, so the setup is still
-     there for that driver the first time they open the app plainly. */
+     never opened one writes nothing, so the Rig screen still invites it. */
+  const [setupDone, setSetupDone] = useState(initialSetupDone);
   const inSetup = useRef(false);
   useEffect(() => {
     if (state.setup) {
@@ -605,6 +611,7 @@ export function ProctorProvider({
     if (!inSetup.current) return;
     inSetup.current = false;
     document.cookie = `${SETUP_COOKIE}=${SETUP_DONE}; path=/; max-age=31536000; samesite=lax`;
+    setSetupDone(true);
     // ?setup=1 asked for this run. Left in the address it would ask again on
     // every reload, and travel with the link if it were copied.
     const url = new URL(window.location.href);
@@ -676,6 +683,7 @@ export function ProctorProvider({
       whoB,
       traceOwn,
       lineResolution,
+      setupDone,
     }),
     [
       state,
@@ -702,6 +710,7 @@ export function ProctorProvider({
       whoB,
       traceOwn,
       lineResolution,
+      setupDone,
     ],
   );
 

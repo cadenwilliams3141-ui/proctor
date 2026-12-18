@@ -23,8 +23,9 @@
  * they are about shape rather than brand: the layout, one screen or three, and
  * a slot the driver says is empty, which is left out.
  *
- * THE GUIDED SETUP. On a first visit the driver is brought here as the setup
- * (see lib/setup.ts). That is this same
+ * THE GUIDED SETUP. Started from the one-line invitation at the top of this
+ * screen, which stays until it has been through once, or from ?setup=1 (see
+ * lib/setup.ts). A first visit no longer opens on it. It is this same
  * screen with a strip across the top and a Back / Next under the picker, not a
  * second builder: what is built during setup is exactly what is edited later.
  *
@@ -160,7 +161,7 @@ function choiceText(choice: RigChoice): string {
 }
 
 export default function HardwareScreen() {
-  const { state, dispatch } = useProctor();
+  const { state, dispatch, setupDone } = useProctor();
   const guided = state.setup === "rig";
 
   const [step, setStep] = useState<Step | null>(guided ? "layout" : null);
@@ -200,9 +201,11 @@ export default function HardwareScreen() {
     if (next) setStep(next);
   }
 
+  /* The setup ends where it ran: on this screen, with the rig just built in
+     front of the driver. It used to go on to the Lap screen, when a first
+     visit opened on the setup and the laps were what was being waited for. */
   function finish() {
     dispatch({ t: "setup", step: null });
-    dispatch({ t: "screen", screen: "lap" });
   }
 
   const layout = prefs ? rigLayout(prefs.layout) : null;
@@ -228,6 +231,15 @@ export default function HardwareScreen() {
       className="scrollpane screen-pad"
       style={{ flex: 1, minHeight: 0, padding: "var(--space-6)" }}
     >
+      {!guided && !setupDone && (
+        <section className="rig-guide rig-invite" aria-label="Describe your rig">
+          <span className="rig-guide-text">Your rig is not described yet.</span>
+          <button type="button" className="btn btn-primary" onClick={() => dispatch({ t: "setup", step: "rig" })}>
+            Build your rig
+          </button>
+        </section>
+      )}
+
       {guided && (
         <section className="rig-guide" aria-label="Setup">
           <div className="rig-guide-text">
@@ -352,7 +364,7 @@ export default function HardwareScreen() {
                 );
               })}
             </div>
-            {!guided && (
+            {!guided && setupDone && (
               <div className="rig-again">
                 <button
                   type="button"

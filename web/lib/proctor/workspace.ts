@@ -150,16 +150,21 @@ export interface Item {
   h: number;
 }
 
-export const PRESET_IDS = ["track", "traces", "road"] as const;
+export const PRESET_IDS = ["track", "traces", "road", "progress"] as const;
 export type PresetId = (typeof PRESET_IDS)[number];
 
-/** Each preset's name, the word it is shown as where the top bar is short of
- *  room (globals.css, .seg-short), what it does, and its arrangement. */
-export const PRESETS: Record<PresetId, { label: string; short: string; blurb: string; items: Item[] }> = {
+/** Each preset's name, what it does, and its arrangement. Below 900 px the
+ *  top bar lists them in one picker rather than as buttons (globals.css).
+ *
+ *  Named for what each is for since 2026-12-18 ("Track first", "Traces
+ *  first" and "Road first" said where a panel went, not why to pick it). The
+ *  ids are unchanged, so a layout kept in the browser still reads. Progress is
+ *  new: four panels that look across sessions, which no preset showed, so a
+ *  driver found them only by reading the Panels menu. */
+export const PRESETS: Record<PresetId, { label: string; blurb: string; items: Item[] }> = {
   track: {
-    label: "Track first",
-    short: "Track",
-    blurb: "a big map; the card and laps down the right",
+    label: "Lap review",
+    blurb: "where lap B lost and gained on a big map; the card and laps down the right",
     items: [
       { i: "map", x: 0, y: 0, w: 8, h: 24 },
       { i: "card", x: 8, y: 0, w: 4, h: 15 },
@@ -167,9 +172,8 @@ export const PRESETS: Record<PresetId, { label: string; short: string; blurb: st
     ],
   },
   traces: {
-    label: "Traces first",
-    short: "Traces",
-    blurb: "the whole lap across the top beside the map; the card and laps under them",
+    label: "Inputs",
+    blurb: "speed, pedals and steering for the whole lap beside the map; the card and laps under them",
     items: [
       { i: "traces", x: 0, y: 0, w: 8, h: 14 },
       { i: "map", x: 8, y: 0, w: 4, h: 14 },
@@ -178,13 +182,22 @@ export const PRESETS: Record<PresetId, { label: string; short: string; blurb: st
     ],
   },
   road: {
-    label: "Road first",
-    short: "Road",
-    blurb: "the road at true scale; the card and laps down the right",
+    label: "Road and line",
+    blurb: "the road at true scale and where your laps ran on it; the card and laps down the right",
     items: [
       { i: "road", x: 0, y: 0, w: 8, h: 24 },
       { i: "card", x: 8, y: 0, w: 4, h: 13 },
       { i: "laps", x: 8, y: 13, w: 4, h: 11 },
+    ],
+  },
+  progress: {
+    label: "Progress",
+    blurb: "your sessions in this car here: quickest laps, what changed since last time, each corner across sessions, and how consistent each corner is",
+    items: [
+      { i: "progress", x: 0, y: 0, w: 6, h: 12 },
+      { i: "since", x: 6, y: 0, w: 6, h: 12 },
+      { i: "history", x: 0, y: 12, w: 6, h: 12 },
+      { i: "consistency", x: 6, y: 12, w: 6, h: 12 },
     ],
   },
 };
@@ -194,7 +207,7 @@ export const PRESETS: Record<PresetId, { label: string; short: string; blurb: st
    presets leave the tabs out. A layout kept in the browser that is exactly
    one of these, untouched, was never the driver's own arrangement, and opens
    as the preset it was; one the driver changed is theirs and is kept. */
-export const OLD_PRESETS: Record<PresetId, Item[]> = {
+export const OLD_PRESETS: Partial<Record<PresetId, Item[]>> = {
   track: [
     { i: "map", x: 0, y: 0, w: 8, h: 13 },
     { i: "tabs", x: 0, y: 13, w: 8, h: 11 },
@@ -277,7 +290,7 @@ export function readSaved(raw: string | null): Item[] {
 
 /** An untouched old preset as the preset is now; anything else as it is. */
 export function renewed(items: Item[]): Item[] {
-  const old = PRESET_IDS.find((p) => sameItems(OLD_PRESETS[p], items));
+  const old = PRESET_IDS.find((p) => OLD_PRESETS[p] != null && sameItems(OLD_PRESETS[p], items));
   return old ? presetItems(old) : items;
 }
 
@@ -334,8 +347,11 @@ export function cleanName(raw: string): string {
 }
 
 /** The named layouts stored in the browser. Entries that don't read, are
- *  empty, overlap, repeat a name or take a preset's name are dropped; past
- *  MAX_SAVED the rest are dropped. Never throws. */
+ *  empty, overlap or repeat a name are dropped; past MAX_SAVED the rest are
+ *  dropped. One with a preset's name keeps its panels under "<name> (yours)":
+ *  the presets were renamed on 2026-12-18, and a layout saved before then
+ *  under what is now a preset's name was the driver's, not a mistake. Never
+ *  throws. */
 export function readLayouts(raw: string | null): SavedLayout[] {
   if (!raw) return [];
   let parsed: unknown;
@@ -352,7 +368,8 @@ export function readLayouts(raw: string | null): SavedLayout[] {
     if (!r || typeof r !== "object") continue;
     const { name, items } = r as Record<string, unknown>;
     if (typeof name !== "string") continue;
-    const clean = cleanName(name);
+    let clean = cleanName(name);
+    if (clean && presetNamed(clean)) clean = cleanName(`${clean.slice(0, MAX_NAME - 8)} (yours)`);
     if (!clean || presetNamed(clean) || findNamed(out, clean)) continue;
     const cells = cleanItems(items);
     if (!cells || anyOverlap(cells)) continue;

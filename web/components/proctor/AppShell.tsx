@@ -21,6 +21,7 @@ import { useProctor } from "@/lib/proctor/store";
 import IconRail from "@/components/proctor/shell/IconRail";
 import TopBar from "@/components/proctor/shell/TopBar";
 import { WorkspaceProvider } from "@/components/proctor/shell/Workspace";
+import { UploadsProvider } from "@/components/proctor/sessions/Uploads";
 
 import AnatomyScreen from "@/components/proctor/screens/AnatomyScreen";
 import HardwareScreen from "@/components/proctor/screens/HardwareScreen";
@@ -48,6 +49,7 @@ export default function AppShell() {
 
   return (
     <WorkspaceProvider>
+    <UploadsProvider>
     <div
       className="app-shell"
       style={{
@@ -147,6 +149,7 @@ export default function AppShell() {
         )}
       </main>
     </div>
+    </UploadsProvider>
     </WorkspaceProvider>
   );
 }

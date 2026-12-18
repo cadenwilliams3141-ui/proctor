@@ -12,6 +12,7 @@ import { ArrowRight } from "lucide-react";
 
 import Fine from "@/components/proctor/lap/Fine";
 import AddSession from "@/components/proctor/sessions/AddSession";
+import { AddBar } from "@/components/proctor/sessions/Uploads";
 import LapChart from "@/components/proctor/sessions/LapChart";
 import { CH, INK, dim } from "@/lib/proctor/channels";
 import { data } from "@/lib/proctor/data-source";
@@ -65,6 +66,7 @@ export default function SessionsScreen() {
   return (
     <div className="scrollpane" style={{ flex: 1, minHeight: 0, padding: "var(--space-6)" }}>
       <div style={{ maxWidth: 1240, margin: "0 auto" }}>
+        <AddBar />
         <ThisSession />
 
       <section className="sess-list" style={{ marginTop: "var(--space-8)" }}>
@@ -126,13 +128,13 @@ export default function SessionsScreen() {
           </tbody>
         </table>
         {sessions != null && sessions.length === 0 && (
-          <div style={{ fontSize: 12, color: dim(50), padding: "10px 0" }}>No sessions yet. Add one below.</div>
+          <div style={{ fontSize: 12, color: dim(50), padding: "10px 0" }}>No sessions yet. Add one at the top of this screen.</div>
         )}
         </section>
 
         <section style={{ marginTop: "var(--space-8)" }}>
           <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginBottom: "var(--space-3)" }}>
-            <h2 style={{ fontSize: 13, margin: 0 }}>Add a session</h2>
+            <h2 style={{ fontSize: 13, margin: 0 }}>Uploads</h2>
             <span style={{ fontSize: 11.5, color: dim(50) }}>
               {watcher == null
                 ? "Reading the upload history\u2026"

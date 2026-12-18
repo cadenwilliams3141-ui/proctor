@@ -124,9 +124,13 @@ export default function LapList() {
           const selectable = hasTrace;
           const why = !hasTrace
             ? "No trace was stored for this lap, so there is nothing to compare."
-            : `${isA || isB ? "Already " : ""}Set lap ${lap.lap_number} as ${state.pick}${
-                excludedReason(lap) ? ` — ${excludedReason(lap)}` : ""
-              }${isReference ? " · your fastest clean lap" : ""}`;
+            : `${
+                (state.pick === "A" ? isA : isB)
+                  ? `Lap ${lap.lap_number} is lap ${state.pick}`
+                  : isA || isB
+                    ? `Lap ${lap.lap_number} is lap ${isA ? "A" : "B"}; click to make it lap ${state.pick}`
+                    : `Set lap ${lap.lap_number} as lap ${state.pick}`
+              }${excludedReason(lap) ? ` — ${excludedReason(lap)}` : ""}${isReference ? " · your fastest clean lap" : ""}`;
 
           return (
             <button

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isComplete, leftOutNotes, openingLaps } from "./opening";
+import { isComplete, leftOutNotes, openingLaps, typicalLap } from "./opening";
 import type { Lap } from "./types";
 
 const lap = (n: number, t: number | null, o: Partial<Lap> = {}): Lap => ({
@@ -15,10 +15,48 @@ const lap = (n: number, t: number | null, o: Partial<Lap> = {}): Lap => ({
 const flagged = (n: number, t: number, incidents = 1) => lap(n, t, { is_anomalous: true, incident_delta: incidents });
 const all = () => true;
 
-describe("a session with clean laps opens as it always has", () => {
-  it("the quickest clean lap against the slowest other clean lap", () => {
+describe("a session with clean laps opens on its quickest against its typical clean lap", () => {
+  it("the quickest clean lap against the middle clean lap in time order", () => {
     const laps = [lap(0, null, { is_out_lap: true, is_valid: false }), lap(1, 90), lap(2, 88), lap(3, 92), flagged(4, 80)];
-    expect(openingLaps(laps, all)).toEqual({ a: 2, b: 3, basis: "clean" });
+    expect(openingLaps(laps, all)).toEqual({ a: 2, b: 1, basis: "clean" });
+  });
+
+  it("does not open on a slow outlier: Road Atlanta's lap 3 was 8.4 s off", () => {
+    // Session 43's shape (2026-12-18): a slow early clean lap, then a pack of
+    // laps within a couple of seconds of the best. It opened on lap 3.
+    const laps = [
+      lap(3, 88.03),
+      lap(4, 84.13),
+      lap(5, 82.97),
+      lap(6, 80.33),
+      lap(17, 79.7),
+      lap(21, 80.25),
+      lap(22, 79.6),
+      lap(24, 79.97),
+      lap(25, 80.13),
+    ];
+    // In time order: 22, 17, 24, 25, 21, 6, 5, 4, 3. The middle of nine is the fifth.
+    expect(openingLaps(laps, all)).toEqual({ a: 22, b: 21, basis: "clean" });
+  });
+
+  it("with two clean laps, the other one", () => {
+    expect(openingLaps([lap(1, 91), lap(2, 89)], all)).toEqual({ a: 2, b: 1, basis: "clean" });
+  });
+
+  it("with an even number, the slower of the two middle laps", () => {
+    const laps = [lap(1, 90), lap(2, 91), lap(3, 92), lap(4, 93)];
+    expect(openingLaps(laps, all)).toEqual({ a: 1, b: 3, basis: "clean" });
+  });
+
+  it("a tie in time goes to the earlier lap, whatever order the rows arrive in", () => {
+    const laps = [lap(5, 90), lap(2, 90), lap(9, 91)];
+    expect(openingLaps(laps, all)).toEqual({ a: 2, b: 5, basis: "clean" });
+    expect(typicalLap([lap(9, 91), lap(5, 90), lap(2, 90)])?.lap_number).toBe(5);
+  });
+
+  it("typicalLap has nothing to say about no laps, and one lap is its own middle", () => {
+    expect(typicalLap([])).toBeNull();
+    expect(typicalLap([lap(4, 90)])?.lap_number).toBe(4);
   });
 });
 

@@ -9,7 +9,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { brokenPath, cutLinks, project, projectAll, smoothRing } from "./geometry";
+import { brokenPath, curveControls, cutLinks, project, projectAll, smoothPiece, smoothRing, type Pt } from "./geometry";
 
 const finite = (p: { X: (v: number) => number; Y: (v: number) => number }, v: number) =>
   Number.isFinite(p.X(v)) && Number.isFinite(p.Y(v));
@@ -133,8 +133,25 @@ describe("a lap's line in pieces", () => {
     y: Array.from({ length: n }, () => 0),
   });
 
-  it("is one piece when nothing is missing", () => {
-    expect(brokenPath(id, line(10), 0, 9, 1)).toBe("M 0.0 0.0 L 1.0 0.0 L 2.0 0.0 L 3.0 0.0 L 4.0 0.0 L 5.0 0.0 L 6.0 0.0 L 7.0 0.0 L 8.0 0.0 L 9.0 0.0");
+  /** Every x, y pair in a path, in order. */
+  const pairs = (d: string) => {
+    const v = d.match(/-?\d+(\.\d+)?/g)!.map(Number);
+    return Array.from({ length: v.length / 2 }, (_, i) => [v[2 * i], v[2 * i + 1]]);
+  };
+
+  it("is one piece when nothing is missing, a curve through every sample", () => {
+    const d = brokenPath(id, line(10), 0, 9, 1);
+    expect(d.match(/M/g)?.length).toBe(1);
+    expect(d.match(/C/g)?.length).toBe(9);
+    expect(d.startsWith("M 0.0 0.0 C")).toBe(true);
+    expect(d.endsWith(" 9.0 0.0")).toBe(true);
+    // A straight line stays straight: every control point on it, none past
+    // either end.
+    for (const [x, y] of pairs(d)) {
+      expect(y).toBe(0);
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x).toBeLessThanOrEqual(9);
+    }
   });
 
   it("leaves a gap at a point with no position, never a line to nowhere", () => {
@@ -148,10 +165,94 @@ describe("a lap's line in pieces", () => {
   it("stops at a cut even when every other sample is drawn and the cut falls between", () => {
     const l = { ...line(10), cut: new Array(10).fill(false) };
     l.cut[3] = true; // the step 3 → 4; at step 2 the samples drawn are 2 and 4
-    expect(brokenPath(id, l, 0, 9, 2)).toBe("M 0.0 0.0 L 2.0 0.0 M 4.0 0.0 L 6.0 0.0 L 8.0 0.0");
+    const pieces = brokenPath(id, l, 0, 9, 2).split(/(?=M)/);
+    expect(pieces).toHaveLength(2);
+    expect(pieces[0].startsWith("M 0.0 0.0")).toBe(true);
+    expect(pieces[0].trim().endsWith(" 2.0 0.0")).toBe(true);
+    expect(pieces[1].startsWith("M 4.0 0.0")).toBe(true);
+    expect(pieces[1].match(/C/g)?.length).toBe(2);
     expect(cutLinks(id, l)).toBe("M 3.0 0.0 L 4.0 0.0");
     // Only the cuts inside the range asked for.
     expect(cutLinks(id, l, 5, 9)).toBe("");
     expect(cutLinks(id, line(10))).toBe("");
+  });
+});
+
+describe("a smooth line through the points", () => {
+  /** Points along the cubic Bézier b, c1, c2, c. */
+  const along = (b: Pt, c1: Pt, c2: Pt, c: Pt) =>
+    Array.from({ length: 21 }, (_, k) => {
+      const t = k / 20;
+      const u = 1 - t;
+      return [0, 1].map((j) => u * u * u * b[j] + 3 * u * u * t * c1[j] + 3 * u * t * t * c2[j] + t * t * t * c[j]);
+    });
+
+  it("never loops back, even round a right angle after unevenly spaced points", () => {
+    // 1 m, then 9 m, then a right angle in one point: a uniform spline
+    // doubles back here. This one only ever moves on along each step.
+    const pts: Pt[] = [
+      [0, 0],
+      [1, 0],
+      [10, 0],
+      [10, 10],
+    ];
+    for (let j = 0; j + 1 < pts.length; j++) {
+      const a = j > 0 ? pts[j - 1] : pts[j];
+      const d = j + 2 < pts.length ? pts[j + 2] : pts[j + 1];
+      const [c1, c2] = curveControls(a, pts[j], pts[j + 1], d);
+      const ux = pts[j + 1][0] - pts[j][0];
+      const uy = pts[j + 1][1] - pts[j][1];
+      const run = along(pts[j], c1, c2, pts[j + 1]).map(([x, y]) => x * ux + y * uy);
+      for (let k = 1; k < run.length; k++) expect(run[k]).toBeGreaterThan(run[k - 1]);
+    }
+  });
+
+  it("follows a corner's arc between unevenly spaced points", () => {
+    // A 20 m radius, points 1 to 6 m apart, as a lap's grid can be through a
+    // hairpin: the curve between them stays within 15 cm of the arc.
+    const at = [0, 0.05, 0.35, 0.45, 0.7, 0.75, 1.0, 1.3, 1.35, 1.6];
+    const pts: Pt[] = at.map((a) => [20 * Math.sin(a), 20 - 20 * Math.cos(a)]);
+    for (let j = 1; j + 2 < pts.length; j++) {
+      const [c1, c2] = curveControls(pts[j - 1], pts[j], pts[j + 1], pts[j + 2]);
+      for (const [x, y] of along(pts[j], c1, c2, pts[j + 1])) {
+        expect(Math.abs(Math.hypot(x, y - 20) - 20)).toBeLessThan(0.15);
+      }
+    }
+  });
+
+  it("passes through every point, and meets the line either side without a corner", () => {
+    const f = (q: Pt) => `${q[0]} ${q[1]}`;
+    const d = smoothPiece(
+      [
+        [0, 0],
+        [4, 1],
+        [8, 4],
+      ],
+      [-4, 0],
+      [11, 8],
+      f,
+    );
+    expect(d.startsWith("M0 0C")).toBe(true);
+    const ends = d.split("C").slice(1).map((c) => c.trim().split(" ").slice(4).join(" "));
+    expect(ends).toEqual(["4 1", "8 4"]);
+    // Two points with nothing either side: a straight line.
+    expect(smoothPiece([[0, 0], [3, 4]], null, null, f)).toBe("M0 0L3 4");
+    expect(smoothPiece([[1, 1]], null, null, f)).toBe("M1 1");
+  });
+
+  it("joins a run of cut steps as one curve, a lone cut as a straight line", () => {
+    const id = { X: (v: number) => v, Y: (v: number) => v };
+    const n = 12;
+    const l = {
+      x: Array.from({ length: n }, (_, i) => 10 * Math.sin(i / 4)),
+      y: Array.from({ length: n }, (_, i) => 10 - 10 * Math.cos(i / 4)),
+      cut: new Array(n).fill(false),
+    };
+    for (let i = 3; i <= 6; i++) l.cut[i] = true;
+    l.cut[9] = true;
+    const pieces = cutLinks(id, l).split(/(?=M)/);
+    expect(pieces).toHaveLength(2);
+    expect(pieces[0].match(/C/g)?.length).toBe(4);
+    expect(pieces[1].trim()).toBe(`M ${l.x[9].toFixed(1)} ${l.y[9].toFixed(1)} L ${l.x[10].toFixed(1)} ${l.y[10].toFixed(1)}`);
   });
 });

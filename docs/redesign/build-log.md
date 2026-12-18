@@ -1923,3 +1923,49 @@ a race, sector times.
   sheet is in the session text.
 - "Your progress here" (Delta gap 1).
 
+
+## 2026-12-18 · Spins joined, every line drawn as a curve
+
+**Asked.** "There is a point in the most recent file I gave where my car jumps from one point to
+another. Make some logic where it noticed large jumps and smooths", with a screenshot of Miami T5
+(session 47, lap 3): the orange line ran into the hairpin, stopped, and left at a right angle.
+
+**What it was.** A spin. Lap distance moved 5 m while the lap's clock ran 7.7 s (grid points 929 to
+931), so the grid holds three places the car passed through while it turned round. The 12-17 check
+had put the 13 m spike at 930 back, but the line still turned 98° in one step at 931.
+
+**The rule** (`lib/proctor/lineCheck.ts`, decision 2026-12-18):
+- A turn over 55° between one grid step and the next is a spin. Measured over all 185 stored laps:
+  no clean lap turned more than 46° in a step (Okayama, single-precision noise). Every lap that
+  turned more, 65° to 139°, spun or stopped there: Miami 34/8 and 47/3, Navarra 36/0, 36/1 and 45/4,
+  Long Beach 38/5, Road America 33/0, Road Atlanta 48/1 and 48/5. Those nine are joined, nothing else.
+- The points from 3 before to 3 after are put on one cubic Hermite curve, along the line the car
+  drove in on and the one it left on, and marked `LINE_STALL`. Drawn dotted ("not recorded"); never
+  measured. The road model, the groove band, the cross-section and the kerb and white-line marks also
+  skip them (and a spike, which they used to read).
+- With a clock, the join also covers the steps the clock stalled over beside the turn (a step over 5×
+  its neighbours and 0.75 s longer; an ordinary step is at most 2.9× and 0.15 s). A stall alone moves
+  nothing: Miami lap 1 crawled at 13 km/h for a second on a straight, and its line is left as it is.
+- `lineStalls()` gives each join's ends and the time the clock ran across it (Miami: 9.4 s from 926 to
+  934; Road Atlanta lap 1: 7.0 s, lap 5: 10.5 s), ready for a label.
+
+**Smoother turns everywhere.** Lines were straight segments between grid points, so a zoomed corner
+showed a vertex at every point. Every lap's line, edge run and kerb is now a centripetal Catmull–Rom
+curve through the points (`geometry.smoothPiece`, `curveControls`). It passes through every point
+and never loops back between two. A sub-span meets the rest of its line without a corner. A lone cut
+stays a dotted straight line; a join is a dotted curve. Laps stored at single precision are eased off
+their 0.4 × 0.7 m staircase for drawing, never more than half a grid step (`trackView.easeGrid`).
+
+**Looked at.** Miami T5 and Road Atlanta 48/1 and 48/5, before and after, rendered from the live
+bundles re-checked with the new code. Then the Road panel and the Line tab's corner view in the
+built app. The kink is gone; the join is a dotted curve from the turn-in to the exit. Two old marks
+remain near Miami T5: white-line dots off the road to the south-west, and a dotted line across the
+road, both drawn the same before this change.
+
+**Checked**
+- Web 643 tests (+8 line check, with the Miami and Road Atlanta points as fixtures; +4 curves;
+  +3 track view). tsc clean; `next build` passes; the full smoke passes locally (3 tests).
+
+**Next**
+- The MoTeC-style pages (overview, then Braking, Steering, Throttle, Line, Grip).
+- The Anatomy car: the sharper 911 shape and a racing livery.

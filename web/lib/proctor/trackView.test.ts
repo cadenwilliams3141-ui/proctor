@@ -112,7 +112,8 @@ describe("the paths", () => {
     expect(loopPath(p).match(/M/g)?.length).toBe(1);
     p.x[50] = NaN;
     expect(loopPath(p).match(/M/g)?.length).toBe(2);
-    expect(spanPath(p, N - 2, N + 2).match(/L/g)?.length).toBe(4);
+    // A curve through the points, a step at a time, round the end of the lap.
+    expect(spanPath(p, N - 2, N + 2).match(/C/g)?.length).toBe(4);
   });
 
   it("leave out what the line check could not place, and stop at a cut", () => {
@@ -134,15 +135,74 @@ describe("the paths", () => {
     // One piece from 101 round to 100, and no step drawn from 100 to 101.
     const d = loopPath(p);
     expect(d.match(/M/g)?.length).toBe(2);
-    expect(d.match(/L/g)?.length).toBe(N - 1);
+    expect(d.match(/C/g)?.length).toBe(N - 1);
     expect(spanPath(p, 98, 103).match(/M/g)?.length).toBe(2);
     expect(spanPath(p, 101, 103).match(/M/g)?.length).toBe(1);
-    expect(cutBridges(p)).toBe(spanPath({ x: p.x, y: p.y }, 100, 101));
+    // A lone cut is bridged by a straight line: the way across is not known.
+    const f2 = (v: number) => (Math.round(v * 100) / 100).toString();
+    expect(cutBridges(p)).toBe(`M${f2(p.x[100])} ${f2(p.y[100])}L${f2(p.x[101])} ${f2(p.y[101])}`);
     // The step round the end of the lap: the loop does not close.
     p.cut[100] = false;
     p.cut[N - 1] = true;
-    expect(loopPath(p).match(/L/g)?.length).toBe(N - 1);
+    expect(loopPath(p).match(/C/g)?.length).toBe(N - 1);
     expect(cutBridges(lapAt(0))).toBe("");
+  });
+
+  it("draw a spin's join dashed, as one curve, and never in the solid line", () => {
+    const o = { lat: 34, lon: -84 };
+    const n = 12;
+    // A quarter circle, 40 m round, with points 4 to 7 joined by the check.
+    const lat = Array.from({ length: n }, (_, i) => 34 + (40 * Math.sin((i * Math.PI) / 2 / (n - 1))) / 111320);
+    const kx = 111320 * Math.cos((34 * Math.PI) / 180);
+    const lon = Array.from({ length: n }, (_, i) => -84 + (40 * (1 - Math.cos((i * Math.PI) / 2 / (n - 1)))) / kx);
+    const faults = new Array(n).fill(0);
+    for (let i = 4; i <= 7; i++) faults[i] = 5;
+    const p = lapPath({ ...trace(lat, lon), line_faults: faults } as Trace, o);
+    // Every step from 3 (the last point before) to 8 (the first after).
+    expect(p.cut?.map((c, i) => (c ? i : -1)).filter((i) => i >= 0)).toEqual([3, 4, 5, 6, 7]);
+    expect(p.moved?.map((m, i) => (m ? i : -1)).filter((i) => i >= 0)).toEqual([4, 5, 6, 7]);
+    // The solid line has nothing between 3 and 8 but lone points.
+    const solid = spanPath(p, 0, n - 1);
+    expect(solid.match(/C/g)?.length).toBe(3 + 3);
+    // The dashed join: one piece, a curve through the five steps.
+    const dashed = cutBridges(p);
+    expect(dashed.match(/M/g)?.length).toBe(1);
+    expect(dashed.match(/C/g)?.length).toBe(5);
+  });
+
+  it("ease a lap stored at single precision off its staircase, within the rounding", () => {
+    // A 30 m circle, 2 m apart, rounded to 32-bit floats as laps were stored
+    // until 2026-12-11.
+    const o = { lat: 34, lon: -84 };
+    const kx = 111320 * Math.cos((34 * Math.PI) / 180);
+    const n = 94;
+    const true_ = Array.from({ length: n }, (_, i) => {
+      const a = (2 * Math.PI * i) / n;
+      return [30 * Math.cos(a), 30 * Math.sin(a)];
+    });
+    const lat = true_.map(([, y]) => Math.fround(34.0005 + y / 111320));
+    const lon = true_.map(([x]) => Math.fround(-84.0005 + x / kx));
+    const p = lapPath(trace(lat, lon), o);
+    const gy = 2 ** (Math.floor(Math.log2(34)) - 23) * 111320;
+    const gx = 2 ** (Math.floor(Math.log2(84)) - 23) * kx;
+    let rawErr = 0;
+    let easedErr = 0;
+    for (let i = 0; i < n; i++) {
+      const rx = (lon[i] - o.lon) * kx;
+      const ry = (lat[i] - o.lat) * 111320;
+      // Never further than half a grid step from where the file has it.
+      expect(Math.abs(p.x[i] - rx)).toBeLessThanOrEqual(gx / 2 + 1e-9);
+      expect(Math.abs(p.y[i] - ry)).toBeLessThanOrEqual(gy / 2 + 1e-9);
+      // And closer, on the whole, to the circle the car drove.
+      const cx = (-84.0005 - o.lon) * kx;
+      const cy = (34.0005 - o.lat) * 111320;
+      rawErr += Math.abs(Math.hypot(rx - cx, ry - cy) - 30);
+      easedErr += Math.abs(Math.hypot(p.x[i] - cx, p.y[i] - cy) - 30);
+    }
+    expect(easedErr).toBeLessThan(rawErr * 0.7);
+    // A lap at full precision is drawn where it is.
+    const full = lapPath(trace(true_.map(([, y]) => 34.0005 + y / 111320 + 1e-9), true_.map(([x]) => -84.0005 + x / kx + 1e-9)), o);
+    expect(full.x[5]).toBeCloseTo((true_[5][0] / kx + 1e-9 - 0.0005) * kx, 6);
   });
 
   it("fill the road one piece per grid step", () => {
@@ -158,7 +218,7 @@ describe("the paths", () => {
     expect(reached.match(/M/g)?.length).toBe(4);
     expect(assumed.match(/M/g)?.length).toBe(4);
     // Each reached run is 30 samples and runs on to the next one's first.
-    expect(reached.split("M")[1].match(/L/g)?.length).toBe(30);
+    expect(reached.split("M")[1].match(/C/g)?.length).toBe(30);
     // An edge of one kind all round is one closed line.
     expect(edgeRuns(road.rightX, road.rightY, road.reachedRight, false).match(/M/g)?.length).toBe(1);
     expect(edgeRuns(road.rightX, road.rightY, road.reachedRight, true)).toBe(loopPath({ x: [], y: [] }));
@@ -183,6 +243,17 @@ describe("across the road", () => {
     expect(s.widestRight).toBeCloseTo(-2, 6);
     expect(s.a).toBeCloseTo(0.5, 6);
     expect(s.b).toBeCloseTo(-4, 6);
+  });
+
+  it("never reads a point the line check moved as where a car was", () => {
+    const moved = lapAt(3.5);
+    moved.moved = new Array(N).fill(false);
+    moved.moved[10] = true;
+    const s = sectionAt(ring(), 10, [lapAt(1), lapAt(-2), moved], lapAt(0.5), moved);
+    expect(s.widestLeft).toBeCloseTo(1, 6);
+    expect(s.laps).toHaveLength(2);
+    expect(s.b).toBeNull();
+    expect(sectionAt(ring(), 11, [moved], null, moved).b).toBeCloseTo(3.5, 6);
   });
 
   it("draws the band the laps ran in, a car wide, and never off the road", () => {

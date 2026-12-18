@@ -11,6 +11,39 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
+## 2026-12-18 · A spin is joined with a smooth curve; every lap's line is drawn as a curve · Active
+
+**Decision.**
+- A turn sharper than 55° from one grid step to the next is a spin, not driving. `checkLine` replaces
+  the points from 3 before it to 3 after with one cubic Hermite curve. The curve leaves the last kept
+  point along the line the car drove in on, and meets the first kept point along the line it left on.
+  The joined points are marked **stall** (code 5): drawn dotted, never measured, and left out of the
+  road model, the groove band, the cross-section and the kerb and white-line marks.
+- Where a lap has its own clock (`elapsed_s`), the join also takes in every step the clock stalled
+  over next to the turn. A stalled step took over 5× the steps around it AND 0.75 s more. A stalled
+  clock alone moves nothing: a car crawling on a straight was where its positions say.
+- A long step (a cut) inside a spin goes into the join. Where there is no turn, a cut is still a
+  dotted straight line.
+- Every lap's line, and the road's edges and kerbs, are drawn as a centripetal Catmull–Rom curve
+  through the recorded points (`geometry.smoothPiece`). The curve passes through every point and never
+  loops between two.
+- A lap stored at single precision (before 2026-12-11) is eased off its 0.4 × 0.7 m staircase for
+  drawing only (`trackView.easeGrid`), never more than half a grid step from where the file has it.
+
+**Why.** Caden saw his car jump at Miami T5 (session 47, lap 3). Lap distance moved 5 m while the
+clock ran 7.7 s, so three grid points sit on the spin and the line turned 98° in one step. Over all
+185 stored laps (2026-12-18), no clean lap turned more than 46° in a step. The worst, Okayama, was
+single-precision noise. Every lap that turned more (65° to 139°) spun or stopped there, and the rule
+joins exactly those nine laps. Drawn as straight lines, even a clean lap's corners showed a vertex at
+every point once zoomed in.
+
+**Supersedes in part** the 2026-12-17 rule that only a spike is moved: a spin is now moved too, and
+marked the same way.
+
+**Where.** docs/redesign/build-log.md, 2026-12-18; the header of web/lib/proctor/lineCheck.ts.
+
+---
+
 ## 2026-12-17 · The address carries the screen, tab, session and laps · Active
 
 **Decision.**
@@ -62,7 +95,7 @@ web/lib/proctor/opening.ts.
 
 ---
 
-## 2026-12-17 · A lap's line is checked for jumps when it is read; only a spike is moved · Active
+## 2026-12-17 · A lap's line is checked for jumps when it is read; only a spike is moved · Superseded in part (2026-12-18: spins are joined too)
 
 **Decision.**
 - Every lap the web reads from the store goes through `checkLine` (`lib/proctor/lineCheck.ts`)

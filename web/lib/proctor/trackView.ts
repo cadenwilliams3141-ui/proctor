@@ -8,7 +8,9 @@
  * The camera puts them on screen: `s` pixels per metre, centred on (cx, cy),
  * turned by `rot` radians (0 is north up). */
 
-import { drawnPoint, LINE_CUT } from "@/lib/proctor/lineCheck";
+import { bridgeRuns, smoothPiece, type Pt } from "@/lib/proctor/geometry";
+import { float32Spacing, storedAsFloat32 } from "@/lib/proctor/line";
+import { drawnPoint, LINE_CUT, LINE_SPIKE, LINE_STALL, measuredPoint } from "@/lib/proctor/lineCheck";
 import { CAR_HALF_WIDTH_M, gaussRing, type Road } from "@/lib/proctor/road";
 import { indexAt } from "@/lib/proctor/scrub";
 import { SURFACE, type Corner, type Trace } from "@/lib/proctor/types";
@@ -25,8 +27,12 @@ export interface Path {
   x: number[];
   y: number[];
   /** cut[i]: the step from sample i to the next is not in the file
-   *  (lineCheck's CUT). The line stops there, and cutBridges draws the gap. */
+   *  (lineCheck's CUT, or any step into or out of a STALL join). The line
+   *  stops there, and cutBridges draws the gap. */
   cut?: boolean[];
+  /** moved[i]: the line check put this point where it is (a spike put back,
+   *  or a spin joined). Drawn, never read as where the car was. */
+  moved?: boolean[];
 }
 
 const finite = (v: number) => Number.isFinite(v) && v !== 0;
@@ -48,7 +54,13 @@ export function roadOrigin(own: Origin | null | undefined, boundary: Origin | nu
 /** A lap's positions in the frame. A dropout (0, 0 or not finite), and a
  *  point the line check found no fix for or held (Trace.line_faults), is NaN,
  *  so it draws as a gap, never as a line to the origin or across the infield.
- *  A cut step is carried in `cut`. */
+ *  A cut step, and every step of a join, is carried in `cut`; a point the
+ *  check moved, in `moved`.
+ *
+ *  A lap stored at single precision (line.ts storedAsFloat32) sits on a grid
+ *  about 0.4 m by 0.7 m, and drawn as it is a curve is a staircase. Its
+ *  measured points are eased toward their neighbours for drawing (easeGrid),
+ *  never further than the rounding the file put them through. */
 export function lapPath(t: Trace, origin: Origin): Path {
   const kx = M_PER_DEG * Math.cos((origin.lat * Math.PI) / 180);
   const n = Math.min(t.lat_gps.length, t.lon_gps.length);
@@ -63,11 +75,63 @@ export function lapPath(t: Trace, origin: Origin): Path {
     y[i] = ok ? (la - origin.lat) * M_PER_DEG : NaN;
   }
   const p: Path = { x, y };
-  if (faults?.includes(LINE_CUT)) p.cut = faults.map((f) => f === LINE_CUT);
+  if (faults?.some((f) => f === LINE_CUT || f === LINE_STALL)) {
+    p.cut = faults.map((f, i) => f === LINE_CUT || f === LINE_STALL || faults[(i + 1) % n] === LINE_STALL);
+  }
+  if (faults?.some((f) => f === LINE_SPIKE || f === LINE_STALL)) {
+    p.moved = faults.map((f) => f === LINE_SPIKE || f === LINE_STALL);
+  }
+  if (n >= 5 && storedAsFloat32(t.lat_gps, faults) && storedAsFloat32(t.lon_gps, faults)) {
+    const lat = medianOf(t.lat_gps);
+    const gy = float32Spacing(lat) * M_PER_DEG;
+    const gx = float32Spacing(medianOf(t.lon_gps)) * M_PER_DEG * Math.cos((lat * Math.PI) / 180);
+    easeGrid(p, (i) => measuredPoint(faults, i), gx, gy);
+  }
   return p;
 }
 
+function medianOf(v: ArrayLike<number>): number {
+  const s: number[] = [];
+  for (let i = 0; i < v.length; i++) if (finite(v[i])) s.push(v[i]);
+  s.sort((a, b) => a - b);
+  return s.length ? s[s.length >> 1] : NaN;
+}
+
+const EASE = [1, 4, 6, 4, 1];
+
+/** For drawing only: each measured point moved toward the 1-4-6-4-1 average
+ *  of itself and the two points either side, but no further than half a grid
+ *  step (gx east, gy north) from where the file has it. A position rounded
+ *  to that grid was somewhere in that box, so the eased point says no more
+ *  than the file does; it only stops the rounding drawing as steps. A point
+ *  whose neighbours are not all measured, joined and placed stays put. */
+export function easeGrid(p: Path, measured: (i: number) => boolean, gx: number, gy: number): void {
+  const n = p.x.length;
+  if (!(gx > 0) || !(gy > 0) || n < 5) return;
+  const at = (k: number) => ((k % n) + n) % n;
+  const ox = p.x.slice();
+  const oy = p.y.slice();
+  for (let i = 0; i < n; i++) {
+    let sx = 0;
+    let sy = 0;
+    let usable = true;
+    for (let d = -2; d <= 2 && usable; d++) {
+      const k = at(i + d);
+      if (!measured(k) || !Number.isFinite(ox[k]) || !Number.isFinite(oy[k])) usable = false;
+      if (d < 2 && p.cut?.[k]) usable = false;
+      sx += EASE[d + 2] * ox[k];
+      sy += EASE[d + 2] * oy[k];
+    }
+    if (!usable) continue;
+    const hx = gx / 2;
+    const hy = gy / 2;
+    p.x[i] = ox[i] + Math.max(-hx, Math.min(hx, sx / 16 - ox[i]));
+    p.y[i] = oy[i] + Math.max(-hy, Math.min(hy, sy / 16 - oy[i]));
+  }
+}
+
 const f2 = (v: number) => (Math.round(v * 100) / 100).toString();
+const fmt2 = (q: Pt) => `${f2(q[0])} ${f2(q[1])}`;
 
 /** A closed line round the lap as one path; a gap or a cut in it starts a
  *  new piece. */
@@ -76,41 +140,44 @@ export function loopPath(p: Path): string {
 }
 
 /** Part of a line, samples `from` to `to` inclusive, unwrapped round the
- *  lap (to may pass n). A gap or a cut starts a new piece. */
+ *  lap (to may pass n), as a smooth curve through the samples
+ *  (geometry.smoothPiece) that meets the rest of the line without a corner.
+ *  A gap or a cut starts a new piece. */
 export function spanPath(p: Path, from: number, to: number): string {
   const n = p.x.length;
+  if (n === 0) return "";
   const at = (k: number) => ((k % n) + n) % n;
+  const ok = (k: number) => Number.isFinite(p.x[at(k)]) && Number.isFinite(p.y[at(k)]);
+  const joined = (k: number) => ok(k) && ok(k + 1) && !p.cut?.[at(k)];
+  const pt = (k: number): Pt => [p.x[at(k)], p.y[at(k)]];
   let d = "";
-  let open = false;
   for (let k = from; k <= to; k++) {
-    const i = at(k);
-    const x = p.x[i];
-    const y = p.y[i];
-    if (!Number.isFinite(x) || !Number.isFinite(y)) {
-      open = false;
-      continue;
-    }
-    if (open && p.cut?.[at(k - 1)]) open = false;
-    d += `${open ? "L" : "M"}${f2(x)} ${f2(y)}`;
-    open = true;
+    if (!ok(k)) continue;
+    const start = k;
+    const pts: Pt[] = [pt(k)];
+    while (k < to && joined(k)) pts.push(pt(++k));
+    const before = start === from && joined(start - 1) ? pt(start - 1) : null;
+    const after = k === to && joined(k) ? pt(k + 1) : null;
+    d += smoothPiece(pts, before, after, fmt2);
   }
   return d;
 }
 
-/** The steps a lap's line is cut at, each as a straight line between the
- *  two measured ends, as one path: drawn dashed, so the gap shows without
- *  pretending to know the way the car went across it. */
+/** The steps a lap's line is cut at, as one path, drawn dashed: a lone cut
+ *  as a straight line between the two measured ends, so the gap shows
+ *  without pretending to know the way the car went across it; a join (a
+ *  spin, lineCheck's STALL) as the smooth curve the check put it on. */
 export function cutBridges(p: Path): string {
   const n = p.x.length;
-  let d = "";
-  if (!p.cut) return d;
-  for (let i = 0; i < n; i++) {
-    if (!p.cut[i]) continue;
-    const j = (i + 1) % n;
-    const pts = [p.x[i], p.y[i], p.x[j], p.y[j]];
-    if (pts.every(Number.isFinite)) d += `M${f2(pts[0])} ${f2(pts[1])}L${f2(pts[2])} ${f2(pts[3])}`;
-  }
-  return d;
+  if (!p.cut || n === 0) return "";
+  const at = (k: number) => ((k % n) + n) % n;
+  const ok = (k: number) => Number.isFinite(p.x[at(k)]) && Number.isFinite(p.y[at(k)]);
+  const pt = (k: number): Pt => [p.x[at(k)], p.y[at(k)]];
+  // Start the scan just after a step that is not cut, so no run is split
+  // across the end of the lap.
+  const first = p.cut.findIndex((c) => !c);
+  if (first < 0) return "";
+  return bridgeRuns(p.cut, n, first + 1, first + 1 + n, ok, pt, fmt2, "").join("");
 }
 
 /** Points as one path of dots: each a line of no length, which a round cap
@@ -176,7 +243,7 @@ export function grooveBand(road: Road, laps: Path[]): { lx: number[]; ly: number
     for (const p of laps) {
       const x = p.x[i];
       const y = p.y[i];
-      if (Number.isFinite(x) && Number.isFinite(y)) o.push((x - cx) * ux + (y - cy) * uy);
+      if (Number.isFinite(x) && Number.isFinite(y) && !p.moved?.[i]) o.push((x - cx) * ux + (y - cy) * uy);
     }
     if (o.length === 0) continue;
     o.sort((a, b) => a - b);
@@ -290,7 +357,8 @@ export function surfaceMarks(road: Road, laps: SurfaceLap[]): SurfaceMarks {
       if (code !== SURFACE.kerb && code !== SURFACE.paint) continue;
       const x = l.path.x[i];
       const y = l.path.y[i];
-      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      // A point the line check moved is not where the car touched anything.
+      if (!Number.isFinite(x) || !Number.isFinite(y) || l.path.moved?.[i]) continue;
       const o = (x - cx) * ux + (y - cy) * uy;
       if (code === SURFACE.kerb) {
         if (o >= KERB_MIN_OFFSET_M) kl.push(o);
@@ -458,7 +526,7 @@ export interface Section {
 export function sectionAt(road: Road, i: number, laps: Path[], a: Path | null, b: Path | null): Section {
   const { cx, cy, ux, uy, half } = frameAt(road, i);
   const off = (p: Path | null) => {
-    if (!p) return null;
+    if (!p || p.moved?.[i]) return null;
     const x = p.x[i];
     const y = p.y[i];
     return Number.isFinite(x) && Number.isFinite(y) ? (x - cx) * ux + (y - cy) * uy : null;

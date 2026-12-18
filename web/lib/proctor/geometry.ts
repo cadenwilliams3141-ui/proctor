@@ -105,11 +105,66 @@ export function projectAll(
   return project(xs.length ? xs : [0, 1], ys.length ? ys : [0, 1], w, h, pad);
 }
 
+/** A point in whatever frame the caller draws in. */
+export type Pt = readonly [number, number];
+
+const mirror = (about: Pt, p: Pt): Pt => [2 * about[0] - p[0], 2 * about[1] - p[1]];
+
+/** The two Bézier control points of the curve from b to c, given the points
+ *  either side (a before b, d after c): centripetal Catmull–Rom (alpha ½),
+ *  which passes through every point, follows the turn the points make, and
+ *  never overshoots into a loop between two of them however unevenly they are
+ *  spaced. A repeated point (no length) gives a straight end. */
+export function curveControls(a: Pt, b: Pt, c: Pt, d: Pt): [Pt, Pt] {
+  const d1 = Math.sqrt(Math.hypot(b[0] - a[0], b[1] - a[1]));
+  const d2 = Math.sqrt(Math.hypot(c[0] - b[0], c[1] - b[1]));
+  const d3 = Math.sqrt(Math.hypot(d[0] - c[0], d[1] - c[1]));
+  if (d2 < 1e-9) return [b, c];
+  let c1: Pt = b;
+  let c2: Pt = c;
+  if (d1 > 1e-9) {
+    const k = 3 * d1 * (d1 + d2);
+    const w = 2 * d1 * d1 + 3 * d1 * d2 + d2 * d2;
+    c1 = [(d1 * d1 * c[0] - d2 * d2 * a[0] + w * b[0]) / k, (d1 * d1 * c[1] - d2 * d2 * a[1] + w * b[1]) / k];
+  }
+  if (d3 > 1e-9) {
+    const k = 3 * d3 * (d3 + d2);
+    const w = 2 * d3 * d3 + 3 * d3 * d2 + d2 * d2;
+    c2 = [(d3 * d3 * b[0] - d2 * d2 * d[0] + w * c[0]) / k, (d3 * d3 * b[1] - d2 * d2 * d[1] + w * c[1]) / k];
+  }
+  return [c1, c2];
+}
+
+/** One unbroken piece of a line, through every point, as a smooth curve:
+ *  "M" and a "C" per step. `before` and `after` are the points either side
+ *  where the line goes on there, so a piece meets the rest of its line
+ *  without a corner; at a real end the line runs straight on. Two points
+ *  with nothing either side are a straight line ("L"). `sp` separates the
+ *  commands (" " in the projected paths, "" in the track panel's). */
+export function smoothPiece(pts: Pt[], before: Pt | null, after: Pt | null, fmt: (p: Pt) => string, sp = ""): string {
+  if (pts.length === 0) return "";
+  let d = `M${sp}${fmt(pts[0])}`;
+  if (pts.length === 1) return d;
+  if (pts.length === 2 && !before && !after) return `${d}${sp}L${sp}${fmt(pts[1])}`;
+  for (let j = 0; j + 1 < pts.length; j++) {
+    const b = pts[j];
+    const c = pts[j + 1];
+    const a = j > 0 ? pts[j - 1] : (before ?? mirror(b, c));
+    const e = j + 2 < pts.length ? pts[j + 2] : (after ?? mirror(c, b));
+    const [c1, c2] = curveControls(a, b, c, e);
+    d += `${sp}C${sp}${fmt(c1)} ${fmt(c2)} ${fmt(c)}`;
+  }
+  return d;
+}
+
+const fmt1 = (q: Pt) => `${q[0].toFixed(1)} ${q[1].toFixed(1)}`;
+
 /** A lap's line over a sample range (to may pass n; `to` < 0 is the last
- *  sample), every `step`th sample, wrapping across the line. A point with no
- *  position (NaN) leaves a gap, and so does a step marked in `cut` anywhere
- *  between two drawn samples (lineCheck's CUT): the line never runs straight
- *  across a stretch the file does not have. */
+ *  sample), every `step`th sample, wrapping across the line, drawn as a
+ *  smooth curve through the samples (smoothPiece). A point with no position
+ *  (NaN) leaves a gap, and so does a step marked in `cut` anywhere between two
+ *  drawn samples (lineCheck's CUT and STALL): the line never runs across a
+ *  stretch the file does not have. */
 export function brokenPath(
   p: Projection,
   line: { x: number[]; y: number[]; cut?: boolean[] },
@@ -118,36 +173,42 @@ export function brokenPath(
   step = 2,
 ): string {
   const n = line.x.length;
+  if (n === 0) return "";
   const end = to < 0 ? n - 1 : to;
-  let d = "";
-  let open = false;
-  let prev = from;
-  for (let i = from; i <= end; i += step) {
+  const ok = (i: number) => {
     const k = wrapAt(i, n);
-    const x = line.x[k];
-    const y = line.y[k];
-    if (!Number.isFinite(x) || !Number.isFinite(y)) {
-      open = false;
-      continue;
+    return Number.isFinite(line.x[k]) && Number.isFinite(line.y[k]);
+  };
+  // Sample i to the next one is drawn: both placed, no cut between.
+  const joined = (i: number) => {
+    if (!ok(i) || !ok(i + step)) return false;
+    if (line.cut) for (let m = i; m < i + step; m++) if (line.cut[wrapAt(m, n)]) return false;
+    return true;
+  };
+  const at = (i: number): Pt => {
+    const k = wrapAt(i, n);
+    return [p.X(line.x[k]), p.Y(line.y[k])];
+  };
+  const pieces: string[] = [];
+  for (let i = from; i <= end; i += step) {
+    if (!ok(i)) continue;
+    const start = i;
+    const pts: Pt[] = [at(i)];
+    while (i + step <= end && joined(i)) {
+      i += step;
+      pts.push(at(i));
     }
-    if (open && line.cut) {
-      for (let j = prev; j < i; j++) {
-        if (line.cut[wrapAt(j, n)]) {
-          open = false;
-          break;
-        }
-      }
-    }
-    const xy = `${p.X(x).toFixed(1)} ${p.Y(y).toFixed(1)}`;
-    d += open ? ` L ${xy}` : `${d ? " " : ""}M ${xy}`;
-    open = true;
-    prev = i;
+    const before = start === from && joined(start - step) ? at(start - step) : null;
+    const after = i + step > end && joined(i) ? at(i + step) : null;
+    pieces.push(smoothPiece(pts, before, after, fmt1, " "));
   }
-  return d;
+  return pieces.join(" ");
 }
 
-/** The steps a lap's line is cut at in a sample range, each a straight line
- *  between its two measured ends, as one path: drawn dashed. */
+/** The steps a lap's line is cut at in a sample range, as one path: drawn
+ *  dashed. A lone cut (lineCheck's CUT) is a straight line between its two
+ *  measured ends, never pretending to know the way the car went; a join
+ *  (STALL, a run of cut steps) is the smooth curve through its points. */
 export function cutLinks(
   p: Projection,
   line: { x: number[]; y: number[]; cut?: boolean[] },
@@ -155,18 +216,56 @@ export function cutLinks(
   to = -1,
 ): string {
   if (!line.cut) return "";
+  const cut = line.cut;
   const n = line.x.length;
   const end = to < 0 ? n - 1 : to;
-  let d = "";
-  for (let i = from; i < end; i++) {
+  const ok = (i: number) => {
     const k = wrapAt(i, n);
-    if (!line.cut[k]) continue;
-    const j = wrapAt(i + 1, n);
-    const pts = [line.x[k], line.y[k], line.x[j], line.y[j]];
-    if (!pts.every(Number.isFinite)) continue;
-    d += `${d ? " " : ""}M ${p.X(pts[0]).toFixed(1)} ${p.Y(pts[1]).toFixed(1)} L ${p.X(pts[2]).toFixed(1)} ${p.Y(pts[3]).toFixed(1)}`;
+    return Number.isFinite(line.x[k]) && Number.isFinite(line.y[k]);
+  };
+  const at = (i: number): Pt => {
+    const k = wrapAt(i, n);
+    return [p.X(line.x[k]), p.Y(line.y[k])];
+  };
+  return bridgeRuns(cut, n, from, end, ok, at, fmt1, " ").join(" ");
+}
+
+/** The runs of cut steps from `from` (inclusive) up to `end` (exclusive),
+ *  each drawn as one piece (see cutLinks). Shared with the track panel. */
+export function bridgeRuns(
+  cut: boolean[],
+  n: number,
+  from: number,
+  end: number,
+  ok: (i: number) => boolean,
+  at: (i: number) => Pt,
+  fmt: (p: Pt) => string,
+  sp: string,
+): string[] {
+  const isCut = (i: number) => cut[wrapAt(i, n)];
+  const pieces: string[] = [];
+  for (let i = from; i < end; i++) {
+    if (!isCut(i)) continue;
+    let j = i;
+    while (j + 1 < end && isCut(j + 1)) j++;
+    const pts: Pt[] = [];
+    let placed = true;
+    for (let m = i; m <= j + 1; m++) {
+      if (!ok(m)) {
+        placed = false;
+        break;
+      }
+      pts.push(at(m));
+    }
+    if (placed) {
+      const long = j > i;
+      const before = long && !isCut(i - 1) && ok(i - 1) ? at(i - 1) : null;
+      const after = long && !isCut(j + 1) && ok(j + 2) ? at(j + 2) : null;
+      pieces.push(smoothPiece(pts, before, after, fmt, sp));
+    }
+    i = j;
   }
-  return d;
+  return pieces;
 }
 
 /** An "M x y L x y ..." path over a sample range, wrapping across the line. */

@@ -23,7 +23,8 @@
  * Under the map, the road across at the cursor: its edges, where each clean
  * lap's car was, and laps A and B, with the room lap B left to the widest
  * clean lap either side. Every position is measured except the dashed
- * edges, and the panel says which is which.
+ * edges and a lap's dotted stretches (lineCheck's CUT and STALL), and the
+ * panel says which is which.
  *
  * On the road, what the sim said was under the middle of the car: kerbs
  * where it rode one, dots where it crossed the white line at an edge, and a
@@ -415,6 +416,7 @@ export default function TrackPanel() {
         <Fine width={360}>
           <TrackNote
             clean={built.clean}
+            gaps={cutA !== "" || cutB !== ""}
             road={road}
             sessions={bundle.trackBoundary?.sessions_contributed ?? 1}
             surface={{
@@ -773,11 +775,14 @@ interface SurfaceSummary {
 
 function TrackNote({
   clean,
+  gaps,
   road,
   sessions,
   surface,
 }: {
   clean: number;
+  /** Lap A or B has a stretch the file does not record (a jump or a spin). */
+  gaps: boolean;
   road: ReturnType<typeof buildRoad> & object;
   sessions: number;
   surface: SurfaceSummary;
@@ -802,6 +807,11 @@ function TrackNote({
         Where your line touches neither edge, such as a chicane taken straight, only the assumption places the
         road and it can be several metres out. No map data comes from outside your files. The darker band is the
         middle 80% of your clean laps, a car wide.
+      </p>
+      <p style={{ margin: "8px 0 0" }}>
+        Each lap&apos;s line is a smooth curve through its recorded points.
+        {gaps &&
+          " Dotted is not recorded: straight where the car moved further than lap distance did, curved where it spun (lap distance stalled while it turned), joining the points either side. Nothing is measured off a dotted stretch."}
       </p>
       <p style={{ margin: "8px 0 0" }}>
         {surface.laps > 0 ? (

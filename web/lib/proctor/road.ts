@@ -68,6 +68,7 @@
  * of it). It is never an outline of the real circuit; no map data comes from
  * outside the files. */
 
+import { LINE_SPIKE, LINE_STALL } from "@/lib/proctor/lineCheck";
 import type { TrackBoundary } from "@/lib/proctor/types";
 
 /** Half a car's width, metres: ASSUMED, the same for every car (GT3 cars are
@@ -123,6 +124,9 @@ const M_PER_DEG = 111320;
 export interface RoadLap {
   lat_gps: number[];
   lon_gps: number[];
+  /** lineCheck's codes: a point it moved (a spike put back, a spin joined)
+   *  is not where the car was, so the road is not built from it. */
+  line_faults?: number[];
 }
 
 export interface Road {
@@ -179,10 +183,16 @@ export function buildRoad(
   for (const l of use) {
     const x = new Array<number>(n);
     const y = new Array<number>(n);
+    const moved = l.line_faults?.length === n ? l.line_faults : null;
     for (let i = 0; i < n; i++) {
       const la = l.lat_gps[i];
       const lo = l.lon_gps[i];
-      const ok = Number.isFinite(la) && Number.isFinite(lo) && la !== 0 && lo !== 0;
+      const ok =
+        Number.isFinite(la) &&
+        Number.isFinite(lo) &&
+        la !== 0 &&
+        lo !== 0 &&
+        !(moved && (moved[i] === LINE_SPIKE || moved[i] === LINE_STALL));
       x[i] = ok ? (lo - origin.lon) * kx : NaN;
       y[i] = ok ? (la - origin.lat) * M_PER_DEG : NaN;
     }

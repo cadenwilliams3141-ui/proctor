@@ -275,6 +275,10 @@ async function run(fn) {
   } catch (e) {
     failure = e;
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "failure.png") }).catch(() => {});
+    // A page left open after a failure keeps its 3D views drawing, and every
+    // page shares the one software GPU: on 2026-12-18 one stuck page timed out
+    // the three tests after it. Close it so a failure stays one failure.
+    await page?.context().close().catch(() => {});
   }
   // A step that could not run (a button that never appeared) usually has its
   // cause among the problems seen before it: report both.
@@ -543,9 +547,11 @@ async function walk() {
       }),
     ),
   );
-  await page.reload({ waitUntil: "networkidle" });
-  await rail("Rig").click();
-  await page.getByText("Worked out from your rig").waitFor({ timeout: 20_000 });
+  // Straight to the Rig screen by its address: a reload lands on the screen
+  // before it (Anatomy), and clicking away while its car is still loading
+  // once stalled CI's software GPU past the click's 30 s.
+  await page.goto(`${BASE}/?screen=rig`, { waitUntil: "networkidle" });
+  await page.getByText("Worked out from your rig").waitFor({ timeout: 30_000 });
   for (const row of ["Field of view", "Side screens", "Pixels per frame", "Frame rate vs refresh"]) {
     const value = await page.locator(".rh-row", { hasText: row }).first().locator(".rh-value").innerText();
     if (!/\d/.test(value)) problems.push(`[${step}] "${row}" shows no figure (${value})`);

@@ -2479,6 +2479,10 @@ include latency, spikes, etc."
   the captions jumped. The scene now updates world matrices before it measures.
 - The fixture's out lap has a real one-tick throttle blip (its throttle is built from speed's
   gradient); the detector is right to report it.
+- CI's first smoke run on f90cd1d stalled at the new step: reloading onto Anatomy and clicking Rig
+  while the car was still loading held the click past 30 s on the software GPU, and the stuck page
+  then timed out the three tests after it. A re-run passed, and it passes here on two cores too. The
+  step now opens Rig by its address, and a failed test closes its page so one failure stays one.
 
 **Checked**
 - Parser 246 pass, 7 golden skip (253 collected; +20: 19 rig health, 1 check line). Render-service
@@ -2495,5 +2499,5 @@ include latency, spikes, etc."
 
 **Next**
 - A real file through `check_ibt.py` to see which rig channels it carries.
-- Commit and push the branch; main on the driver's word.
+- Main on the driver's word.
 

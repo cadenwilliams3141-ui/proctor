@@ -9,6 +9,7 @@ import {
   PRESET_IDS,
   MAX_NAME,
   MAX_SAVED,
+  OLD_PRESETS,
   ROWS,
   addPanel,
   anyOverlap,
@@ -22,6 +23,7 @@ import {
   readLayouts,
   readSaved,
   removePanel,
+  renewed,
   renameLayout,
   renameProblem,
   resizePanel,
@@ -32,10 +34,16 @@ import {
   toLayouts,
   toSaved,
   type Item,
+  type PresetId,
   type SavedLayout,
   STACK_MIN_PX,
   stackLayout,
 } from "./workspace";
+
+/* The presets as they were with the Corner by corner tabs in them (until
+   2026-12-18): the moving and resizing tests below were written against these
+   five-panel arrangements, and still read them. */
+const old = (id: PresetId): Item[] => OLD_PRESETS[id].map((it) => ({ ...it }));
 
 const overlap = (a: Item, b: Item) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
@@ -58,6 +66,24 @@ describe("presets", () => {
     for (const id of PRESET_IDS) expect(PRESETS[id].items.some((it) => it.i === "car")).toBe(false);
   });
 
+  it("leaves the Corner by corner tabs out of every preset, now each pillar has a page", () => {
+    for (const id of PRESET_IDS) expect(PRESETS[id].items.some((it) => it.i === "tabs")).toBe(false);
+  });
+
+  it("opens an untouched old preset kept in the browser as the preset it was", () => {
+    for (const id of PRESET_IDS) {
+      expect(renewed(old(id))).toEqual(PRESETS[id].items);
+      expect(readSaved(toSaved([...old(id)].reverse()))).toEqual(PRESETS[id].items);
+    }
+  });
+
+  it("keeps a layout the driver changed, tabs and all", () => {
+    const mine = old("track");
+    mine[3] = { ...mine[3], h: mine[3].h - 1 };
+    expect(renewed(mine)).toBe(mine);
+    expect(readSaved(toSaved(mine))).toEqual(mine);
+  });
+
   it("hands out copies, so a grid that moves a panel cannot move the preset", () => {
     const a = presetItems("track");
     a[0].x = 5;
@@ -67,7 +93,7 @@ describe("presets", () => {
   it("knows a preset by its cells, in any order, and a moved panel as the driver's own", () => {
     expect(presetOf([...presetItems("traces")].reverse())).toBe("traces");
     const moved = presetItems("track");
-    moved[3] = { ...moved[3], h: moved[3].h - 1 };
+    moved[2] = { ...moved[2], h: moved[2].h - 1 };
     expect(presetOf(moved)).toBeNull();
   });
 });
@@ -124,7 +150,7 @@ describe("adding and removing panels", () => {
   });
 
   it("shrinks a panel to its smallest to fit a gap too small for its own size", () => {
-    const items = removePanel(presetItems("traces"), "laps");
+    const items = removePanel(old("traces"), "laps");
     const got = addPanel(items, "car");
     expect(got.at(-1)).toEqual({ i: "car", x: 9, y: 14, w: PANELS.car.minW, h: PANELS.car.minH });
   });
@@ -146,7 +172,7 @@ describe("adding and removing panels", () => {
 
   it("removes only the panel asked for", () => {
     const got = removePanel(presetItems("traces"), "map");
-    expect(got.map((it) => it.i)).toEqual(["traces", "card", "tabs", "laps"]);
+    expect(got.map((it) => it.i)).toEqual(["traces", "card", "laps"]);
   });
 
   it("can add every panel to an empty screen", () => {
@@ -170,10 +196,10 @@ const tiled = (items: Item[]) => {
 describe("dropping a panel", () => {
   it("swaps places and sizes with the panel it is dropped on", () => {
     // Track first: Laps (8,15 4x9) dragged left so its middle is over the tabs.
-    const got = dropPanel(presetItems("track"), "laps", 2, 15);
+    const got = dropPanel(old("track"), "laps", 2, 15);
     expect(at(got, "laps")).toEqual({ i: "laps", x: 0, y: 13, w: 8, h: 11 });
     expect(at(got, "tabs")).toEqual({ i: "tabs", x: 8, y: 15, w: 4, h: 9 });
-    expect(at(got, "map")).toEqual(at(presetItems("track"), "map"));
+    expect(at(got, "map")).toEqual(at(old("track"), "map"));
     tiled(got);
   });
 
@@ -205,14 +231,14 @@ describe("dropping a panel", () => {
 describe("resizing a panel", () => {
   it("moves the edge it shares, and the panel beside it gives the room", () => {
     // Track first: widen the map by one; the card, beside it, narrows by one.
-    const got = resizePanel(presetItems("track"), "map", 9, 13);
+    const got = resizePanel(old("track"), "map", 9, 13);
     expect(at(got, "map")).toEqual({ i: "map", x: 0, y: 0, w: 9, h: 13 });
     expect(at(got, "card")).toEqual({ i: "card", x: 9, y: 0, w: 3, h: 15 });
     tiled(got);
   });
 
   it("and takes the room back when it shrinks", () => {
-    const got = resizePanel(presetItems("track"), "map", 8, 10);
+    const got = resizePanel(old("track"), "map", 8, 10);
     expect(at(got, "map").h).toBe(10);
     expect(at(got, "tabs")).toEqual({ i: "tabs", x: 0, y: 10, w: 8, h: 14 });
     tiled(got);
@@ -220,24 +246,26 @@ describe("resizing a panel", () => {
 
   it("stops at a neighbour's smallest size rather than refuse the whole resize", () => {
     // The card narrows no further than 3, so the map widens by one, not four.
-    const got = resizePanel(presetItems("track"), "map", 12, 13);
+    const got = resizePanel(old("track"), "map", 12, 13);
     expect(at(got, "map").w).toBe(9);
     expect(at(got, "card").w).toBe(PANELS.card.minW);
     tiled(got);
   });
 
   it("does not grow past the bottom of the screen", () => {
-    const got = resizePanel(presetItems("track"), "tabs", 8, 30);
-    expect(at(got, "tabs")).toEqual(at(presetItems("track"), "tabs"));
+    const got = resizePanel(old("track"), "tabs", 8, 30);
+    expect(at(got, "tabs")).toEqual(at(old("track"), "tabs"));
+    const now = resizePanel(presetItems("track"), "laps", 4, 30);
+    expect(at(now, "laps")).toEqual(at(presetItems("track"), "laps"));
   });
 
   it("stops before a panel it does not share an edge with", () => {
     // Traces first: the card grows right into the tabs, which it shares an
     // edge with, and they narrow; the laps past them are not touched.
-    const got = resizePanel(presetItems("traces"), "card", 6, 10);
+    const got = resizePanel(old("traces"), "card", 6, 10);
     expect(at(got, "card").w).toBe(5);
     expect(at(got, "tabs")).toEqual({ i: "tabs", x: 5, y: 14, w: 4, h: 10 });
-    expect(at(got, "laps")).toEqual(at(presetItems("traces"), "laps"));
+    expect(at(got, "laps")).toEqual(at(old("traces"), "laps"));
     tiled(got);
   });
 });
@@ -386,7 +414,7 @@ describe("stackLayout (a phone's single column)", () => {
   const items = PRESETS.track.items;
 
   it("keeps the grid's reading order: top to bottom, then left to right", () => {
-    expect(stackLayout(items, 700).map((p) => p.id)).toEqual(["map", "card", "tabs", "laps"]);
+    expect(stackLayout(items, 700).map((p) => p.id)).toEqual(["map", "card", "laps"]);
   });
 
   it("keeps every panel between the floor and most of the screen", () => {

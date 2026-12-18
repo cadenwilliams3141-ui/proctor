@@ -11,6 +11,13 @@ export const SCREENS: Screen[] = ["sessions", "lap", "rig", "anatomy"];
 export type LapTab = "braking" | "steering" | "throttle" | "line" | "grip";
 export const LAP_TABS: LapTab[] = ["braking", "steering", "throttle", "line", "grip"];
 
+/** The Lap screen's pages (2026-12-18): the overview (the card, the map, the
+ *  laps and whatever panels the driver arranged), then one page per pillar,
+ *  MoTeC-style traces built on that pillar's own input
+ *  (components/proctor/lap/TracePage.tsx). */
+export type LapPage = "overview" | LapTab;
+export const LAP_PAGES: LapPage[] = ["overview", ...LAP_TABS];
+
 /** The Throttle tab's three views: the pedal, the engine's revs, the gear. */
 export type ThrottleView = "throttle" | "rpm" | "gears";
 export const THROTTLE_VIEWS: ThrottleView[] = ["throttle", "rpm", "gears"];

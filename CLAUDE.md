@@ -79,11 +79,11 @@ copy the repo entries across, and restore the old wording (`git show 3b3625f:CLA
   the header, core channels, laps, grid, modules, JSON and the golden numbers, and exits 1 on a FAIL.
 - If you change the parser or a module, RE-RUN `cd parser && python -m pytest tests -q`
   (**207 collected: 200 pass, 7 golden skip** without the .ibt fixtures on the machine) AND
-  `cd web && npx vitest run` (**643 tests**). If you touch /render-service, also
+  `cd web && npx vitest run` (**674 tests**). If you touch /render-service, also
   `cd render-service && PYTHONPATH=../parser python -m pytest tests -q` (**79 pass**; needs
   render-service/requirements.txt installed, psycopg included). If you touch /uploader, also
   `cd uploader && python -m pytest tests -q` (**17 pass**; needs requests and watchdog).
-  If you touch a screen, CI's `web (browser smoke)` job opens every screen, panel, tab and session
+  If you touch a screen, CI's `web (browser smoke)` job opens every screen, panel, tab, page and session
   shape in Chromium and fails on any page error, 5xx, stuck "Reading…", empty panel or panel that scrolls sideways. It also opens
   the app on two phones and a tablet, and fails on anything past the right edge, a panel that cannot be
   scrolled to, text printed over text, or layout buttons cut off. A third test checks the address

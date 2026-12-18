@@ -362,7 +362,9 @@ export default function LapTraces({
                 return (
                   <g key={k}>
                     <rect x={x0} y={plotTop} width={Math.max(0, x1 - x0)} height={plotBottom - plotTop} fill={inkA(on ? 0.075 : 0.03)} />
-                    {band.labelled && (
+                    {/* No name for a corner that ends before the view starts:
+                        held at the edge, the names piled up there. */}
+                    {band.labelled && x1 > GUTTER + 14 && (
                       <text
                         x={Math.max(GUTTER + 2, x0 + 2)}
                         y={11}

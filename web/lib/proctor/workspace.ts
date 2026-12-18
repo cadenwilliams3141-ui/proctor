@@ -90,7 +90,7 @@ export const PANELS: Record<PanelId, PanelSpec> = {
   },
   car: {
     title: "Car",
-    blurb: "the 3D car; each system opens its tab",
+    blurb: "the 3D car; each system opens its page",
     w: 4,
     h: 9,
     minW: 3,
@@ -139,10 +139,9 @@ export const PRESETS: Record<PresetId, { label: string; short: string; blurb: st
   track: {
     label: "Track first",
     short: "Track",
-    blurb: "a big map with the tabs under it; the card and laps down the right",
+    blurb: "a big map; the card and laps down the right",
     items: [
-      { i: "map", x: 0, y: 0, w: 8, h: 13 },
-      { i: "tabs", x: 0, y: 13, w: 8, h: 11 },
+      { i: "map", x: 0, y: 0, w: 8, h: 24 },
       { i: "card", x: 8, y: 0, w: 4, h: 15 },
       { i: "laps", x: 8, y: 15, w: 4, h: 9 },
     ],
@@ -150,26 +149,51 @@ export const PRESETS: Record<PresetId, { label: string; short: string; blurb: st
   traces: {
     label: "Traces first",
     short: "Traces",
-    blurb: "the whole lap across the top beside the map; the card, tabs and laps under them",
+    blurb: "the whole lap across the top beside the map; the card and laps under them",
     items: [
       { i: "traces", x: 0, y: 0, w: 8, h: 14 },
       { i: "map", x: 8, y: 0, w: 4, h: 14 },
-      { i: "card", x: 0, y: 14, w: 4, h: 10 },
-      { i: "tabs", x: 4, y: 14, w: 5, h: 10 },
-      { i: "laps", x: 9, y: 14, w: 3, h: 10 },
+      { i: "card", x: 0, y: 14, w: 8, h: 10 },
+      { i: "laps", x: 8, y: 14, w: 4, h: 10 },
     ],
   },
   road: {
     label: "Road first",
     short: "Road",
-    blurb: "the road at true scale with the tabs under it; the card and laps down the right",
+    blurb: "the road at true scale; the card and laps down the right",
     items: [
-      { i: "road", x: 0, y: 0, w: 8, h: 15 },
-      { i: "tabs", x: 0, y: 15, w: 8, h: 9 },
+      { i: "road", x: 0, y: 0, w: 8, h: 24 },
       { i: "card", x: 8, y: 0, w: 4, h: 13 },
       { i: "laps", x: 8, y: 13, w: 4, h: 11 },
     ],
   },
+};
+
+/* The presets as they were until 2026-12-18, each with the Corner by corner
+   tabs in it. The pillars have pages of their own now (TracePage), so the
+   presets leave the tabs out. A layout kept in the browser that is exactly
+   one of these, untouched, was never the driver's own arrangement, and opens
+   as the preset it was; one the driver changed is theirs and is kept. */
+export const OLD_PRESETS: Record<PresetId, Item[]> = {
+  track: [
+    { i: "map", x: 0, y: 0, w: 8, h: 13 },
+    { i: "tabs", x: 0, y: 13, w: 8, h: 11 },
+    { i: "card", x: 8, y: 0, w: 4, h: 15 },
+    { i: "laps", x: 8, y: 15, w: 4, h: 9 },
+  ],
+  traces: [
+    { i: "traces", x: 0, y: 0, w: 8, h: 14 },
+    { i: "map", x: 8, y: 0, w: 4, h: 14 },
+    { i: "card", x: 0, y: 14, w: 4, h: 10 },
+    { i: "tabs", x: 4, y: 14, w: 5, h: 10 },
+    { i: "laps", x: 9, y: 14, w: 3, h: 10 },
+  ],
+  road: [
+    { i: "road", x: 0, y: 0, w: 8, h: 15 },
+    { i: "tabs", x: 0, y: 15, w: 8, h: 9 },
+    { i: "card", x: 8, y: 0, w: 4, h: 13 },
+    { i: "laps", x: 8, y: 13, w: 4, h: 11 },
+  ],
 };
 
 export const DEFAULT_PRESET: PresetId = "track";
@@ -216,18 +240,25 @@ export function cleanItems(raw: unknown): Item[] | null {
 }
 
 /** The layout stored in the browser, or the default preset when there is none,
- *  it does not read, or two of its panels sit on top of each other. */
+ *  it does not read, or two of its panels sit on top of each other. A stored
+ *  old preset, untouched, is the preset as it is now (OLD_PRESETS). */
 export function readSaved(raw: string | null): Item[] {
   if (raw) {
     try {
       const parsed = JSON.parse(raw) as unknown;
       const items = cleanItems((parsed as { items?: unknown } | null)?.items);
-      if (items && !anyOverlap(items)) return items;
+      if (items && !anyOverlap(items)) return renewed(items);
     } catch {
       // A layout that is not JSON is no layout; fall through to the preset.
     }
   }
   return presetItems(DEFAULT_PRESET);
+}
+
+/** An untouched old preset as the preset is now; anything else as it is. */
+export function renewed(items: Item[]): Item[] {
+  const old = PRESET_IDS.find((p) => sameItems(OLD_PRESETS[p], items));
+  return old ? presetItems(old) : items;
 }
 
 /** What is written to the browser. */

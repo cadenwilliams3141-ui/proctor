@@ -42,12 +42,14 @@ import { isUsable } from "@/lib/proctor/types";
 import { loadedFor, type Loaded } from "@/lib/proctor/loaded";
 import { SETUP_COOKIE, SETUP_DONE, SETUP_PARAM, type SetupStep } from "@/lib/setup";
 
-import type { LapTab, Screen, ThrottleView } from "@/lib/proctor/screens";
+import type { LapPage, LapTab, Screen, ThrottleView } from "@/lib/proctor/screens";
 
 export {
+  LAP_PAGES,
   LAP_TABS,
   SCREENS,
   THROTTLE_VIEWS,
+  type LapPage,
   type LapTab,
   type Screen,
   type ThrottleView,
@@ -60,6 +62,10 @@ export interface ProctorState {
    *  just drove is the one they came to look at. */
   sessionId: string;
   screen: Screen;
+  /** The Lap screen's page: the overview, or one pillar's traces (2026-12-18). */
+  page: LapPage;
+  /** The Corner by corner panel's tab. Opening a pillar's page moves it to
+   *  that pillar too, so the panel follows where the driver went looking. */
   tab: LapTab;
   /** Which of the Throttle tab's views is showing. Kept here, not in the tab,
    *  because the car picker opens it: the engine is RPM, the gearbox Gears. */
@@ -100,6 +106,9 @@ type Action =
   /* A tab, and optionally the corner to look at in it: a report-card row
      opens its tab on the corner its sentence is about. */
   | { t: "tab"; tab: LapTab; corner?: number | null; view?: ThrottleView; at?: number }
+  /* A page of the Lap screen, and optionally the corner to look at on it: a
+     report-card row opens its pillar's page on the corner it is about. */
+  | { t: "page"; page: LapPage; corner?: number | null; at?: number }
   | { t: "throttleView"; view: ThrottleView }
   | { t: "lapA"; lap: number }
   | { t: "lapB"; lap: number }
@@ -161,6 +170,15 @@ function reducer(s: ProctorState, a: Action): ProctorState {
         selCorner: a.corner !== undefined ? a.corner : s.selCorner,
         cursor: a.at ?? s.cursor,
       };
+    case "page":
+      // Like a tab: the laps, cursor and corner stay unless a corner was named.
+      return {
+        ...s,
+        page: a.page,
+        tab: a.page === "overview" ? s.tab : a.page,
+        selCorner: a.corner !== undefined ? a.corner : s.selCorner,
+        cursor: a.at ?? s.cursor,
+      };
     case "throttleView":
       return { ...s, throttleView: a.view };
     /* Picking a lap that is already in the other slot SWAPS them rather than
@@ -198,18 +216,19 @@ function reducer(s: ProctorState, a: Action): ProctorState {
       // effect runs again and puts back the ones the address names.
       const laps = { lapA: null, lapB: null, against: null, selCorner: null };
       const base = id === s.sessionId ? { ...s, ...laps } : { ...s, ...laps, sessionId: id, stretch: null };
-      return { ...base, screen: a.addr.screen, tab: a.addr.tab, setup: null };
+      return { ...base, screen: a.addr.screen, page: a.addr.page, tab: a.addr.tab, setup: null };
     }
     default:
       return s;
   }
 }
 
-const PLAIN_ADDRESS: Address = { screen: "lap", tab: "braking", session: null, a: null, b: null, vs: null };
+const PLAIN_ADDRESS: Address = { screen: "lap", page: "overview", tab: "braking", session: null, a: null, b: null, vs: null };
 
 const INITIAL: ProctorState = {
   sessionId: "latest",
   screen: "lap",
+  page: "overview",
   tab: "braking",
   throttleView: "throttle",
   lapA: null,
@@ -291,6 +310,7 @@ export function ProctorProvider({
     ...INITIAL,
     sessionId: address.session ?? "latest",
     screen: initialSetup === "rig" ? "rig" : address.screen,
+    page: address.page,
     tab: address.tab,
     setup: initialSetup,
   });
@@ -358,9 +378,9 @@ export function ProctorProvider({
     }
   }, [opening, bundle, state.lapA]);
 
-  /* The address bar follows the screen, tab, session and laps
-     (lib/proctor/address.ts). A new screen or session is a step the back
-     button undoes; a new tab or lap replaces the entry. The laps, and the
+  /* The address bar follows the screen, page, tab, session and laps
+     (lib/proctor/address.ts). A new screen, page or session is a step the
+     back button undoes; a new tab or lap replaces the entry. The laps, and the
      session they belong to, are written only once they are not the ones the
      session opens on: a plain visit keeps a plain address. */
   const openedId = bundle ? String(bundle.session.id) : null;
@@ -375,13 +395,14 @@ export function ProctorProvider({
     const session = state.sessionId !== "latest" ? state.sessionId : moved ? openedId : null;
     return {
       screen: state.screen,
+      page: state.page,
       tab: state.tab,
       session,
       a: moved ? state.lapA : null,
       b: moved ? state.lapB : null,
       vs,
     };
-  }, [state.screen, state.tab, state.sessionId, state.lapA, state.lapB, state.against, opening, openedId]);
+  }, [state.screen, state.page, state.tab, state.sessionId, state.lapA, state.lapB, state.against, opening, openedId]);
   const written = useRef<Address>(address);
   useEffect(() => {
     // Laps still to be put back from the address for the session on its way

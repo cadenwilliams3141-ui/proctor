@@ -5,7 +5,7 @@
  * Since the 2026-12-12 workspace it also carries what the lap column used to:
  * which session is open (circuit, car, session type, lap count, and the tire
  * wear tag that travels with the session onto every view of it). On the Lap
- * screen it holds the layout controls too: the two preset layouts, the
+ * screen's overview it holds the layout controls too: the two preset layouts, the
  * layouts the driver has named (2026-12-14) with the Save menu that keeps,
  * renames and deletes them, and the Panels menu that shows and hides each
  * panel. */
@@ -45,11 +45,14 @@ export default function TopBar() {
   const { state, bundle } = useProctor();
   const meta = TITLE[state.screen];
   const session = NAMES_SESSION.has(state.screen) ? bundle?.session ?? null : null;
+  // The layout controls arrange the overview's panels; a pillar's page has
+  // none to arrange.
+  const layout = state.screen === "lap" && state.page === "overview" && bundle != null;
 
   return (
     <header
       className="topbar"
-      data-controls={state.screen === "lap" && bundle ? "layout" : "none"}
+      data-controls={layout ? "layout" : "none"}
       style={{
         height: 46,
         flex: "none",
@@ -102,7 +105,7 @@ export default function TopBar() {
         )}
       </div>
       <span className="tb-spacer" style={{ flex: 1 }} />
-      {state.screen === "lap" && bundle && <LayoutControls />}
+      {layout && <LayoutControls />}
       <StintWatch />
     </header>
   );

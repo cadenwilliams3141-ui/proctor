@@ -167,6 +167,14 @@ async function check(label) {
 }
 
 const rail = (label) => page.getByRole("navigation", { name: "Screens" }).getByRole("button", { name: label, exact: true });
+/** The Lap screen's page bar (2026-12-18): Overview, then a page per pillar. */
+const pageTab = (name) => page.getByRole("tablist", { name: "Pages" }).getByRole("tab", { name: new RegExp(name, "i") });
+
+/** A pillar's page shows its traces: an SVG with lines in it, not a blank. */
+async function tracesDrawn(label) {
+  const lines = await page.locator('svg[aria-label="Traces against distance"] path').count();
+  if (lines === 0) problems.push(`[${label}] the page drew no traces`);
+}
 
 beforeAll(async () => {
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
@@ -253,12 +261,51 @@ async function walk() {
   const open = await page.$$eval(".ws-panel", (ps) => ps.map((p) => p.getAttribute("data-panel")));
   expect(open.sort()).toEqual([...PANEL_IDS].sort());
 
-  // The five pillar tabs.
+  // The Corner by corner panel's five tabs.
+  const pillars = page.locator('section[aria-label="Pillars"]');
   for (const tab of LAP_TABS) {
     step = `choosing tab ${tab}`;
-    await page.getByRole("tab", { name: new RegExp(tab, "i") }).first().click();
+    await pillars.getByRole("tab", { name: new RegExp(tab, "i") }).click();
     await check(`tab ${tab}`);
   }
+
+  // Each pillar's page (2026-12-18).
+  for (const tab of LAP_TABS) {
+    step = `opening the ${tab} page`;
+    await pageTab(tab).click();
+    await check(`page ${tab}`);
+    await tracesDrawn(`page ${tab}`);
+  }
+  // On one page: zoom to a corner, add every channel there is, drag across
+  // the traces to zoom, and read the stretch on screen.
+  step = "braking page: a corner";
+  await pageTab("braking").click();
+  const corner = page.getByRole("group", { name: "Corners" }).getByRole("button");
+  if ((await corner.count()) > 0) await corner.first().click();
+  await check("braking page, zoomed to a corner");
+  step = "braking page: every channel";
+  await page.getByRole("button", { name: /^Channels/ }).click();
+  const chans = page.getByRole("dialog", { name: "Channels" }).locator('input[type="checkbox"]');
+  for (let k = 0; k < (await chans.count()); k++) {
+    const box = chans.nth(k);
+    if ((await box.isEnabled()) && !(await box.isChecked())) await box.check();
+  }
+  await page.keyboard.press("Escape");
+  await check("braking page, every channel");
+  await tracesDrawn("braking page, every channel");
+  step = "braking page: drag to zoom, then read the stretch";
+  const whole = page.getByRole("button", { name: "Whole lap" });
+  if ((await whole.count()) > 0) await whole.click();
+  const box = await page.locator('svg[aria-label="Traces against distance"]').boundingBox();
+  await page.mouse.move(box.x + box.width * 0.3, box.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.45, box.y + 60, { steps: 5 });
+  await page.mouse.up();
+  await page.getByRole("button", { name: "Read this stretch" }).click();
+  await check("braking page, a stretch read");
+  step = "back to the overview";
+  await pageTab("overview").click();
+  await check("overview again");
 
   // Another lap as B: the first selectable row that is not already A or B.
   const rows = page.locator('section[aria-label="Laps"] button.lrow');
@@ -277,6 +324,16 @@ async function walk() {
     step = `opening session row ${k + 1}`;
     await page.locator("table.table tbody tr").nth(k).click();
     await check(`lap, session row ${k + 1} of ${ids.length}`);
+    // The two pages with a view beside their traces, on every shape of
+    // session that has pages at all (one with no complete lap has none).
+    if ((await page.getByRole("tablist", { name: "Pages" }).count()) > 0) {
+      for (const tab of ["line", "grip"]) {
+        step = `session row ${k + 1}: the ${tab} page`;
+        await pageTab(tab).click();
+        await check(`${tab} page, session row ${k + 1}`);
+      }
+      await pageTab("overview").click();
+    }
   }
 
   for (const s of ["Rig", "Anatomy"]) {
@@ -321,12 +378,24 @@ async function narrow() {
 
     // Each pillar tab at this width: a tab's two blocks side by side can
     // crush one to a word a line (the Grip tab's slip table, 2026-12-17).
+    const pillars = page.locator('section[aria-label="Pillars"]');
     for (const tab of LAP_TABS) {
       step = `${name}: choosing tab ${tab}`;
-      await page.getByRole("tab", { name: new RegExp(tab, "i") }).first().click();
+      await pillars.getByRole("tab", { name: new RegExp(tab, "i") }).click();
       await check(`${name}: tab ${tab}`);
       await fits(`${name}: tab ${tab}`);
     }
+
+    // Each pillar's page at this width: the Line and Grip pages put their
+    // side view on top of the traces.
+    for (const tab of LAP_TABS) {
+      step = `${name}: the ${tab} page`;
+      await pageTab(tab).click();
+      await check(`${name}: page ${tab}`);
+      await fits(`${name}: page ${tab}`);
+      await tracesDrawn(`${name}: page ${tab}`);
+    }
+    await pageTab("overview").click();
 
     for (const s of ["Sessions", "Rig", "Anatomy"]) {
       step = `${name}: going to ${s}`;
@@ -466,9 +535,9 @@ async function fits(label) {
 }
 
 /** The address bar (lib/proctor/address.ts): a plain visit keeps a plain
- *  address, the back button returns from another screen instead of leaving
- *  the app, and a link naming a session and two laps opens on those laps,
- *  through a reload too. */
+ *  address, the back button returns from another screen or page instead of
+ *  leaving the app, and a link naming a session, two laps and a page opens
+ *  there, through a reload too. */
 async function address() {
   step = "address: open";
   await openPage({ viewport: { width: 1440, height: 1000 } });
@@ -496,18 +565,24 @@ async function address() {
       Object.fromEntries(rows.map((r) => [r.getAttribute("data-slot"), Number(r.getAttribute("data-lap"))])),
     );
   for (const how of ["a link", "a reload"]) {
-    step = `address: two laps from ${how}`;
-    if (how === "a link") await page.goto(`${BASE}/?session=${s.id}&a=${a}&b=${b}&tab=grip`, { waitUntil: "networkidle" });
+    step = `address: a page from ${how}`;
+    if (how === "a link") await page.goto(`${BASE}/?session=${s.id}&a=${a}&b=${b}&page=grip`, { waitUntil: "networkidle" });
     else await page.reload({ waitUntil: "networkidle" });
-    await check(`address: laps from ${how}`);
-    const got = await slots();
-    if (got.A !== a || got.B !== b) problems.push(`[${step}] asked for laps ${a} and ${b}, opened on ${got.A} and ${got.B}`);
-    const tab = await page.getByRole("tab", { name: /grip/i }).first().getAttribute("aria-selected");
-    if (tab !== "true") problems.push(`[${step}] asked for the Grip tab, it is not the one open`);
+    await check(`address: the Grip page from ${how}`);
+    if ((await pageTab("grip").getAttribute("aria-selected")) !== "true")
+      problems.push(`[${step}] asked for the Grip page, it is not the one open`);
   }
-  step = "address: the 2 key picks the second tab, and the address follows";
+  step = "address: the 2 key opens the second page, and back returns from it";
   await page.keyboard.press("2");
-  await page.waitForURL(/[?&]tab=steering(&|$)/);
+  await page.waitForURL(/[?&]page=steering(&|$)/);
+  await page.goBack();
+  await page.waitForURL(/[?&]page=grip(&|$)/);
+  step = "address: 0 is the overview, on the laps the link named";
+  await page.keyboard.press("0");
+  await page.waitForURL((u) => !u.search.includes("page="));
+  await check("address: the overview");
+  const got = await slots();
+  if (got.A !== a || got.B !== b) problems.push(`[${step}] asked for laps ${a} and ${b}, opened on ${got.A} and ${got.B}`);
   step = "address: picking a lap writes it";
   const c = s.laps[2];
   await page.locator(`section[aria-label="Laps"] button[data-lap="${c}"]`).click();

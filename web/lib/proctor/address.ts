@@ -6,7 +6,10 @@
  * at a session. The address now carries where the driver is:
  *
  *   ?screen=sessions                 the screen (left out for the Lap screen)
- *   &tab=grip                        the Lap tab (left out for Braking)
+ *   &page=braking                    the Lap screen's page (left out for the
+ *                                    overview; 2026-12-18)
+ *   &tab=grip                        the Corner by corner panel's tab (left
+ *                                    out for Braking)
  *   &session=48                      the session, once one has been chosen
  *   &a=3&b=7                         the two laps, once they are not the ones
  *                                    the session opens on
@@ -21,13 +24,14 @@
  * Pure: the store (store.tsx) writes and reads it, the server page reads it
  * for the first render. Nothing here touches the window. */
 
-import { LAP_TABS, SCREENS, type LapTab, type Screen } from "@/lib/proctor/screens";
+import { LAP_PAGES, LAP_TABS, SCREENS, type LapPage, type LapTab, type Screen } from "@/lib/proctor/screens";
 
 /** Lap A from outside the open session. */
 export type AddressVs = { kind: "ideal" } | { kind: "lap"; session: string; lap: number };
 
 export interface Address {
   screen: Screen;
+  page: LapPage;
   tab: LapTab;
   /** null: the newest session. */
   session: string | null;
@@ -37,6 +41,7 @@ export interface Address {
 }
 
 export const DEFAULT_SCREEN: Screen = "lap";
+export const DEFAULT_PAGE: LapPage = "overview";
 export const DEFAULT_TAB: LapTab = "braking";
 
 const SESSION = /^\d{1,12}$/;
@@ -63,12 +68,14 @@ type Params = { get(key: string): string | null };
 export function readAddress(q: Params): Address {
   const asked = q.get("screen") ?? "";
   const screen = SCREENS.includes(asked as Screen) ? (asked as Screen) : OLD_SCREENS[asked] ?? DEFAULT_SCREEN;
+  const pg = q.get("page") ?? "";
+  const page = LAP_PAGES.includes(pg as LapPage) ? (pg as LapPage) : DEFAULT_PAGE;
   const t = q.get("tab") ?? "";
   const tab = LAP_TABS.includes(t as LapTab) ? (t as LapTab) : DEFAULT_TAB;
   const s = q.get("session");
   const session = s != null && SESSION.test(s) ? s : null;
   const lap = (v: string | null) => (session != null && v != null && LAP.test(v) ? Number(v) : null);
-  return { screen, tab, session, a: lap(q.get("a")), b: lap(q.get("b")), vs: session != null ? readVs(q.get("vs")) : null };
+  return { screen, page, tab, session, a: lap(q.get("a")), b: lap(q.get("b")), vs: session != null ? readVs(q.get("vs")) : null };
 }
 
 function readVs(raw: string | null): AddressVs | null {
@@ -83,6 +90,7 @@ function readVs(raw: string | null): AddressVs | null {
 export function writeAddress(addr: Address, keep: [string, string][] = []): string {
   const q = new URLSearchParams();
   if (addr.screen !== DEFAULT_SCREEN) q.set("screen", addr.screen);
+  if (addr.page !== DEFAULT_PAGE) q.set("page", addr.page);
   if (addr.tab !== DEFAULT_TAB) q.set("tab", addr.tab);
   if (addr.session != null) {
     q.set("session", addr.session);
@@ -96,14 +104,15 @@ export function writeAddress(addr: Address, keep: [string, string][] = []): stri
 }
 
 /** Whether going from `from` to `to` is a move the back button should undo:
- *  another screen or another session. A new tab or a new lap replaces the
- *  entry instead, or back would step through every lap clicked. */
+ *  another screen, page or session. A new tab or a new lap replaces the
+ *  entry instead, or back would step through every lap clicked. A page is a
+ *  place, like a screen: back from the Braking page is the overview. */
 export function isNavigation(from: Address, to: Address): boolean {
-  return from.screen !== to.screen || from.session !== to.session;
+  return from.screen !== to.screen || from.page !== to.page || from.session !== to.session;
 }
 
 /** Whether the address names anything beyond the plain front door. A visit
  *  that does is following a link, and the first-run setup leaves it be. */
 export function isLinked(addr: Address): boolean {
-  return addr.screen !== DEFAULT_SCREEN || addr.tab !== DEFAULT_TAB || addr.session != null;
+  return addr.screen !== DEFAULT_SCREEN || addr.page !== DEFAULT_PAGE || addr.tab !== DEFAULT_TAB || addr.session != null;
 }

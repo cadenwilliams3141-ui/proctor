@@ -2037,3 +2037,51 @@ button[disabled] {
   .slip-table .slip-gear { display: none; }
   .slip-table th, .slip-table td { padding-right: 5px; }
 }
+
+/* A pillar's page (components/proctor/lap/TracePage.tsx, 2026-12-18): a bar
+   of keys, corners and controls; the traces with their table under them; on
+   the Line and Grip pages the track or the G-circle beside them. Below 860 px
+   the side goes on top of the traces at a fixed height and the page scrolls. */
+.tp-head {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 10px 6px;
+  min-width: 0;
+}
+.tp-corners {
+  display: flex;
+  gap: 3px;
+  min-width: 0;
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+.tp-body {
+  flex: 1 0 auto;
+  display: flex;
+  gap: 12px;
+  padding: 0 10px 10px;
+  min-height: 0;
+  min-width: 0;
+}
+.tp-side {
+  flex: 0 0 clamp(300px, 36%, 560px);
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tp-readout {
+  padding: 2px 4px 0;
+}
+@media (max-width: 860px) {
+  .tp-split { flex-direction: column; }
+  .tp-split .tp-side { flex: none; height: 560px; }
+  .tp-split aside.tp-side.scrollpane { height: auto; }
+}
+@media (max-width: 640px) {
+  .tp-head { padding: 6px 8px 4px; }
+  .tp-body { padding: 0 6px 8px; }
+}

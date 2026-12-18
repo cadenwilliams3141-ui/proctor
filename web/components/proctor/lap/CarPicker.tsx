@@ -33,6 +33,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
 import Fine from "@/components/proctor/lap/Fine";
 import { GradeChip } from "@/components/proctor/lap/ReportCard";
+import { ensurePageChannel } from "@/components/proctor/lap/TracePage";
 import { ANATOMY_MODEL_URL, placeTag, tagRect, type Rect } from "@/lib/proctor/anatomy";
 import type { Card, Pillar } from "@/lib/proctor/card";
 import { COVERED_BY, PICKER_HEIGHT, PICK_TARGETS, activeTarget, pickTargetOf, rigTag, type PickTarget } from "@/lib/proctor/carPicker";
@@ -494,6 +495,11 @@ export default function CarPicker({
     (id: PickTarget) => {
       const t = PICK_TARGETS.find((p) => p.id === id)!;
       dispatch({ t: "tab", tab: t.tab, view: t.view });
+      // Each system opens its pillar's page (2026-12-18): the engine with the
+      // revs on it, the gearbox with the gear.
+      if (t.view === "rpm") ensurePageChannel(t.tab, "rpm");
+      if (t.view === "gears") ensurePageChannel(t.tab, "gear");
+      dispatch({ t: "page", page: t.tab });
     },
     [dispatch],
   );

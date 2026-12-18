@@ -1969,3 +1969,41 @@ road, both drawn the same before this change.
 **Next**
 - The MoTeC-style pages (overview, then Braking, Steering, Throttle, Line, Grip).
 - The Anatomy car: the sharper 911 shape and a racing livery.
+
+---
+
+## 2026-12-18 · A MoTeC-style page for each pillar
+
+**Built**
+- A page bar on the Lap screen: Overview, Braking, Steering, Throttle, Line, Grip, each with its grade.
+  The overview is the panels. Each pillar's page (`components/proctor/lap/TracePage.tsx`) has:
+  - the time gap on top, then the page's own input and speed, laps A and B overlaid;
+  - a Channels menu for 13 more channels, each said missing (with why) where a lap lacks it;
+  - a table under the traces with A, B and B − A at the cursor;
+  - drag to zoom, double-click to zoom out, and "Read this stretch" once zoomed.
+- The Line page has the circuit and the corner at true scale beside its traces (`RacingLine
+  layout="side"`). The Grip page has the G-circle and slip list.
+- `lib/proctor/traceChannels.ts` holds the channel list and the cursor readings. It also holds the
+  lane sizes, step and strip drawing, and the zoom helpers. Its tests use made-up laps with known values.
+- Address: `?page=`, written and read, and a page change is a step back undoes. Keys: 0 is the
+  overview, 1 to 5 the pages. A report-card line opens its page zoomed on its corner. The car's
+  systems open their page; the engine adds RPM to it, the gearbox the gear.
+- The presets leave out the Corner by corner tabs (still in the Panels menu). A stored old preset
+  opens as the new one.
+- Fixed in passing: on the Whole lap panel, the names of corners before a zoomed stretch were all
+  drawn at its left edge, one over another. They are left off now, on the pages too.
+
+**Looked at.** Miami (session 47, laps 4 and 3) in the built app at 1440 and 390 wide: every page,
+T5 zoomed, every channel on, a drag-zoom and its reading. Lap 3's spin puts 10 s on the gap. Zoomed
+in, the gap is now scaled to the view, so the tenths before the spin show.
+
+**Checked**
+- Web 674 tests (+26 channels and zoom, +3 address, +3 workspace). tsc clean; `next build` passes.
+- The full smoke passes locally (3 tests). It now opens every page on desktop, two phones and a
+  tablet, and on desktop zooms to a corner, turns every channel on, drag-zooms and reads the stretch.
+  It opens the Line and Grip pages for every session shape. The address test opens a page from a link
+  and a reload, uses the 2 key, back, and the 0 key.
+
+**Next**
+- The Anatomy car: the sharper 911 shape and a racing livery.
+

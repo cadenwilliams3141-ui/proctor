@@ -968,7 +968,7 @@ function modelCell(c: LimitsCorner | undefined) {
   );
 }
 
-function SlipList({ events, corners }: { events: SessionBundle["events"]; corners: Corner[] }) {
+export function SlipList({ events, corners }: { events: SessionBundle["events"]; corners: Corner[] }) {
   if (events.length === 0) {
     return <div style={{ fontSize: 12.5, color: dim(55), paddingTop: 30 }}>No lockups or wheelspin on this lap.</div>;
   }

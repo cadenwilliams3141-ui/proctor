@@ -11,6 +11,44 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
+## 2026-12-18 · Each pillar has a MoTeC-style page; the overview keeps the panels · Active
+
+**Decision.**
+- The Lap screen has a page bar: **Overview**, then **Braking, Steering, Throttle, Line, Grip**. The
+  overview is the workspace of panels as before. Each pillar's page is traces against distance in the
+  style of MoTeC: the time gap across the top, then the page's own input and speed, laps A and B laid
+  over each other, one cursor shared with every other view, corners shaded behind.
+- Each page opens on its own input and speed (Braking: brake pedal; Steering: steering; Throttle:
+  throttle; Line: the line's sideways gap, B against A; Grip: total g). The Channels menu adds speed,
+  throttle, brake pedal, brake applied, ABS, steering, gear, RPM, lateral, long and total g, line
+  and surface. The page's own input cannot be removed. The list is kept per page in this browser.
+- A channel a lap does not record is named as missing, with why, and never drawn as zero: no ABS
+  channel, revs that read zero all lap, laps stored before the surface was kept, a file with one
+  brake channel (drawn once, as the pedal).
+- A table under the traces reads every shown channel at the cursor for A and B, and B − A. The time
+  gap and the line read in words ("0.12 s behind", "1.2 m left").
+- Drag across the traces to zoom, as in MoTeC; double-click or "Whole lap" to zoom out; scroll to
+  zoom about the pointer. Once zoomed, **Read this stretch** gives the written reading of what is on
+  screen (the same reading as the Whole lap panel's highlight). Zoomed in, the time gap and the line
+  are scaled to what is on screen; everything else keeps its whole-lap scale.
+- The Line page keeps the circuit and the corner at true scale beside its traces; the Grip page the
+  G-circle and the slip list.
+- A report-card line opens its pillar's page zoomed on its corner. The keys 0 to 5 pick the page. A
+  page is a step back undoes (`?page=`).
+- The presets leave out the **Corner by corner** tabs. The panel stays in the Panels menu, so its
+  corner numbers and session readings are one click away. A layout kept in the browser that is
+  exactly an old preset opens as the new one; one the driver changed is kept as it is.
+
+**Why.** Caden asked for one overview, then a page per part of driving to dig into, styled on MoTeC,
+built on one input with more to add (2026-12-18). His answers: traces only on the pages; the map and
+G-circle kept beside the Line and Grip traces; each page opens on its input and speed; drag zooms and
+a button reads the stretch.
+
+**Supersedes** the Corner by corner tabs as the place each pillar opens (2026-12 redesign, "five
+tabs"): the card, the car and the keys open the pages now. The tabs panel itself is unchanged.
+
+---
+
 ## 2026-12-18 · A spin is joined with a smooth curve; every lap's line is drawn as a curve · Active
 
 **Decision.**

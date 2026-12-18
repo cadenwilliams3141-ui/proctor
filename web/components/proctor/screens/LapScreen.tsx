@@ -1,17 +1,23 @@
 "use client";
 
-/* The Lap screen: panels the driver arranges (2026-12-12).
+/* The Lap screen: an overview of panels the driver arranges (2026-12-12), and
+ * a page per pillar (2026-12-18).
  *
- * This is the 2026-12 redesign's one analysis screen (docs/redesign). Its parts
- * are the report card (how far off the lap was and where the gap went), the map
- * (where on the track), the five tabs (each pillar, one corner at a time), the
- * whole lap as traces, the lap list and, if wanted, the 3D car. They used to be
- * one fixed page that scrolled; now each is a panel on a grid
- * (components/proctor/shell/Workspace.tsx), with "Track first" and "Traces
- * first" as the two starting layouts.
+ * This is the 2026-12 redesign's one analysis screen (docs/redesign). The
+ * overview's parts are the report card (how far off the lap was and where the
+ * gap went), the map (where on the track), the whole lap as traces, the lap
+ * list and, if wanted, the 3D car, the Corner by corner tabs and the rest of
+ * the Panels menu. Each is a panel on a grid
+ * (components/proctor/shell/Workspace.tsx), with "Track first", "Traces first"
+ * and "Road first" as the starting layouts.
+ *
+ * Braking, Steering, Throttle, Line and Grip each have a page of their own
+ * (components/proctor/lap/TracePage.tsx): MoTeC-style traces built on that
+ * pillar's input, opened from the page bar, the keys 1 to 5, or a line of
+ * the report card, which opens its page zoomed on its corner.
  *
  * The card is computed here, once per lap pair, and handed down: the card, the
- * map's corner chips and the tabs all read the same corner phases, so no two
+ * map's corner chips and the pages all read the same corner phases, so no two
  * of them can disagree about a corner. */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -25,19 +31,22 @@ import LapList, { excludedReason, shortTag } from "@/components/proctor/lap/LapL
 import LapMap from "@/components/proctor/lap/LapMap";
 import LapTraces from "@/components/proctor/lap/LapTraces";
 import PillarTabs from "@/components/proctor/lap/PillarTabs";
-import ReportCard from "@/components/proctor/lap/ReportCard";
+import ReportCard, { GradeChip, PILLAR_LABEL } from "@/components/proctor/lap/ReportCard";
+import TracePage from "@/components/proctor/lap/TracePage";
 import TrackPanel from "@/components/proctor/lap/TrackPanel";
-import Workspace, { useWorkspace } from "@/components/proctor/shell/Workspace";
+import Workspace from "@/components/proctor/shell/Workspace";
 import NotDrawable from "@/components/proctor/ui/NotDrawable";
-import { buildCard, type Pillar } from "@/lib/proctor/card";
+import { buildCard, type Grade, type Pillar } from "@/lib/proctor/card";
 import type { PickTarget } from "@/lib/proctor/carPicker";
 import { CH, dim } from "@/lib/proctor/channels";
+import type { View } from "@/lib/proctor/lapTraces";
 import { coarsest } from "@/lib/proctor/line";
 import { leftOutNotes } from "@/lib/proctor/opening";
-import { LAP_TABS } from "@/lib/proctor/screens";
+import { LAP_PAGES, LAP_TABS, type LapPage } from "@/lib/proctor/screens";
 import { adjacentApex, cornerAt, stepCursor } from "@/lib/proctor/scrub";
 import { pickCorner, useProctor } from "@/lib/proctor/store";
 import { readStretch, type Stretch } from "@/lib/proctor/stretch";
+import { cornerView } from "@/lib/proctor/traceChannels";
 import type { Trace } from "@/lib/proctor/types";
 import type { PanelId } from "@/lib/proctor/workspace";
 
@@ -71,9 +80,14 @@ export default function LapScreen() {
     limitsMissing,
     opening,
   } = useProctor();
-  const { reveal } = useWorkspace();
   // A tab button pointed at, lit on the car when the Car panel is open.
   const [hint, setHint] = useState<PickTarget | null>(null);
+  /* The pages' zoom, a pair of lap fractions. Kept here so it carries from
+     page to page: a corner looked at on Braking is still on screen on
+     Throttle. A new session starts on the whole lap. */
+  const [view, setView] = useState<View>([0, 1]);
+  const sessionKey = bundle?.session.id;
+  useEffect(() => setView([0, 1]), [sessionKey]);
 
   const nameA = whoA?.mid ?? "lap A";
 
@@ -133,11 +147,11 @@ export default function LapScreen() {
   }, [bundle, state.lapA, state.lapB, againstLap]);
 
   /* The keyboard moves the shared cursor: arrows by a sample (shift: ten),
-     [ and ] to the apex before or after it, and 1 to 5 pick a tab (bringing
-     the tabs back if they were closed). Read through a ref so the listener is
-     attached once, not once per cursor move. */
-  const live = useRef({ cursor: state.cursor, corners: bundle?.corners ?? [], n: traceA?.speed.length ?? 0, stretch: state.stretch, reveal });
-  live.current = { cursor: state.cursor, corners: bundle?.corners ?? [], n: traceA?.speed.length ?? 0, stretch: state.stretch, reveal };
+     [ and ] to the apex before or after it; 0 is the overview and 1 to 5 the
+     pillars' pages. Read through a ref so the listener is attached once, not
+     once per cursor move. */
+  const live = useRef({ cursor: state.cursor, corners: bundle?.corners ?? [], n: traceA?.speed.length ?? 0, stretch: state.stretch });
+  live.current = { cursor: state.cursor, corners: bundle?.corners ?? [], n: traceA?.speed.length ?? 0, stretch: state.stretch };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -158,9 +172,8 @@ export default function LapScreen() {
         const c = adjacentApex(corners, cursor, e.key === "]" ? 1 : -1);
         if (c) dispatch(pickCorner(corners, c.id));
         e.preventDefault();
-      } else if (/^[1-9]$/.test(e.key) && Number(e.key) <= LAP_TABS.length) {
-        dispatch({ t: "tab", tab: LAP_TABS[Number(e.key) - 1] });
-        live.current.reveal("tabs");
+      } else if (/^[0-9]$/.test(e.key) && Number(e.key) < LAP_PAGES.length) {
+        dispatch({ t: "page", page: LAP_PAGES[Number(e.key)] });
         e.preventDefault();
       }
     };
@@ -198,12 +211,11 @@ export default function LapScreen() {
     );
   }
 
-  /* A card line opens its tab on its corner. The tabs may be closed or
-     behind a panel filling the screen, so they are brought back first. */
+  /* A card line opens its pillar's page, zoomed on the corner it is about. */
   const onLine = (pillar: Pillar, cornerId: number | null) => {
-    const at = bundle.corners.find((c) => c.id === cornerId)?.apex_pct;
-    dispatch({ t: "tab", tab: pillar, corner: cornerId ?? undefined, at });
-    reveal("tabs");
+    const c = bundle.corners.find((k) => k.id === cornerId);
+    dispatch({ t: "page", page: pillar, corner: cornerId ?? undefined, at: c?.apex_pct });
+    if (c) setView(cornerView(c));
   };
   const lapBTime = bundle.laps.find((l) => l.lap_number === card.lapB)?.lap_time_s ?? traceB.lap_time_s;
   const nameB = whoB?.mid ?? `lap ${card.lapB}`;
@@ -316,7 +328,75 @@ export default function LapScreen() {
           </span>
         </div>
       ))}
-      <Workspace render={panel} />
+      <PageBar page={state.page} grade={(p) => card.lines.find((l) => l.pillar === p)?.grade ?? null} onPage={(page) => dispatch({ t: "page", page })} />
+      {state.page === "overview" ? (
+        <Workspace render={panel} />
+      ) : (
+        <TracePage
+          key={state.page}
+          page={state.page}
+          card={card}
+          a={traceA}
+          b={traceB}
+          view={view}
+          onView={setView}
+          stretchRead={stretchRead}
+          joins={joins}
+          nameA={nameA}
+          nameB={nameB}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Overview, then a page per pillar, each with its grade. The key that opens
+ *  it is in its title. */
+function PageBar({
+  page,
+  grade,
+  onPage,
+}: {
+  page: LapPage;
+  grade: (p: Pillar) => Grade | null;
+  onPage: (p: LapPage) => void;
+}) {
+  return (
+    <div
+      aria-label="Pages"
+      role="tablist"
+      className="scrollpane-x page-bar"
+      style={{ flex: "none", display: "flex", gap: 2, padding: "4px 10px 0", boxShadow: `inset 0 -1px 0 ${dim(8)}` }}
+    >
+      {LAP_PAGES.map((p, k) => {
+        const on = page === p;
+        return (
+          <button
+            key={p}
+            type="button"
+            role="tab"
+            aria-selected={on}
+            className="pk"
+            title={`${p === "overview" ? "Overview" : PILLAR_LABEL[p]} (key ${k})`}
+            onClick={() => onPage(p)}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 7,
+              padding: "6px 12px 8px",
+              flex: "none",
+              border: 0,
+              background: "transparent",
+              font: "500 13px var(--font-heading)",
+              color: on ? "var(--color-text)" : dim(50),
+              boxShadow: on ? `inset 0 -2px 0 ${CH.a}` : "none",
+            }}
+          >
+            {p !== "overview" && p !== "line" && <GradeChip grade={grade(p)} size={18} />}
+            {p === "overview" ? "Overview" : PILLAR_LABEL[p]}
+          </button>
+        );
+      })}
     </div>
   );
 }

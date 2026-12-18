@@ -52,7 +52,14 @@ import type { Corner, Trace, TrackBoundary, TrackWidthData } from "@/lib/proctor
 import { usePathScrub } from "@/lib/proctor/useScrub";
 import LineGap from "@/components/proctor/views/LineGap";
 
-export default function RacingLine() {
+export default function RacingLine({
+  layout = "tab",
+}: {
+  /** "tab": the whole view, as the Corner by corner panel shows it. "side":
+   *  the circuit over the corner at true scale, for the Line page, whose
+   *  traces beside it carry the sideways gap (2026-12-18). */
+  layout?: "tab" | "side";
+} = {}) {
   const {
     bundle,
     state,
@@ -160,7 +167,7 @@ export default function RacingLine() {
     const bandWhy = bundle.absences.find((a) => a.key === "track_width")?.reason;
     return (
       <div style={{ display: "flex", flexDirection: "column", width: "100%" }}>
-      <div style={{ padding: "var(--space-8) var(--space-6)", maxWidth: 660 }}>
+      <div style={{ padding: layout === "side" ? "var(--space-4)" : "var(--space-8) var(--space-6)", maxWidth: 660 }}>
         <div style={{ font: "500 15px var(--font-heading)", marginBottom: 8 }}>
           Neither the track surface nor your own line could be measured here.
         </div>
@@ -175,7 +182,7 @@ export default function RacingLine() {
             "this session was ingested before the module that measures it existed."}
         </p>
       </div>
-      {gapPanel}
+      {layout === "tab" && gapPanel}
       </div>
     );
   }
@@ -190,6 +197,68 @@ export default function RacingLine() {
         tb.left_m.map((l, i) => (l == null || tb.right_m[i] == null ? null : l - tb.right_m[i]!)),
       )
     : 0;
+
+  const circuit = (
+    <FullCircuit
+      tb={tb}
+      tw={tw}
+      corners={bundle.corners}
+      traceA={traceA}
+      traceB={traceB}
+      selectedId={selected?.id ?? null}
+      onPick={(id) => dispatch(pickCorner(bundle.corners, id))}
+      cursor={state.cursor}
+      onCursor={onCursor}
+      onExaggeration={onExaggeration}
+      resM={resM}
+      pedals={pedals}
+    />
+  );
+  const corner = selected ? (
+    <CornerZoom tb={tb} tw={tw} corner={selected} traceA={traceA} traceB={traceB} cursor={state.cursor} pedals={pedals} />
+  ) : (
+    <div style={{ fontSize: 12, color: dim(50), padding: "var(--space-4) 0" }}>
+      No corners were detected in this session, so there is nothing to zoom into.
+    </div>
+  );
+
+  if (layout === "side") {
+    /* The Line page: the circuit over the corner, each filling half the
+       height it is given. The traces beside them carry the sideways gap and
+       the explanation lives behind the page's (i). */
+    return (
+      <div style={{ flex: 1, minHeight: 0, minWidth: 0, display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+        <div style={{ flex: "none", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 10px" }}>
+          <ColourBy
+            colourBy={colourBy}
+            setColourBy={setColourBy}
+            pedalLap={pedalLap}
+            setPedalLap={setPedalLap}
+            nameA={whoA?.short ?? "lap A"}
+            lapB={state.lapB}
+          />
+          <span style={{ flex: 1 }} />
+          {pedals ? <PedalKey /> : <WidthKey surface={tb != null} a={whoA?.short ?? "lap A"} b={whoB?.short ?? "lap B"} />}
+        </div>
+        <Panel
+          title={tb ? "The track" : "The road you used"}
+          sub={exaggeration > 1 ? `widths ×${exaggeration}` : undefined}
+          padding="var(--space-3)"
+          style={{ flex: 1, minHeight: 240 }}
+        >
+          <div style={{ flex: 1, minHeight: 0 }}>{circuit}</div>
+        </Panel>
+        <Panel
+          title={selected ? `${cap(cornerName(selected))}, to scale` : "No corner selected"}
+          sub={selected ? fmtCornerGeometry(selected.radius_m, selected.dir) : undefined}
+          padding="var(--space-3)"
+          style={{ flex: 1, minHeight: 240 }}
+        >
+          <div style={{ flex: 1, minHeight: 0 }}>{corner}</div>
+        </Panel>
+      </div>
+    );
+  }
 
   return (
     <div style={{ flex: 1, minHeight: 0, minWidth: 0, display: "flex", flexDirection: "column" }}>
@@ -277,22 +346,7 @@ export default function RacingLine() {
             </Caveat>
           }
         >
-          <div style={{ flex: 1, minHeight: 0 }}>
-            <FullCircuit
-              tb={tb}
-              tw={tw}
-              corners={bundle.corners}
-              traceA={traceA}
-              traceB={traceB}
-              selectedId={selected?.id ?? null}
-              onPick={(id) => dispatch(pickCorner(bundle.corners, id))}
-              cursor={state.cursor}
-              onCursor={onCursor}
-              onExaggeration={onExaggeration}
-              resM={resM}
-              pedals={pedals}
-            />
-          </div>
+          <div style={{ flex: 1, minHeight: 0 }}>{circuit}</div>
         </Panel>
 
         <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)", minHeight: 0 }}>
@@ -309,24 +363,7 @@ export default function RacingLine() {
               </Caveat>
             }
           >
-            <div style={{ flex: 1, minHeight: 0 }}>
-              {selected ? (
-                <CornerZoom
-                  tb={tb}
-                  tw={tw}
-                  corner={selected}
-                  traceA={traceA}
-                  traceB={traceB}
-                  cursor={state.cursor}
-                  pedals={pedals}
-                />
-              ) : (
-                <div style={{ fontSize: 12, color: dim(50), padding: "var(--space-4) 0" }}>
-                  No corners were detected in this session, so there is nothing to
-                  zoom into.
-                </div>
-              )}
-            </div>
+            <div style={{ flex: 1, minHeight: 0 }}>{corner}</div>
           </Panel>
 
           <Panel

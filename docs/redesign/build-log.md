@@ -2132,5 +2132,14 @@ iPhone 13.
   setup cookie (laps, not the setup; the Rig invitation) and drops a .ibt on the Rig screen (Sessions
   opens; the file is sent to the stub and listed at the top).
 
+**What broke.** CI's browser smoke failed once on 2690f4c: the first-visit check found no Lap panels
+the moment the network went quiet. It did not happen here, on the old database, on one filled
+afresh as CI does, or with the browser's CPU slowed twenty times. The check now waits up to 20 s for
+a panel, and a miss records the address and text the visit landed on plus a picture. That picture
+could never have reached us: `.smoke-shots` starts with a dot and `upload-artifact@v4` leaves hidden
+files out unless `include-hidden-files` is set, so every failure artifact so far held only
+`next.log`. It is set now (5de76bc). CI then passed; the address test took 11.1 s against
+10.1 s when it failed, so the panels came about a second after the old check looked.
+
 **Next**
 - Notes (Delta gap 2), unless the driver wants the lap switch on the pillar pages first.

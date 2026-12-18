@@ -78,9 +78,9 @@ copy the repo entries across, and restore the old wording (`git show 3b3625f:CLA
 - Any new .ibt, before it goes near the app: `python -I parser/check_ibt.py "<file.ibt>"`. It reports
   the header, core channels, laps, grid, modules, JSON and the golden numbers, and exits 1 on a FAIL.
 - If you change the parser or a module, RE-RUN `cd parser && python -m pytest tests -q`
-  (**215 collected: 208 pass, 7 golden skip** without the .ibt fixtures on the machine) AND
-  `cd web && npx vitest run` (**779 tests**). If you touch /render-service, also
-  `cd render-service && PYTHONPATH=../parser python -m pytest tests -q` (**79 pass**; needs
+  (**228 collected: 221 pass, 7 golden skip** without the .ibt fixtures on the machine) AND
+  `cd web && npx vitest run` (**806 tests**). If you touch /render-service, also
+  `cd render-service && PYTHONPATH=../parser python -m pytest tests -q` (**80 pass**; needs
   render-service/requirements.txt installed, psycopg included). If you touch /uploader, also
   `cd uploader && python -m pytest tests -q` (**17 pass**; needs requests and watchdog).
   If you touch a screen, CI's `web (browser smoke)` job opens every screen, panel, tab, page and session

@@ -14,7 +14,8 @@
  * Braking, Steering, Throttle, Line and Grip each have a page of their own
  * (components/proctor/lap/TracePage.tsx): MoTeC-style traces built on that
  * pillar's input, opened from the page bar, the keys 1 to 5, or a line of
- * the report card, which opens its page zoomed on its corner.
+ * the report card, which opens its page zoomed on its corner. Analysis
+ * (lap/AnalysisPage.tsx, key 6) colours the map by any channel.
  *
  * The card is computed here, once per lap pair, and handed down: the card, the
  * map's corner chips and the pages all read the same corner phases, so no two
@@ -36,6 +37,7 @@ import LapTraces from "@/components/proctor/lap/LapTraces";
 import PillarTabs from "@/components/proctor/lap/PillarTabs";
 import ReportCard, { GradeChip, PILLAR_LABEL } from "@/components/proctor/lap/ReportCard";
 import TracePage from "@/components/proctor/lap/TracePage";
+import AnalysisPage from "@/components/proctor/lap/AnalysisPage";
 import TrackPanel from "@/components/proctor/lap/TrackPanel";
 import Workspace from "@/components/proctor/shell/Workspace";
 import NotDrawable from "@/components/proctor/ui/NotDrawable";
@@ -47,7 +49,7 @@ import { cornerLabel } from "@/lib/proctor/cornerNames";
 import { cornerFocus, costlyCorners, mapWindow, stepFocus } from "@/lib/proctor/focus";
 import { coarsest } from "@/lib/proctor/line";
 import { leftOutNotes } from "@/lib/proctor/opening";
-import { LAP_PAGES, LAP_TABS, type LapPage } from "@/lib/proctor/screens";
+import { LAP_PAGES, LAP_TABS, isLapTab, type LapPage } from "@/lib/proctor/screens";
 import { cornerAt, stepCursor } from "@/lib/proctor/scrub";
 import { focusCorner, useProctor } from "@/lib/proctor/store";
 import { readStretch, type Stretch } from "@/lib/proctor/stretch";
@@ -168,7 +170,7 @@ export default function LapScreen() {
      lap, the one before or after the cursor), Esc lets it go. With a corner
      focused the arrows step corner to corner, and shift-arrows move the
      cursor a sample; on the whole lap the arrows move the cursor a sample
-     (shift: ten). 0 is the overview and 1 to 5 the pillars' pages. Read
+     (shift: ten). 0 is the overview, 1 to 5 the pillars' pages, 6 Analysis. Read
      through a ref so the listener is attached once, not once per cursor move. */
   const live = useRef({ cursor: state.cursor, corners: bundle?.corners ?? [], n: traceA?.speed.length ?? 0, stretch: state.stretch, focus: state.focus });
   live.current = { cursor: state.cursor, corners: bundle?.corners ?? [], n: traceA?.speed.length ?? 0, stretch: state.stretch, focus: state.focus };
@@ -393,6 +395,8 @@ export default function LapScreen() {
       )}
       {state.page === "overview" ? (
         <Workspace render={panel} />
+      ) : state.page === "analysis" ? (
+        <AnalysisPage a={traceA} b={traceB} nameA={nameA} nameB={nameB} />
       ) : (
         <TracePage
           key={state.page}
@@ -414,8 +418,10 @@ export default function LapScreen() {
   );
 }
 
-/** Overview, then a page per pillar, each with its grade. The key that opens
- *  it is in its title. */
+const pageLabel = (p: LapPage) => (p === "overview" ? "Overview" : p === "analysis" ? "Analysis" : PILLAR_LABEL[p]);
+
+/** Overview, then a page per pillar, each with its grade, then Analysis (the
+ *  MoTeC-style tools). The key that opens it is in its title. */
 function PageBar({
   page,
   grade,
@@ -445,7 +451,7 @@ function PageBar({
             role="tab"
             aria-selected={on}
             className="pk"
-            title={`${p === "overview" ? "Overview" : PILLAR_LABEL[p]} (key ${k})`}
+            title={`${pageLabel(p)} (key ${k})`}
             onClick={() => onPage(p)}
             style={{
               display: "flex",
@@ -460,8 +466,8 @@ function PageBar({
               boxShadow: on ? `inset 0 -2px 0 ${CH.a}` : "none",
             }}
           >
-            {p !== "overview" && p !== "line" && <GradeChip grade={grade(p)} size={18} />}
-            {p === "overview" ? "Overview" : PILLAR_LABEL[p]}
+            {isLapTab(p) && p !== "line" && <GradeChip grade={grade(p)} size={18} />}
+            {pageLabel(p)}
           </button>
         );
       })}

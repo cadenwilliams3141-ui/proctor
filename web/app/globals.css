@@ -2249,6 +2249,191 @@ button[disabled] {
   .tp-body { padding: 0 6px 8px; }
 }
 
+/* ── The Analysis page (components/proctor/lap/AnalysisPage.tsx, 2026-12-18) ──
+   The map coloured by a channel, its legend, the reading at the cursor and the
+   channel against distance; beside it, the driver's own math channels. The
+   chips' on state is the colour pair theme.test checks for .ana-chip. */
+.an-chip {
+  flex: none;
+  padding: 3px 9px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font: 500 11.5px var(--font-heading);
+  white-space: nowrap;
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--color-text) 7%, transparent);
+}
+.an-chip[aria-pressed="true"] {
+  color: var(--color-accent-300);
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 18%, var(--color-bg));
+}
+.an-chip:disabled { cursor: default; opacity: 1; color: color-mix(in srgb, var(--color-text) var(--t-45), transparent); }
+.an-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.an-map {
+  width: 100%;
+  height: auto;
+  max-height: min(62vh, 620px);
+  /* A tap or a sideways drag reads the map; an up-down swipe still scrolls. */
+  touch-action: pan-y pinch-zoom;
+  display: block;
+}
+.an-legend {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 12px;
+}
+.an-ramp {
+  display: inline-block;
+  width: 140px;
+  max-width: 30vw;
+  height: 8px;
+  border-radius: 4px;
+}
+.an-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 8px;
+  border-radius: 4px;
+}
+.an-readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.an-strip {
+  width: 100%;
+  height: 110px;
+  display: block;
+  border-radius: 6px;
+}
+.an-side { gap: 10px; padding: 4px 2px 12px; }
+.an-h {
+  margin: 0;
+  font: 600 13px var(--font-heading);
+}
+.an-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.an-list li {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--color-divider);
+  border-radius: 6px;
+  min-width: 0;
+}
+.an-list li[data-on="true"] { border-color: var(--color-accent); }
+.an-pick {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  text-align: left;
+  font: inherit;
+}
+.an-pick code, .an-help code {
+  font-size: 11.5px;
+  color: color-mix(in srgb, var(--color-text) var(--t-60), transparent);
+  overflow-wrap: anywhere;
+}
+.an-del {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  border: 0;
+  background: transparent;
+  color: color-mix(in srgb, var(--color-text) var(--t-60), transparent);
+}
+.an-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px;
+}
+.an-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 120px;
+  min-width: 0;
+  font-size: 11.5px;
+  color: color-mix(in srgb, var(--color-text) var(--t-60), transparent);
+}
+.an-form label:nth-child(2) { flex-basis: 100%; }
+.an-form .btn { min-height: 36px; }
+.an-help summary { cursor: pointer; color: color-mix(in srgb, var(--color-text) var(--t-60), transparent); }
+.an-help dl { margin: 8px 0; display: grid; gap: 3px; }
+.an-help dl > div { display: flex; gap: 8px; }
+.an-help dt { flex: 0 0 64px; }
+.an-help dd { margin: 0; color: color-mix(in srgb, var(--color-text) var(--t-60), transparent); }
+.an-help p { margin: 0; line-height: 1.45; color: color-mix(in srgb, var(--color-text) var(--t-60), transparent); }
+
+.an-susp {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.an-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: color-mix(in srgb, var(--color-text) var(--t-60), transparent);
+}
+/* Fronts over rears, left beside right: the car seen from above. */
+.an-dampers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+@media (max-width: 560px) {
+  .an-dampers { grid-template-columns: minmax(0, 1fr); }
+}
+.an-damper {
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.an-damper figcaption { font: 600 12px var(--font-heading); }
+.an-damper svg { width: 100%; height: auto; display: block; }
+.an-damper-read {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.an-ride { font-size: 12.5px; }
+.an-ride th, .an-ride td { padding: 4px 14px 4px 0; white-space: nowrap; }
+.an-ride tr[data-a="true"] td, .an-ride tr[data-b="true"] td { font-weight: 600; }
+
 /* ── Corner focus (2026-12-18) ─────────────────────────────────────────────
    The control beside the page tabs, and the card's reading of one corner.
    On a phone the control takes a line of its own under the tabs. */

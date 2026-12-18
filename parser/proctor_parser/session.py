@@ -19,6 +19,7 @@ from proctor_parser.laps import (
     contiguous_runs,
     grid_clock,
     grid_surface,
+    grid_wheels,
     line_to_line,
     resample_to_grid,
 )
@@ -98,6 +99,24 @@ OPTIONAL_CHANNEL_MAP = {
     # irsdk_TrkSurf: 1-4 asphalt, 5-6 concrete, 9-10 paint, 11-14 rumble
     # (kerbs), 15-18 grass, 19-22 dirt, 23 sand, 24-25 gravel, and so on.
     "track_surface_material": "PlayerTrackSurfaceMaterial",
+    # The suspension, per corner (2026-12-18, the Analysis page). iRacing
+    # writes these to disk telemetry for most cars; a car without them (or a
+    # file without them) simply has no damper or ride-height reading.
+    # Deflection and ride height in metres, shock velocity in m/s, each signed
+    # as the sim signs it: the suspension module works out which way is bump
+    # from the file itself rather than assuming.
+    "lf_shock_defl": "LFshockDefl",
+    "rf_shock_defl": "RFshockDefl",
+    "lr_shock_defl": "LRshockDefl",
+    "rr_shock_defl": "RRshockDefl",
+    "lf_shock_vel": "LFshockVel",
+    "rf_shock_vel": "RFshockVel",
+    "lr_shock_vel": "LRshockVel",
+    "rr_shock_vel": "RRshockVel",
+    "lf_ride": "LFrideHeight",
+    "rf_ride": "RFrideHeight",
+    "lr_ride": "LRrideHeight",
+    "rr_ride": "RRrideHeight",
 }
 
 
@@ -250,6 +269,9 @@ def parse_ibt(data: bytes | IbtFile, recorded_at: datetime | None = None) -> lis
                 raw["dist"],
                 {key: raw[key].astype(np.float64) for key in GRID_CHANNELS},
             )
+            # Wheel slip per axle and, where the file has it, ride height
+            # (laps.grid_wheels): each slice's most telling value.
+            grid.update(grid_wheels(raw["dist"], raw))
             if "track_surface" in raw:
                 # What was under the middle of the car at each grid point
                 # (laps.grid_surface). Absent with the channel: never a zero.

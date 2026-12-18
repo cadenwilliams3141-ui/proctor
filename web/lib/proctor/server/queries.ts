@@ -156,10 +156,29 @@ function toTrace(r: TraceRow): Trace {
   // What was under the car, when it was ingested with that (migration 009).
   const surface = surfaceCodes(r.surface, trace.speed.length);
   if (surface) trace.surface = surface;
+  // Wheel slip and ride height (migration 010), where the lap carries them.
+  for (const k of ["slip_front", "slip_rear", "ride_front", "ride_rear"] as const) {
+    const v = gapped(r[k], trace.speed.length, k.startsWith("ride") ? 5 : 4);
+    if (v) trace[k] = v;
+  }
   // Where the recorded line jumped (lib/proctor/lineCheck.ts): every reader
   // of a lap's positions comes through here, so none sees a spike or a
   // no-fix point as where the car was.
   return checkedTrace(trace, TRACE_DP.lat_gps);
+}
+
+/** A grid channel whose points may be missing: a missing point stays null
+ *  (wheel slip where the car was all but stopped), never 0, which channel()
+ *  would make it. null for the whole channel unless there is one value or
+ *  null per grid point. */
+export function gapped(values: unknown, n: number, dp: number): (number | null)[] | null {
+  if (!Array.isArray(values) || values.length !== n || n === 0) return null;
+  const f = 10 ** dp;
+  return values.map((v) => {
+    if (v == null) return null;
+    const x = Number(v);
+    return Number.isFinite(x) ? Math.round(x * f) / f : null;
+  });
 }
 
 /** A lap's surface codes, or null unless every one is a known code and there
@@ -179,14 +198,15 @@ export function surfaceCodes(values: unknown, n: number): number[] | null {
   return out;
 }
 
-/* lap_traces.elapsed_s arrives with migration 008 and lap_traces.surface with
-   009, which the Render service applies when it boots, and Vercel can be
+/* lap_traces.elapsed_s arrives with migration 008, lap_traces.surface with
+   009 and the wheel-slip and ride-height columns with 010, which the Render
+   service applies when it boots, and Vercel can be
    serving this code before then. Asking for a column that is not there fails
    the whole read, so each is asked for only once it is known to exist; until
    then a lap reads without it (the ledger rebuilds the clock from speed and
    path, ledger.elapsedCurve, and the map draws no kerbs). A yes is kept for
    the life of the instance; a no is asked again after a minute. */
-const OPTIONAL_TRACE_COLUMNS = ["elapsed_s", "surface"] as const;
+const OPTIONAL_TRACE_COLUMNS = ["elapsed_s", "surface", "slip_front", "slip_rear", "ride_front", "ride_rear"] as const;
 let traceColumnsSeen: { have: Set<string>; at: number } | null = null;
 
 async function optionalTraceColumns(): Promise<string[]> {

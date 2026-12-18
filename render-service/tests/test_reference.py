@@ -207,6 +207,21 @@ class TestIngestRoles:
         at = 1 + ingest.TRACE_COLUMNS.index("surface")
         assert conn.rows and all(row[at] is None for row in conn.rows)
 
+    def test_wheel_slip_rows_write_a_stopped_car_as_null_not_a_number(self, wired, ibt_bytes):
+        conn, _ = wired
+        ingest.process_file(10, "t 2026-12-18 10-00-00.ibt", ibt_bytes, "caden")
+        assert _final_status(conn)[0] == "done"
+        at = 1 + ingest.TRACE_COLUMNS.index("slip_front")
+        slips = [row[at] for row in conn.rows]
+        assert slips and all(len(s) == 1000 for s in slips)
+        values = [v for s in slips for v in s]
+        # The out lap's stationary start: NULL elements, never NaN or 0.
+        assert None in values
+        assert not any(isinstance(v, float) and v != v for v in values)
+        # No ride-height channel in this file: the column is NULL, not zeros.
+        ride = 1 + ingest.TRACE_COLUMNS.index("ride_front")
+        assert all(row[ride] is None for row in conn.rows)
+
     def test_unmatched_reference_is_refused_and_stores_nothing(self, wired, ibt_bytes, monkeypatch):
         conn, merges = wired
         monkeypatch.setattr(ingest, "matching_own_session", lambda *a: None)
@@ -272,5 +287,7 @@ def test_the_file_check_knows_the_columns_the_ingest_writes():
     from proctor_parser.check import NULLABLE_TRACE_COLUMNS, TRACE_COLUMNS
 
     assert TRACE_COLUMNS == ingest.TRACE_COLUMNS
-    # The nullable ones are the ones 001/008/009 left nullable; the rest are NOT NULL.
-    assert NULLABLE_TRACE_COLUMNS == {"abs_active", "elapsed_s", "surface"}
+    # The nullable ones are the ones 001/008/009/010 left nullable; the rest are NOT NULL.
+    assert NULLABLE_TRACE_COLUMNS == {
+        "abs_active", "elapsed_s", "surface", "slip_front", "slip_rear", "ride_front", "ride_rear",
+    }

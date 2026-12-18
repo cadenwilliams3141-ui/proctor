@@ -43,6 +43,7 @@ from proctor_parser.analysis import (  # noqa: E402 — registry wiring
     sectors,
     shift_analysis,
     stint,
+    suspension,
     tire_temps,
     track_edges,
     track_map,
@@ -55,7 +56,7 @@ for _module in (
     hardware, traction_circle, report_card,
     lockup_wheelspin, shift_analysis, tire_temps, balance,
     corner_context, grip, input_response, stint, track_width, track_edges,
-    contact_patch, sectors, car_setup,
+    contact_patch, sectors, car_setup, suspension,
 ):
     _register(_module)
 

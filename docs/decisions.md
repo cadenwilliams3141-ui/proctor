@@ -11,6 +11,29 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
+## 2026-12-18 · Analysis page: channels on the map, math channels in the browser, slip and suspension as optional data · Active
+- **Decision:** MoTeC-style work goes on a sixth Lap page, Analysis (the driver's pick over a
+  panel or a separate screen). Its spine is the track map coloured by one chosen channel, with
+  the channel's strip along the lap under it. The driver's picks for depth: wheel slip as a
+  channel, dampers and ride height, and math channels. Accents stay Violet, Blue, Magenta.
+- **Math channels live in the browser.** The formula is read by a small parser of our own
+  (numbers, the lap's channels, operators, seven functions), never `eval` or `new Function`, so a
+  formula cannot run code; names are looked up with `Object.hasOwn`. They are kept in
+  localStorage, not the database: they are the driver's own lens, and Proctor has no accounts.
+  A channel the lap lacks makes the result missing (NaN), never zero.
+- **Slip and ride height are optional grid columns.** NULL where there is nothing to say (a
+  stopped car's slip ratio, a file without ride height), never 0; a session read before
+  2026-12-18 carries none, and the page says to upload it again rather than drawing a flat line.
+  Slip keeps each slice's value furthest from zero, so a lock-up survives the 1000-point grid.
+- **Bump is read from the file, not assumed.** iRacing does not document the sign of
+  `shockVel`. Where the corner's ride height falls as the shock moves one way (|r| ≥ 0.5), that
+  way is bump; otherwise the sides are named + and − and the payload says so.
+- **What it is not:** no setup verdicts. A damper histogram's shape is the car, the track and the
+  driver together; the page describes it and names no right shape. No per-tire load (still the
+  capabilities boundary).
+- **Explained in:** build log 2026-12-18 (Analysis page); `analysis/suspension.py`'s docstring;
+  `lib/proctor/mathChannels.ts`. The page bar gains Analysis after Grip; key 6 opens it.
+
 ## 2026-12-18 · Looks: three themes, three accents, and a floor under every text colour · Active
 - **Decision:** A Look button in the top bar picks a theme (Nocturne, the dark default; Carbon, a
   neutral near-black; Daylight, light) and an accent (Violet, the default; Blue; Magenta). The

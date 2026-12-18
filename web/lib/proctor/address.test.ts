@@ -43,6 +43,11 @@ describe("writeAddress", () => {
   it("writes the page, leaving the overview out", () => {
     expect(writeAddress({ ...PLAIN, page: "braking" })).toBe("?page=braking");
   });
+  it("keeps the Analysis page, which has no tab of its own", () => {
+    const at: Address = { ...PLAIN, page: "analysis", tab: "grip" };
+    expect(writeAddress(at)).toBe("?page=analysis&tab=grip");
+    expect(read(writeAddress(at).slice(1))).toEqual(at);
+  });
   it("round-trips a full address", () => {
     const full: Address = { screen: "sessions", page: "grip", tab: "line", session: "48", a: 3, b: 7, vs: { kind: "lap", session: "41", lap: 5 } };
     expect(read(writeAddress(full).slice(1))).toEqual(full);

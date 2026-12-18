@@ -95,6 +95,19 @@ export interface Trace {
    *  held where the lap had no samples, is never drawn or measured, and a cut
    *  step is drawn dashed. */
   line_faults?: number[];
+  /** Per axle, how far its wheels turned from the car's own speed (wheel /
+   *  ground - 1, the wheel of the two further from zero), each grid point the
+   *  slice's value furthest from zero (2026-12-18, migration 010; parser
+   *  laps.axle_slip). Below zero the wheels turned slower than the car
+   *  travelled. null where the car was all but stopped; absent for laps
+   *  ingested before. Includes the corner's own geometry: a few percent either
+   *  way is the inside and outside wheels, not grip. */
+  slip_front?: (number | null)[];
+  slip_rear?: (number | null)[];
+  /** The axle's ride height, mean of its two corners, the lowest in each
+   *  slice, metres. Absent for files without the ride-height channels. */
+  ride_front?: (number | null)[];
+  ride_rear?: (number | null)[];
 }
 
 /** The codes in Trace.surface: the most telling surface the middle of the car

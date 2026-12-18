@@ -42,7 +42,7 @@ import { isUsable } from "@/lib/proctor/types";
 import { loadedFor, type Loaded } from "@/lib/proctor/loaded";
 import { SETUP_COOKIE, SETUP_DONE, SETUP_PARAM, type SetupStep } from "@/lib/setup";
 
-import type { LapPage, LapTab, Screen, ThrottleView } from "@/lib/proctor/screens";
+import { isLapTab, type LapPage, type LapTab, type Screen, type ThrottleView } from "@/lib/proctor/screens";
 
 export {
   LAP_PAGES,
@@ -189,7 +189,7 @@ function reducer(s: ProctorState, a: Action): ProctorState {
       return {
         ...s,
         page: a.page,
-        tab: a.page === "overview" ? s.tab : a.page,
+        tab: isLapTab(a.page) ? a.page : s.tab,
         selCorner: a.corner !== undefined ? a.corner : s.selCorner,
         cursor: a.at ?? s.cursor,
       };

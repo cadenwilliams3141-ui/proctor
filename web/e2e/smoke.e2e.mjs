@@ -52,6 +52,9 @@ import { PANEL_IDS, PANELS, PRESETS } from "@/lib/proctor/workspace";
 import { scanContrast } from "./contrast.mjs";
 import { end, sql } from "./pg-shim.mjs";
 
+/** The pages after the overview: the five pillars, then Analysis. */
+const LAP_PAGES_SEEN = [...LAP_TABS, "analysis"];
+
 const BASE = process.env.SMOKE_BASE ?? "http://127.0.0.1:3210";
 const INGEST = "http://ingest.smoke.invalid";
 const SHOTS = process.env.SMOKE_SHOTS ?? null;
@@ -214,6 +217,20 @@ const pageTab = (name) => page.getByRole("tablist", { name: "Pages" }).getByRole
 async function tracesDrawn(label) {
   const lines = await page.locator('svg[aria-label="Traces against distance"] path').count();
   if (lines === 0) problems.push(`[${label}] the page drew no traces`);
+}
+
+/** The Analysis page draws its map: the road and coloured runs over it, and
+ *  the channel against distance under it. */
+async function analysisDrawn(label, { flag = false } = {}) {
+  // A yes/no channel that is never yes leaves the bare road and empty lanes,
+  // and the legend says "not once"; a scale always colours the road.
+  const paths = await page.locator("svg.an-map path").count();
+  if (paths < (flag ? 1 : 2)) problems.push(`[${label}] the analysis map drew ${paths} paths`);
+  const strip = page.locator("svg.an-strip");
+  if ((await strip.count()) === 0) problems.push(`[${label}] no analysis strip`);
+  else if (!flag && (await strip.locator("path").count()) === 0) problems.push(`[${label}] the analysis strip drew nothing`);
+  if (flag && paths < 2 && !/not once/.test(await page.locator(".an-legend").innerText()))
+    problems.push(`[${label}] a flag drew nothing and the legend did not say so`);
 }
 
 beforeAll(async () => {
@@ -431,6 +448,45 @@ async function walk() {
   await page.mouse.up();
   await page.getByRole("button", { name: "Read this stretch" }).click();
   await check("braking page, a stretch read");
+  // The Analysis page (2026-12-18): the map coloured by a channel, and the
+  // driver's own math channels colouring it.
+  step = "analysis page";
+  await pageTab("analysis").click();
+  await check("analysis page");
+  await analysisDrawn("analysis page");
+  const colourBy = page.getByRole("group", { name: "Colour the map by" }).getByRole("button");
+  for (const label of ["Gear", "Brake pedal", "ABS", "Front slip", "Rear ride height"]) {
+    step = `analysis page: coloured by ${label}`;
+    await colourBy.filter({ hasText: new RegExp(`^${label}$`) }).click();
+    await check(`analysis page, ${label}`);
+  }
+  // The newest fixture session carries the suspension channels: four damper
+  // histograms and a ride-height row per clean lap.
+  step = "analysis page: dampers and ride height";
+  const dampers = await page.locator('section[aria-label="Suspension"] figure svg').count();
+  if (dampers !== 4) problems.push(`[${step}] ${dampers} damper histograms, not 4`);
+  if ((await page.getByRole("table", { name: "Ride height per lap" }).locator("tbody tr").count()) === 0)
+    problems.push(`[${step}] no ride-height rows`);
+  step = "analysis page: lap B on the map";
+  await page.getByRole("group", { name: "Lap on the map" }).getByRole("button").nth(1).click();
+  await check("analysis page, lap B");
+  step = "analysis page: a formula that cannot be read";
+  const side = page.getByRole("complementary", { name: "Your channels" });
+  await side.getByLabel("Formula").fill("throttle <");
+  await side.getByRole("button", { name: "Add" }).click();
+  if ((await side.getByRole("alert").count()) === 0) problems.push(`[${step}] no message for a formula that cannot be read`);
+  step = "analysis page: an example channel";
+  await side.getByRole("button", { name: "+ Coasting" }).click();
+  if ((await colourBy.filter({ hasText: /^Coasting$/ }).getAttribute("aria-pressed")) !== "true")
+    problems.push(`[${step}] adding Coasting did not colour the map by it`);
+  await check("analysis page, coloured by Coasting");
+  await analysisDrawn("analysis page, Coasting", { flag: true });
+  step = "analysis page: the channel is kept";
+  await page.reload();
+  await settle();
+  if ((await page.getByRole("group", { name: "Colour the map by" }).getByRole("button", { name: "Coasting" }).count()) === 0)
+    problems.push(`[${step}] Coasting was gone after a reload`);
+  await check("analysis page, after a reload");
   step = "back to the overview";
   await pageTab("overview").click();
   await check("overview again");
@@ -536,6 +592,11 @@ async function narrow() {
       await fits(`${name}: page ${tab}`);
       await tracesDrawn(`${name}: page ${tab}`);
     }
+    step = `${name}: the analysis page`;
+    await pageTab("analysis").click();
+    await check(`${name}: page analysis`);
+    await fits(`${name}: page analysis`);
+    await analysisDrawn(`${name}: page analysis`);
     await pageTab("overview").click();
 
     for (const s of ["Sessions", "Rig", "Anatomy"]) {
@@ -797,8 +858,8 @@ async function looks() {
       await legible(`looks: the picker in ${name}`);
       await page.keyboard.press("Escape");
       await check(`looks: ${name}, every panel`);
-      // One page per look, so the five pages are each seen in some look.
-      const tab = LAP_TABS[n++ % LAP_TABS.length];
+      // One page per look, so the six pages are each seen in some look.
+      const tab = LAP_PAGES_SEEN[n++ % LAP_PAGES_SEEN.length];
       await pageTab(tab).click();
       await check(`looks: ${name}, the ${tab} page`);
       await pageTab("overview").click();

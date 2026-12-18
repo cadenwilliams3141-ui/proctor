@@ -57,8 +57,12 @@ R_LAT, R_LON = 33.80, -84.27          # Road-Atlanta-ish corner of the world
 N_CORNERS = 6
 
 
+SUSPENSION = [f"{c}{k}" for c in ("LF", "RF", "LR", "RR") for k in ("shockVel", "shockDefl", "rideHeight")]
+
+
 def circuit(n_laps=12, ticks_per_lap=900, slow_lap=None, incident_lap=None,
-            clean=True, seed=7, no_fix_ticks=0, stall=None, incident_every_lap=False):
+            clean=True, seed=7, no_fix_ticks=0, stall=None, incident_every_lap=False,
+            suspension=False):
     """A lap-by-lap build, so laps can differ in LENGTH and therefore in TIME.
 
     make_core_channels uses a fixed ticks_per_lap, which makes every lap take
@@ -77,9 +81,13 @@ def circuit(n_laps=12, ticks_per_lap=900, slow_lap=None, incident_lap=None,
                     every complete lap is flagged and none is clean (Road
                     America's session in the real store): the Lap screen opens
                     on the two quickest complete laps (web/lib/proctor/opening.ts).
+      suspension    each corner's shock velocity, deflection and ride height
+                    (2026-12-18): the car sinks with speed, the nose dips under
+                    braking, and the road shakes it; the shock velocity is the
+                    ride height's fall, so bump reads as positive.
     """
     base = make_core_channels(n_laps=2, ticks_per_lap=ticks_per_lap)
-    keys = list(base.keys())
+    keys = list(base.keys()) + (SUSPENSION if suspension else [])
     per_lap = {k: [] for k in keys}
 
     rng = np.random.default_rng(seed)
@@ -165,6 +173,18 @@ def circuit(n_laps=12, ticks_per_lap=900, slow_lap=None, incident_lap=None,
             "PlayerTrackSurface": np.where((np.arange(m) < 10) & (L == 0), 1.0, 3.0),
             "PlayerTrackSurfaceMaterial": np.full(m, 1.0),
         }
+        if suspension:
+            for k, c in enumerate(("LF", "RF", "LR", "RR")):
+                front = c[1] == "F"
+                ride = (
+                    (0.058 if front else 0.072)
+                    - (0.012 if front else 0.016) * (speed / 62.0) ** 2
+                    - (0.005 * brake if front else -0.002 * brake)
+                    + 0.0015 * np.sin(t * (0.9 + 0.13 * k)) + 0.0006 * rng.standard_normal(m)
+                )
+                vals[f"{c}rideHeight"] = ride
+                vals[f"{c}shockVel"] = -np.gradient(ride) * 60.0
+                vals[f"{c}shockDefl"] = 0.050 - (ride - 0.060)
         if L == 0 and no_fix_ticks:
             vals["Lat"][:no_fix_ticks] = 0.0
             vals["Lon"][:no_fix_ticks] = 0.0
@@ -240,7 +260,7 @@ def main():
     }
     for filename, kwargs in [
         ("porsche992rgt3_roadatlanta full 2026-08-30 19-04-11.ibt",
-         dict(n_laps=12, slow_lap=7, incident_lap=9, clean=True)),
+         dict(n_laps=12, slow_lap=7, incident_lap=9, clean=True, suspension=True)),
         ("porsche992rgt3_roadatlanta full 2026-08-30 20-11-02.ibt",
          dict(n_laps=4, slow_lap=None, incident_lap=None, clean=False)),
         ("porsche992rgt3_roadatlanta full 2026-08-30 21-40-00.ibt",
@@ -254,7 +274,7 @@ def main():
         # clean laps — what Corner history and Since last session read.
         ("porsche992rgt3_roadatlanta full 2026-08-31 18-30-00.ibt",
          dict(n_laps=10, slow_lap=4, incident_lap=None, clean=True, seed=11,
-              no_fix_ticks=10, stall=(2, 0.3, 6))),
+              no_fix_ticks=10, stall=(2, 0.3, 6), suspension=True)),
     ]:
         stamp = filename[-12:-4]
         data = build_ibt(circuit(**kwargs), yaml_text=setups.get(stamp, DEFAULT_YAML))

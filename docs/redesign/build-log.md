@@ -2317,3 +2317,77 @@ and ask questions." (mockups below; not built).
 
 **Next**
 - The driver's pick from the MoTeC mockups; the shift module's redline.
+
+---
+
+## 2026-12-18 · Analysis page: the map coloured by any channel, math channels, wheel slip, dampers
+
+**Asked:** from the MoTeC mockups, the driver picked "Map coloured by channel" to build next, and
+"Wheel slip as a channel, Dampers and ride height, Math channels" to go deeper, on a new
+"Analysis" page. The accents stay Violet, Blue, Magenta.
+
+**Built**
+- **Analysis, a sixth Lap page** (`lap/AnalysisPage.tsx`, `?page=analysis`). Chips pick the
+  channel the track map is coloured by: speed, gear, throttle, brake pedal, cornering g, long g,
+  revs, steering, ABS, front and rear slip, front and rear ride height, and the driver's own math
+  channels. Lap A or B, a legend with the lap's own range, a strip of the channel along the lap
+  for both laps under the map, and the shared cursor: hover or tap the map, every panel follows.
+  Clicking a corner label focuses it. A lap that does not carry the channel says why ("this car
+  records no ABS channel"), and the road is left bare; a flag that was never on says "not once".
+- **Math channels** (`lib/proctor/mathChannels.ts`): the driver writes a formula over the lap's
+  channels (`throttle < 5 and pedal < 5`), with + − × ÷, comparisons, and/or/not, and `abs`,
+  `sqrt`, `round`, `min`, `max`, `clamp`, `if`. A small reader of its own, no `eval`: an error
+  names the position. A channel the lap lacks makes the result missing, never zero. Kept in the
+  browser (`proctor.math-channels-v1`, up to 12), three examples one tap away (Coasting, Pedal
+  overlap, Trail braking), and each one colours the map like any other channel.
+- **Wheel slip on the grid** (`laps.axle_slip`, `grid_wheels`): per axle, wheel speed over the
+  car's speed, minus one, the wheel further from zero; each grid slice keeps its value furthest
+  from zero (`grid_peak`) so a lock-up is not averaged away. Stopped ticks are missing, stored as
+  NULL, not 0.
+- **Dampers and ride height** (`analysis/suspension.py`, `metrics.suspension`): the twelve
+  optional channels `LFshockVel`, `LFshockDefl`, `LFrideHeight` and the rest. Per corner, a
+  MoTeC-style damper histogram over the clean laps (10 mm/s bands, ±200, the share past each
+  end, p5/p50/p95). Which way is bump is read from the file: the side where the corner's ride
+  height falls as the shock moves (|r| ≥ 0.5), or the sides are named + and − and the payload
+  says so. Ride height per clean lap and axle: lowest and median, mm. Front and rear ride height
+  are grid channels too. On the Analysis page under the strip (`lap/Suspension.tsx`).
+- **Storage:** migration `010_lap_wheels.sql` adds `slip_front`, `slip_rear`, `ride_front`,
+  `ride_rear` (`REAL[]`, NULL elements allowed) to `lap_traces`. The web reads them as optional
+  columns; a session read before today has none, and the page says to upload the file again.
+- **`check_ibt.py`** reports the suspension channels on one line: all twelve, how many and which
+  are absent, or none.
+- **The smoke** walks the page: five channels, a flag never on, the dampers, lap B, a bad formula,
+  an example added and kept over a reload; the phones and tablet open it; the looks test rotates
+  through all six pages. The fixture's sessions 1 and 5 now carry suspension channels.
+
+**What broke on the way**
+- The formula reader accepted `constructor` and other names every JavaScript object inherits:
+  `"constructor" in VARIABLES` is true. Lookups go through `Object.hasOwn` now; a test fails on
+  the old code.
+- The fixture never coasts, so the smoke's "the map drew something" failed on Coasting. The page
+  was right; the check now accepts a flag that is never on if the legend says "not once".
+- On a phone the corner labels drew at about 5 px; they scale with the drawing now. The strip's
+  labels were lap names that ran into each other; they are A and B. The damper bars wore lap A's
+  colour though they are every clean lap; they are neutral now, laid out as the car from above.
+
+**Checked**
+- Parser 221 pass, 7 golden skip (228 collected; +12 suspension, +grid and check tests).
+  Render service 80. Web 806 (+ math channels, channel map, gapped columns, the address).
+  tsc clean; `next build` passes.
+- The full smoke passes locally (4 tests), contrast in all nine looks included.
+- Looked at the page on real Long Beach data (session 38: speed, gear, brake, ABS, a math channel)
+  and at the dampers on the fixture in Nocturne and Daylight.
+
+**Not verified**
+- **The suspension channel names on the driver's real files.** `LFshockVel`, `LFshockDefl` and
+  `LFrideHeight` are iRacing's names for most cars, but no real .ibt has been through the new
+  code. `python -I parser/check_ibt.py "<file.ibt>"` reports them. Until a session is uploaded
+  again, the live sessions show no slip, dampers or ride height.
+- Migration 010 runs when the Render service boots on the next main deploy.
+
+**Still open**
+- `shift_analysis` reads a 6,500 rpm redline for the Cayman GT4 (shifts at 118% of it). Not fixed.
+
+**Next**
+- A real file through `check_ibt.py` for the suspension channels, then upload it again.
+- The rest of the MoTeC list: histograms, the g-g scatter, the lap statistics table.

@@ -180,6 +180,102 @@ def grid_surface(
     return out
 
 
+# Wheel slip and ride height on the grid (2026-12-18, the Analysis page).
+#
+# A grid point's value is the most telling one any tick in its slice of the lap
+# had, the same rule grid_surface uses: a lockup that lasted three ticks must
+# not be averaged away by the ticks either side of it. For slip that is the
+# value furthest from zero (sign kept: below zero the wheels turned slower than
+# the car travelled, above it faster); for ride height, the lowest the car got.
+#
+# Missing stays missing. A tick that is NaN (the car all but stopped, where a
+# slip ratio means nothing) is skipped; a slice whose ticks were all NaN is NaN.
+# A slice no tick fell in at all (a fast car on a short slice) takes the tick
+# nearest its middle, as grid_surface does.
+
+
+def _grid_reduce(dist_pct: np.ndarray, values: np.ndarray, pick: str) -> np.ndarray:
+    n = GRID_POINTS
+    d = np.maximum.accumulate(np.asarray(dist_pct, dtype=np.float64))
+    v = np.asarray(values, dtype=np.float64)
+    out = np.full(n, np.nan)
+    if d.size == 0:
+        return out.astype(np.float32)
+    idx = np.clip(np.floor(d * n).astype(np.int64), 0, n - 1)
+    if pick == "least":
+        np.fmin.at(out, idx, v)
+    else:
+        hi = np.full(n, np.nan)
+        lo = np.full(n, np.nan)
+        np.fmax.at(hi, idx, v)
+        np.fmin.at(lo, idx, v)
+        # fmax/fmin skip NaN, so hi and lo are NaN together (a slice of NaN
+        # ticks) or finite together.
+        out = np.where(np.abs(np.nan_to_num(lo)) > np.abs(np.nan_to_num(hi)), lo, hi)
+    hit = np.zeros(n, dtype=bool)
+    hit[idx] = True
+    if not hit.all():
+        centre = (np.arange(n, dtype=np.float64) + 0.5) / n
+        empty = np.flatnonzero(~hit)
+        if d.size > 1:
+            j = np.clip(np.searchsorted(d, centre[empty]), 1, d.size - 1)
+            left_nearer = (centre[empty] - d[j - 1]) <= (d[j] - centre[empty])
+            j = np.where(left_nearer, j - 1, j)
+        else:
+            j = np.zeros(empty.size, dtype=np.int64)
+        out[empty] = v[j]
+    return out.astype(np.float32)
+
+
+def grid_peak(dist_pct: np.ndarray, values: np.ndarray) -> np.ndarray:
+    """Per grid point, the value furthest from zero in its slice, sign kept."""
+    return _grid_reduce(dist_pct, values, "peak")
+
+
+def grid_least(dist_pct: np.ndarray, values: np.ndarray) -> np.ndarray:
+    """Per grid point, the smallest value in its slice."""
+    return _grid_reduce(dist_pct, values, "least")
+
+
+def axle_slip(ground: np.ndarray, left: np.ndarray, right: np.ndarray) -> np.ndarray:
+    """Per tick, how far the axle's wheels turned from the car's own speed:
+    wheel speed / ground speed - 1, taking whichever wheel of the two was
+    further from zero. NaN where the car was all but stopped
+    (STATIONARY_SPEED_MPS): a ratio over a crawl is noise, and a parked car's
+    zeroed wheels would read as a lockup.
+
+    It includes what the corner itself does to the wheels: in a turn the
+    outside wheel travels further than the inside one, so a few percent either
+    way is the geometry, not the tire letting go."""
+    g = np.asarray(ground, dtype=np.float64)
+    moving = moving_mask(g)
+    safe = np.where(moving, g, 1.0)
+    sl = np.asarray(left, dtype=np.float64) / safe - 1.0
+    sr = np.asarray(right, dtype=np.float64) / safe - 1.0
+    out = np.where(np.abs(sl) >= np.abs(sr), sl, sr)
+    return np.where(moving, out, np.nan)
+
+
+def grid_wheels(dist_pct: np.ndarray, raw: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+    """The optional grid channels read from the wheels and the suspension:
+
+    slip_front, slip_rear   axle_slip, the slice's value furthest from zero
+                            (always: wheel speeds are core channels)
+    ride_front, ride_rear   the axle's ride height (mean of its two corners),
+                            the lowest in the slice, metres; only when the file
+                            carries both corners' ride height for that axle
+    """
+    out = {
+        "slip_front": grid_peak(dist_pct, axle_slip(raw["speed"], raw["lf_speed"], raw["rf_speed"])),
+        "slip_rear": grid_peak(dist_pct, axle_slip(raw["speed"], raw["lr_speed"], raw["rr_speed"])),
+    }
+    for axle, (l, r) in {"front": ("lf_ride", "rf_ride"), "rear": ("lr_ride", "rr_ride")}.items():
+        if l in raw and r in raw:
+            mean = (np.asarray(raw[l], dtype=np.float64) + np.asarray(raw[r], dtype=np.float64)) / 2
+            out[f"ride_{axle}"] = grid_least(dist_pct, mean)
+    return out
+
+
 # How far either side of a lap counter's change to look for the line itself.
 # The counter can turn over a tick or two after the car crossed; a tenth of a
 # second covers that and is still nothing like a lap.

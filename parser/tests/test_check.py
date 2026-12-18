@@ -43,6 +43,22 @@ def test_a_clean_synthetic_file_is_ready(tmp_path):
     # are said, as warnings, never passed over.
     assert any("no corners found" in t for t in texts)
     assert any("PlayerTrackSurface absent" in t for t in texts)
+    # No suspension channels: one warning for all twelve, not twelve.
+    assert sum("suspension channels" in t for t in texts) == 1
+
+
+def test_suspension_channels_are_reported_as_one(tmp_path):
+    ch = make_core_channels(n_laps=12, ticks_per_lap=TICKS, slow_lap=None, incident_lap=None)
+    n = len(ch["Lap"])
+    for c in ("LF", "RF", "LR", "RR"):
+        ch[f"{c}shockVel"] = np.sin(np.arange(n) / 9.0) * 0.03
+        ch[f"{c}shockDefl"] = np.full(n, 0.05)
+        ch[f"{c}rideHeight"] = np.full(n, 0.06)
+    texts = [f.text for f in check(_write(tmp_path, ch)).findings]
+    assert any(t.startswith("all 12 suspension channels present") for t in texts)
+    del ch["RRrideHeight"]
+    texts = [f.text for f in check(_write(tmp_path, ch, "partial.ibt")).findings]
+    assert any("suspension channels: 11 of 12" in t and "RRrideHeight" in t for t in texts)
 
 
 def test_every_known_good_reading_is_found_where_the_modules_write_it():

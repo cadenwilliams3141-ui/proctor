@@ -9,6 +9,11 @@ desktop walk, phones and a tablet, the address bar, and the looks.
 - corner focus: the costliest corner from the card, `]` to the next, Esc back,
   with the focus bar following;
 - another lap as B;
+- the Analysis page: the map coloured by gear, brake pedal, ABS, front slip and
+  rear ride height (a channel the lap does not carry, or a flag never on, must say
+  so in the legend), the four damper charts and the ride-height table, lap B, a
+  formula that cannot be read (it must raise an alert), an example math channel
+  added, and a reload that keeps it;
 - each session from the Sessions list;
 - the Rig and Anatomy screens.
 
@@ -16,7 +21,7 @@ desktop walk, phones and a tablet, the address bar, and the looks.
 and a tablet (768 × 1024)** it opens:
 - the Lap screen with its default panels; on a phone, that only the first is
   open and the rest are shut to their headers, then each opened;
-- every panel from the Panels menu;
+- every panel from the Panels menu, and the Analysis page;
 - Sessions, Rig and Anatomy.
 
 Both fail on:
@@ -31,7 +36,7 @@ Both fail on:
 
 **The looks (2026-12-18)** chooses each theme with each accent from the top bar's
 Look button, with every panel open, and checks the picker itself, the panels, one
-Lap page per look (so all five are seen) and Sessions and Rig once per theme, for
+Lap page per look (so all six are seen) and Sessions and Rig once per theme, for
 text under WCAG contrast. Then it reloads and checks the last look was kept.
 
 The phone and tablet test also fails on:
@@ -53,7 +58,7 @@ On a failure CI keeps a screenshot of each step.
 **The data.** `render-service/tools/make_fixture_session.py` builds five synthetic
 sessions and pushes them through the real parser, modules and ingest into
 Postgres:
-1. healthy, with three iRacing sectors and a car setup;
+1. healthy, with three iRacing sectors, a car setup, and damper and ride-height channels;
 2. thin;
 3. no complete lap;
 4. every complete lap flagged, so none is clean: the Lap screen opens on its two quickest
@@ -62,6 +67,8 @@ Postgres:
    writes 0, 0 until the car has a fix) and lap 2's distance stalls for six ticks, so the
    racing-line check (`lib/proctor/lineCheck.ts`) has a gap and a dashed jump to draw. Its setup
    differs from session 1's in two settings, which the Car setup panel and the export must show.
+   It carries damper and ride-height channels too; sessions 2–4 do not, so the Analysis page's
+   "no dampers" path is walked as well.
 
 **The API.** The browser's `/api/*` requests are answered in-process by the app's
 own route handlers. `vitest.config.mts` points `@/lib/db` at `pg-shim.mjs`

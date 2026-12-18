@@ -56,9 +56,19 @@ from proctor_parser.session import OPTIONAL_CHANNEL_MAP, ParsedSession, parse_ib
 TRACE_COLUMNS = (
     "grid_pct", "speed", "throttle", "brake", "brake_raw", "steer", "gear",
     "rpm", "lat_accel", "long_accel", "lat_gps", "lon_gps", "abs_active",
-    "elapsed_s", "surface",
+    "elapsed_s", "surface", "slip_front", "slip_rear", "ride_front", "ride_rear",
 )
-NULLABLE_TRACE_COLUMNS = frozenset({"abs_active", "elapsed_s", "surface"})
+NULLABLE_TRACE_COLUMNS = frozenset({
+    "abs_active", "elapsed_s", "surface", "slip_front", "slip_rear", "ride_front", "ride_rear",
+})
+# Columns that may hold a missing point even on a valid lap: wheel slip is no
+# ratio where the car was all but stopped (laps.axle_slip). Written as NULL.
+GAPPED_TRACE_COLUMNS = frozenset({"slip_front", "slip_rear"})
+# What each optional channel's absence costs, for the file section.
+_OPTIONAL_LOSS = {
+    "track_surface": "no kerbs, white line or trips off the track",
+    "track_surface_material": "no kerbs or white line (trips off the track still read)",
+}
 
 # The golden files' headers (CLAUDE.md), keyed by exact filename.
 GOLDEN_HEADERS = {
@@ -246,11 +256,22 @@ def check(path: str | Path) -> Report:
         rep.add("FAIL", "file", f"core channels missing, the ingest refuses the file: {missing}")
         return rep
     rep.add("OK", "file", f"all {len(CORE_CHANNELS)} core channels present")
-    for key, ch in OPTIONAL_CHANNEL_MAP.items():
+    for key, loss in _OPTIONAL_LOSS.items():
+        ch = OPTIONAL_CHANNEL_MAP[key]
         if ibt.has_channel(ch):
             rep.add("OK", "file", f"optional {ch} present")
         else:
-            rep.add("WARN", "file", f"optional {ch} absent: no kerbs, white line or trips off the track for this file")
+            rep.add("WARN", "file", f"optional {ch} absent: {loss} for this file")
+    # The suspension's twelve, read as one: shock speed, travel and ride height
+    # at each corner (analysis/suspension.py, the Analysis page).
+    susp = [ch for key, ch in OPTIONAL_CHANNEL_MAP.items() if key not in _OPTIONAL_LOSS]
+    have = [ch for ch in susp if ibt.has_channel(ch)]
+    if len(have) == len(susp):
+        rep.add("OK", "file", f"all {len(susp)} suspension channels present (dampers and ride height)")
+    elif have:
+        rep.add("WARN", "file", f"suspension channels: {len(have)} of {len(susp)}; absent: {[c for c in susp if c not in have]}")
+    else:
+        rep.add("WARN", "file", "no suspension channels (LFshockVel, LFrideHeight, ...): no dampers or ride height for this file")
 
     golden = GOLDEN_HEADERS.get(path.name)
     if golden:
@@ -334,7 +355,7 @@ def _check_session(rep: Report, si: int, ps: ParsedSession, is_main: bool, filen
             arr = np.asarray(v, dtype=np.float64)
             if arr.shape != (GRID_POINTS,):
                 grid_problems.append(f"lap {l.lap_number}: {col} has {arr.size} points, not {GRID_POINTS}")
-            elif l.is_valid and not np.isfinite(arr).all():
+            elif l.is_valid and col not in GAPPED_TRACE_COLUMNS and not np.isfinite(arr).all():
                 grid_problems.append(f"lap {l.lap_number}: {col} has {int((~np.isfinite(arr)).sum())} non-finite points")
     if grid_problems:
         rep.add("FAIL", sec, f"grid: {len(grid_problems)} problem(s), first: {'; '.join(grid_problems[:4])}")

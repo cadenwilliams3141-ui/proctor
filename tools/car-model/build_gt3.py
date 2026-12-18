@@ -15,6 +15,7 @@ import time
 import aero
 import blender as B
 import body
+import livery
 import mech
 import palette
 import trim
@@ -29,6 +30,7 @@ def build(out: str) -> None:
     outer, shell, skin = body.build_shell()
     panels = body.build_panels(shell, skin)
     B.drop(outer, shell, skin)
+    livery.paint(panels)
     inserts = body.build_inserts()
     print(f"body: {len(panels)} panels, {len(inserts)} inserts ({time.time() - t0:.1f} s)")
 

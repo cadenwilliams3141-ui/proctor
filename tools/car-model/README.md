@@ -24,7 +24,7 @@ npx @gltf-transform/cli@4.5.1 meshopt /tmp/gt3_raw.glb ../../web/public/anatomy/
 ```
 
 - **Time:** about 10 seconds on a laptop CPU.
-- **Size:** 4.9 MB raw, 1.1 MB after meshopt. The app's loaders already register the meshopt decoder.
+- **Size:** 5.1 MB raw, 1.2 MB after meshopt. The app's loaders already register the meshopt decoder.
 - **Harmless errors:** the glTF exporter prints errors about its own Draco and meshopt libraries. It does not use
   them, because compression is the second step.
 - **Repeatable:** the same source builds the same bytes. If a rebuild changes the GLB, the source changed.
@@ -41,6 +41,7 @@ component is renamed or added without an explode rule, or if a picker target los
 | `geom.py` | Plain numpy geometry in car coordinates (x to the car's left, y up, z toward the nose, metres): smooth tables, lofts, lathes, tubes, prisms. |
 | `blender.py` | Turns meshes into Blender objects, applies booleans (Manifold solver), sets materials and exports the GLB. |
 | `palette.py` | Materials. AnatomyScene reads three names: `glass`, `light_*` and `mirror` (see-through or glowing, no shadow). |
+| `livery.py` | Paints the body panels: white, a red band and a black lower body. See "The livery" below. |
 | `body.py` | The body. See below. |
 | `wheels.py` | Tyres, ten-spoke centre-lock rims, discs and calipers, uprights, wishbones and coil-over dampers. |
 | `mech.py` | Rear flat-six, airbox, gearbox ahead of the engine, radiator in the nose and its pipes, exhausts out through the tail, fuel cell, shell, roll cage and cockpit. |
@@ -60,6 +61,19 @@ The body is one smooth volume: two lofts, the lower body and the greenhouse, joi
   shell, the panels meet exactly along their shut lines. That is what makes the exploded view read as a car that came
   apart.
 - **The glass** is a 6 mm skin of the same volume, cut to each window.
+
+### The livery
+
+A white body, a red band round the nose and along both sides, and a black lower body. The aero parts are carbon, so
+they read black too. `livery.py` paints it after the panels are cut:
+
+- **The edges are planes.** Each colour edge is a straight line seen from the side, climbing 22 mm per metre toward
+  the tail. Every painted panel is cut along each edge, then each face takes the colour of the strip it lies in. A
+  colour change is a clean line on the surface, not a staircase of faces, and a stripe lines up across shut lines.
+- **The red band** stops short of the tail on a raked cut, so it reads as a stripe along the side, not a ring.
+- **A panel with several colours** exports as one node with one mesh per colour. The app's loaders walk each node's
+  meshes, so this needs nothing from them.
+- To move or recolour the band, change the numbers at the top of `livery.py` and the colours in `palette.py`.
 
 ## The look, and where it came from
 
@@ -100,7 +114,7 @@ lid, as on other 911 racers. The rear suspension is drawn as two wishbones and a
 reads at this size. The shapes are simplified. They show the right parts in the right places, not engineering
 drawings.
 
-What was left off on purpose: every badge, emblem, wordmark and maker's logo. The livery is one plain blue, not a
-team's. `anatomy.test.ts` checks that no component is named after a maker or a badge.
+What was left off on purpose: every badge, emblem, wordmark, race number and maker's logo. The livery is colours
+only (see below), not a team's. `anatomy.test.ts` checks that no component is named after a maker or a badge.
 
 This car replaced a Mustang GT3-shaped one on 2026-12-12, at the user's request. Git history has that version.

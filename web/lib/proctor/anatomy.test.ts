@@ -87,7 +87,7 @@ describe("the car model and the explode rules agree", () => {
   });
 });
 
-/* The model is meshopt-compressed: 4.9 MB from the build became 1.1 MB with the
+/* The model is meshopt-compressed: 5.1 MB from the build became 1.2 MB with the
    same 125 components and triangles (docs/anatomy/README.md). A loader without the
    decoder cannot read it, and the Lap screen's car strip removes itself when
    the model fails, so a missing decoder would only show as an absence. */

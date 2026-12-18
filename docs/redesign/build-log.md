@@ -2007,3 +2007,33 @@ in, the gap is now scaled to the view, so the tenths before the spin show.
 **Next**
 - The Anatomy car: the sharper 911 shape and a racing livery.
 
+---
+
+## 2026-12-18 · The Anatomy car's livery
+
+**Built**
+- The livery the driver chose: a white body, a red band round the nose and along both sides, and a black
+  lower body. The aero was already carbon. No marks, as before.
+- `tools/car-model/livery.py` paints it. Each colour edge is a plane, a straight line seen from the side
+  that climbs gently toward the tail. Every painted panel is cut along those planes, so the band has clean
+  edges and lines up across the shut lines. It stops short of the tail on a raked cut.
+- A panel with several colours exports as one node with one mesh per colour. Both loaders already walk
+  a node's meshes, so nothing in the app changed.
+- The windscreen and rear window now reach partway round the roof's corners. The glass is wider and the
+  pillars beside it thinner, closer to the 911.
+- The model is 125 nodes as before, about 220,000 triangles, 1.2 MB compressed (5.1 MB raw).
+
+**Looked at.** Cycles renders from the front, side, rear, top and two three-quarter views, and the
+Anatomy screen in the built app, together and exploded.
+
+**Not changed.** The lamps lie back with the fender's slope, more than the real car's. Standing them up
+means a new lamp shape and a steeper fender front, which the 2026-12-14 work matched to the maker's
+side-on photo. Left for the driver to call.
+
+**Checked**
+- Web 674 tests, including the two that open the model (every component still claimed by an explode rule,
+  no maker's name in any component).
+
+**Next**
+- Test, commit, push the branch, check CI and the Vercel preview, then ask the driver before main.
+

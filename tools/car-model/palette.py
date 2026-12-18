@@ -7,10 +7,11 @@ import blender as B
 
 def define_all() -> None:
     d = B.define
-    # Livery: one dark blue over the whole body, which names no team or
-    # maker. Strong enough to read on the app's dark ground, and the parts the
-    # app lights in its own colours sit apart from it.
-    d("paint", (0.018, 0.055, 0.30), roughness=0.3, coat=1.0)
+    # Livery (livery.py): a white body, a red band round the nose and along
+    # the sides, a black lower body. Colours only: it names no team or maker.
+    d("paint", (0.80, 0.81, 0.82), roughness=0.26, coat=1.0)
+    d("livery_red", (0.60, 0.012, 0.02), roughness=0.28, coat=1.0)
+    d("livery_black", (0.012, 0.012, 0.014), roughness=0.3, coat=1.0)
     d("carbon", (0.035, 0.037, 0.042), roughness=0.38, coat=0.6)
     d("plastic", (0.05, 0.052, 0.056), roughness=0.7)
     d("glass", (0.03, 0.05, 0.07), roughness=0.05, alpha=0.38)

@@ -22,8 +22,11 @@ part or a chip, step through with the arrow keys.
     the nose, the fuel cell ahead of the footwell, the oil tank and the airbox are placed from 911 practice;
     Porsche does not publish where they sit.
   - It is not the maker's data.
-  - It carries no badge, emblem, wordmark or logo, and the livery is one plain blue. Keep the marks off it if
-    it is restyled. A test checks that no component is named after them.
+  - Its livery is a factory-works look in colours only: a white body, a red band round the nose and along both
+    sides, and a black lower body under black aero (2026-12-18, the user's choice). `tools/car-model/livery.py`
+    draws it.
+  - It carries no badge, emblem, wordmark, number or logo. Keep the marks off it if it is restyled. A test
+    checks that no component is named after them.
   - The panel's footnote says this.
 
 ## Where it came from
@@ -36,14 +39,14 @@ locally from FreeCAD scripts and finished in Blender. This is that view, moved i
 - restyled to the app's Nocturne tokens and type, in place of the page's own orange and condensed type
 - the page's big headline is gone, because the top bar already names the screen
 - the page's design-time options (livery colours, x-ray body, explode distance) are not exposed; the car
-  uses the paint baked into the model, which is the page's default livery
+  uses the livery baked into the model
 - under reduced motion the car arrives already apart and does not turn on its own
 
 ## The pieces
 
 | Path | What it is |
 |---|---|
-| `web/public/anatomy/gt3_endurance.glb` | The car: 125 top-level nodes, one per component, about 213,000 triangles, 1.1 MB meshopt-compressed (4.9 MB before). Y up, metres, nose toward +Z. Also drawn on the Lap screen as the tab picker (`web/components/proctor/lap/CarPicker.tsx`). |
+| `web/public/anatomy/gt3_endurance.glb` | The car: 125 top-level nodes, one per component, about 220,000 triangles, 1.2 MB meshopt-compressed (5.1 MB before). Y up, metres, nose toward +Z. Also drawn on the Lap screen as the tab picker (`web/components/proctor/lap/CarPicker.tsx`). |
 | `tools/car-model/` | The Blender (bpy) scripts that build the car from scratch, about 10 seconds a build. |
 | `web/lib/proctor/anatomy.ts` | The nine parts and their text, the explode rules, and the tag-placement arithmetic. |
 | `web/lib/proctor/anatomy.test.ts` | Opens the GLB and checks every component is claimed by a rule, every tag points at a component that exists, and left and right mirror each other. |

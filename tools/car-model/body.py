@@ -351,10 +351,12 @@ def vent_poly(v: dict, side: int = 1, r: float = 0.04):
     return p
 
 
-def _glass_edge(z: float, inset: float = 0.015) -> float:
-    """Half-width of the windscreen or rear window at z: inside the roof's corner."""
+def _glass_edge(z: float, inset: float = 0.012) -> float:
+    """Half-width of the windscreen or rear window at z: partway round the
+    roof's corner, so the glass is wide and the pillars beside it thin, as
+    on the 911."""
     _, _, rr, _, gt = green_dims(z)
-    return gt - rr - inset
+    return gt - 0.45 * rr - inset
 
 
 DLO_DROP = 0.05       # the side glass's top edge, below the roof's edge

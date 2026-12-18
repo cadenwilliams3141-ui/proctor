@@ -11,6 +11,17 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
+## 2026-12-18 · The Anatomy car wears a white, red and black livery · Active
+- **Decision:** A factory-works look in colours only. The body is white, with a red band round the nose
+  and along both sides and a black lower body. The aero is carbon, so it reads black. No badges, maker
+  names, numbers or logos, as before. The windscreen and rear window are a little wider, so the pillars
+  beside them are thinner, as on the 911.
+- **Why:** The driver asked for the car to read more as a Porsche and picked this livery from three.
+  The plain blue read as no car in particular.
+- **Supersedes:** the "plain livery" part of 2026-12-12 (the car follows the 911 GT3 R). The rest of
+  that entry stands.
+- **More:** build log, "The Anatomy car's livery"; `tools/car-model/README.md`, "The livery".
+
 ## 2026-12-18 · Each pillar has a MoTeC-style page; the overview keeps the panels · Active
 
 **Decision.**
@@ -467,7 +478,7 @@ apex was reported as lifting 69 m later than the best lap, when both lifted at t
   major Next upgrade, which got its own tested pass (Next 16, same day) rather than an override.
 - **More:** build log, "Web packages patched".
 
-## 2026-12-12 · The Anatomy car follows the Porsche 911 GT3 R (992) · Active
+## 2026-12-12 · The Anatomy car follows the Porsche 911 GT3 R (992) · Superseded in part (2026-12-18: the livery, above)
 - **Decision:** Shape after the 911 GT3 R, replacing the Mustang GT3 shape. The package comes from
   published figures, the shape by eye from photos, and the unpublished layout from 911 practice.
   No badges, maker names or logos; plain livery (`anatomy.test.ts` enforces the names).

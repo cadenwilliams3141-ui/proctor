@@ -33,6 +33,14 @@ class YamlMeta:
     driver_user_id: int | None = None
     # SessionNum -> SessionType ('Practice'/'Qualify'/'Race'/'Testing'…)
     session_types: dict[int, str] = field(default_factory=dict)
+    # iRacing's own sector split points (SplitTimeInfo): where each sector
+    # starts, as a fraction of the lap, ascending from 0. Empty: not in the file.
+    sector_starts: list[float] = field(default_factory=list)
+    # The car's setup as the file last recorded it (CarSetup): nested dicts of
+    # the garage's own display text ('152 kPa', '52.0%'). None: not in the file.
+    car_setup: dict | None = None
+    setup_name: str | None = None      # DriverSetupName, e.g. 'baseline.sto'
+    setup_modified: bool | None = None  # DriverSetupIsModified
 
 
 def _rx(key: str, text: str) -> str | None:
@@ -75,6 +83,46 @@ def _driver_block(text: str, car_idx: int | None) -> str | None:
     return m.group(1) if m else None
 
 
+def clean_sector_starts(values) -> list[float]:
+    """Sector start points as fractions of the lap: finite, in [0, 1),
+    ascending, no two within 1e-4, and starting at the line. Fewer than two
+    sectors is no split at all, so empty."""
+    out: list[float] = []
+    for v in sorted(f for f in (_to_float(x) for x in values or []) if f is not None and 0 <= f < 1):
+        if not out or v - out[-1] > 1e-4:
+            out.append(round(v, 6))
+    if out and out[0] > 1e-4:
+        out.insert(0, 0.0)
+    return out if len(out) >= 2 else []
+
+
+def _top_block(key: str, text: str) -> str | None:
+    """One top-level section of the YAML, as its own document. The whole
+    string can fail to load (an unquoted team name) when this part would not."""
+    m = re.search(rf"^{key}:[ \t]*\n((?:[ \t]+.*(?:\n|$)|[ \t]*\n)*)", text, re.MULTILINE)
+    return f"{key}:\n{m.group(1)}" if m else None
+
+
+def _load_block(key: str, text: str):
+    block = _top_block(key, text)
+    if block is None:
+        return None
+    try:
+        data = yaml.safe_load(block)
+    except yaml.YAMLError:
+        return None
+    return data.get(key) if isinstance(data, dict) else None
+
+
+def _to_bool(val) -> bool | None:
+    if val is None:
+        return None
+    if isinstance(val, bool):
+        return val
+    f = _to_float(val)
+    return None if f is None else f != 0
+
+
 def parse_yaml_meta(yaml_text: str) -> YamlMeta:
     meta = YamlMeta()
     data = None
@@ -111,6 +159,17 @@ def parse_yaml_meta(yaml_text: str) -> YamlMeta:
         for s in (data.get("SessionInfo") or {}).get("Sessions") or []:
             if isinstance(s, dict) and s.get("SessionNum") is not None:
                 meta.session_types[int(s["SessionNum"])] = s.get("SessionType")
+
+        split = data.get("SplitTimeInfo")
+        if isinstance(split, dict):
+            meta.sector_starts = clean_sector_starts(
+                s.get("SectorStartPct") for s in split.get("Sectors") or [] if isinstance(s, dict)
+            )
+        setup = data.get("CarSetup")
+        if isinstance(setup, dict) and setup:
+            meta.car_setup = setup
+        meta.setup_name = _text(driver_info.get("DriverSetupName"))
+        meta.setup_modified = _to_bool(driver_info.get("DriverSetupIsModified"))
 
     # Regex fallbacks for anything the YAML pass didn't fill.
     if meta.track_name is None:
@@ -150,5 +209,19 @@ def parse_yaml_meta(yaml_text: str) -> YamlMeta:
         nums = re.findall(r"^\s*SessionNum:\s*(\d+)", yaml_text, re.MULTILINE)
         types = re.findall(r"^\s*SessionType:\s*(.+?)\s*$", yaml_text, re.MULTILINE)
         meta.session_types = {int(n): t for n, t in zip(nums, types)}
+    if not meta.sector_starts:
+        block = _top_block("SplitTimeInfo", yaml_text)
+        if block is not None:
+            meta.sector_starts = clean_sector_starts(
+                re.findall(r"SectorStartPct:[ \t]*(\S+)", block)
+            )
+    if meta.car_setup is None:
+        setup = _load_block("CarSetup", yaml_text)
+        if isinstance(setup, dict) and setup:
+            meta.car_setup = setup
+    if meta.setup_name is None:
+        meta.setup_name = _text(_rx("DriverSetupName", yaml_text))
+    if meta.setup_modified is None:
+        meta.setup_modified = _to_bool(_rx("DriverSetupIsModified", yaml_text))
 
     return meta

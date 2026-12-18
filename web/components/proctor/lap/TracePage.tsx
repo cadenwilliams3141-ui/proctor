@@ -32,10 +32,21 @@ import StretchCard from "@/components/proctor/lap/StretchCard";
 import Floating from "@/components/proctor/ui/Floating";
 import RacingLine from "@/components/proctor/views/RacingLine";
 import TractionCircle from "@/components/proctor/views/TractionCircle";
-import type { Card } from "@/lib/proctor/card";
+import { NOTICE_METRES, type Card } from "@/lib/proctor/card";
 import { CH, MATCHED_BAND_S, dim, inkA } from "@/lib/proctor/channels";
 import { cornerLabel, cornerName } from "@/lib/proctor/cornerNames";
 import { cornerBands, distanceTicks, linePath, panView, ticks, zoomView, type View } from "@/lib/proctor/lapTraces";
+import {
+  cornerStart,
+  everyLap,
+  lapsAtCorner,
+  MIN_FOR_THIRDS,
+  rankColor,
+  rebaseAt,
+  SEPARATE_KMH,
+  SEPARATE_SPREAD,
+  type EveryLap,
+} from "@/lib/proctor/everyLap";
 import { deltaCurve } from "@/lib/proctor/ledger";
 import { cornerAt, pctAt, sampleAt } from "@/lib/proctor/scrub";
 import type { LapTab } from "@/lib/proctor/screens";
@@ -59,6 +70,7 @@ import {
   stepPath,
   toggleChannel,
   viewAround,
+  widenFor,
   type Built,
   type ChannelKey,
   type ChannelInfo,
@@ -144,6 +156,8 @@ export default function TracePage({
   joins,
   nameA,
   nameB,
+  allLaps,
+  onAllLaps,
 }: {
   page: LapTab;
   card: Card;
@@ -158,8 +172,11 @@ export default function TracePage({
   joins: number[];
   nameA: string;
   nameB: string;
+  /** Every clean lap at the focused corner, under A and B (everyLap.ts). */
+  allLaps: boolean;
+  onAllLaps: (on: boolean) => void;
 }) {
-  const { bundle, state, dispatch, selectedCornerId } = useProctor();
+  const { bundle, state, dispatch, selectedCornerId, cleanLaps } = useProctor();
   const corners = bundle?.corners ?? [];
   const n = a.speed.length;
   const { keys, toggle, reset } = usePageChannels(page);
@@ -170,8 +187,26 @@ export default function TracePage({
     for (const k of CHANNEL_KEYS) out[k] = buildChannel(k, a, b, card.lineWindow);
     return out;
   }, [a, b, card.lineWindow]);
-  const series = useMemo<Series[]>(
-    () => [
+
+  /* Every clean lap at the focused corner (2026-12-18): each read the card's
+     way against lap A, quickest first, and drawn in the order's colour. */
+  const focused = corners.find((c) => c.id === state.focus) ?? null;
+  const clean = useMemo(
+    () => (bundle ? cleanLaps.map((k) => bundle.traces[k]).filter((t): t is Trace => t != null) : []),
+    [bundle, cleanLaps],
+  );
+  const canAll = focused != null && clean.length >= 2;
+  const atCorner = useMemo(
+    () => (allLaps && canAll && focused ? lapsAtCorner(focused.id, corners, a, clean, card.metresPerSample) : null),
+    [allLaps, canAll, focused, corners, a, clean, card.metresPerSample],
+  );
+  const every = useMemo<EveryLap | null>(
+    () => (atCorner && focused ? everyLap(focused, atCorner, card.metresPerSample) : null),
+    [atCorner, focused, card.metresPerSample],
+  );
+
+  const series = useMemo<Series[]>(() => {
+    const base = [
       // Never narrower than the band the app calls level, or a lap matched to
       // the thousandth would be drawn as a wild line.
       gapSeries(gap, MATCHED_BAND_S * 5),
@@ -179,9 +214,44 @@ export default function TracePage({
         const c = built[k];
         return c.ok ? [c.series] : [];
       }),
-    ],
-    [gap, keys, built],
-  );
+    ];
+    if (!atCorner) return base;
+    const byLap = new Map(clean.map((t) => [t.lap_number, t]));
+    // The time gap adds up round the lap: each lap's line is moved to meet
+    // lap B's at the start of this corner, so the spread is this corner's.
+    const start = focused ? cornerStart(focused.id, corners, n) : -1;
+    const laps = atCorner.flatMap((l, rank) => {
+      const t = byLap.get(l.lap);
+      return t ? [{ l, t, color: rankColor(rank, atCorner.length) }] : [];
+    });
+    return base.map((s) => {
+      if (s.kind === "flag" || s.kind === "code") return s;
+      const others = laps.flatMap(({ l, t, color }) => {
+        if (s.key === "gap") return [{ lap: l.lap, values: rebaseAt(deltaCurve(a, t), gap, start), color }];
+        // An offset is the lap against lap A; a line is the lap's own values.
+        const own = s.kind === "offset" ? buildChannel(s.key as ChannelKey, a, t, card.lineWindow) : buildChannel(s.key as ChannelKey, t, t, card.lineWindow);
+        return own.ok && own.series.a ? [{ lap: l.lap, values: own.series.a, color }] : [];
+      });
+      // ■ each lap's slowest point on the speed trace; ● where it started
+      // braking, on the brake trace when the page shows one, else on speed.
+      const brakeLane = keys.includes("brake") ? "brake" : keys.includes("pedal") ? "pedal" : "speed";
+      const marks: NonNullable<Series["marks"]> = [];
+      if (s.key === "speed" || s.key === brakeLane) {
+        for (const { l, color } of laps) {
+          const v = others.find((o) => o.lap === l.lap)?.values;
+          if (!v) continue;
+          if (s.key === "speed") marks.push({ i: l.apexAt, v: v[l.apexAt], color, shape: "square" });
+          const mps = card.metresPerSample;
+          if (s.key === brakeLane && l.brakeAt != null && mps != null && mps > 0) {
+            const at = ((Math.round(l.brakeAt / mps) % n) + n) % n;
+            marks.push({ i: at, v: v[at], color, shape: "dot" });
+          }
+        }
+      }
+      const domain = s.kind === "line" ? widenFor(s.domain, others.map((o) => o.values)) : s.domain;
+      return { ...s, domain, others, marks: marks.length ? marks : undefined };
+    });
+  }, [gap, keys, built, atCorner, clean, a, card.lineWindow, card.metresPerSample, n, focused, corners]);
   // The page's own input when it cannot be drawn: said, not left blank.
   const mainMissing = built[PAGE_MAIN[page]].ok ? null : (built[PAGE_MAIN[page]] as { reason: string }).reason;
 
@@ -224,6 +294,13 @@ export default function TracePage({
       <div className="tp-head">
         <Key color={CH.a}>{nameA}</Key>
         <Key color={CH.b}>{nameB}</Key>
+        {every && (
+          <span className="tp-rank" aria-label="Every lap's colour">
+            <Key color={CH.gain}>quicker here</Key>
+            <Key color={rankColor(1, 3)}>middle</Key>
+            <Key color={CH.loss}>slower</Key>
+          </span>
+        )}
         <div className="tp-corners scrollpane-x" role="group" aria-label="Corners">
           {corners.map((c) => (
             <button
@@ -248,6 +325,18 @@ export default function TracePage({
             style={{ fontSize: 11.5, padding: "3px 10px", whiteSpace: "nowrap" }}
           >
             Read this stretch
+          </button>
+        )}
+        {canAll && (
+          <button
+            type="button"
+            className="pk"
+            aria-pressed={allLaps}
+            title={`Every clean lap through ${cornerName(focused!)}, coloured from quicker to slower there`}
+            onClick={() => onAllLaps(!allLaps)}
+            style={{ ...chip, background: allLaps ? dim(18) : dim(6), fontWeight: allLaps ? 600 : 500 }}
+          >
+            Every clean lap · {clean.length}
           </button>
         )}
         {zoomed && (
@@ -315,6 +404,7 @@ export default function TracePage({
             nameB={nameB}
             where={`${lapM != null ? fmtDistance(pctAt(i, n) * lapM) : `${Math.round(pctAt(i, n) * 100)}% round`}${here ? ` · ${cornerName(here)}` : ""}`}
           />
+          {every && <EveryLapTable every={every} />}
         </div>
       </div>
     </section>
@@ -543,6 +633,12 @@ function Traces({
         vals == null ? null : s.kind === "step" ? stepPath(vals, i0, i1, xOf, yOf) : linePath(vals, i0, i1, xOf, yOf, breaks);
       const lined = s.kind === "line" || s.kind === "step" || s.kind === "offset";
       return {
+        others: lined && s.others ? s.others.map((o) => ({ d: draw(o.values, new Set()), color: o.color, lap: o.lap })) : [],
+        marks: s.marks
+          ? s.marks
+              .filter((mk) => mk.i >= i0 && mk.i <= i1 && Number.isFinite(mk.v))
+              .map((mk) => ({ x: xOf(mk.i), y: yOf(mk.v), color: mk.color, shape: mk.shape }))
+          : [],
         a: lined ? draw(s.a, joinIdx) : null,
         b: lined ? draw(s.b, new Set()) : null,
         zero: lined && lo < 0 && hi > 0 ? yOf(0) : null,
@@ -718,6 +814,10 @@ function Traces({
                   />
                 )}
                 <g clipPath={`url(#${clip})`}>
+                  {/* Every clean lap at the corner, under laps A and B. */}
+                  {p.others.map((o) =>
+                    o.d ? <path key={o.lap} d={o.d} fill="none" stroke={o.color} strokeWidth={1} strokeOpacity={0.8} strokeLinejoin="round" /> : null,
+                  )}
                   {s.key === "gap" && p.a ? (
                     <GapCurve id={`${clip}-gap`} d={p.a} zero={p.zero ?? y + h / 2} y={y} h={h} x0={GUTTER} w={plotW} />
                   ) : strips ? (
@@ -731,6 +831,17 @@ function Traces({
                     </>
                   )}
                 </g>
+                {p.marks.length > 0 && (
+                  <g clipPath={`url(#${clip})`} style={{ pointerEvents: "none" }}>
+                    {p.marks.map((mk, k) =>
+                      mk.shape === "square" ? (
+                        <rect key={k} x={mk.x - 3} y={mk.y - 3} width={6} height={6} fill={mk.color} stroke="var(--color-surface)" strokeWidth={1.5} />
+                      ) : (
+                        <circle key={k} cx={mk.x} cy={mk.y} r={3.2} fill={mk.color} stroke="var(--color-surface)" strokeWidth={1.5} />
+                      ),
+                    )}
+                  </g>
+                )}
                 {strips && (
                   <>
                     <text x={GUTTER - 5} y={y + 20} fontSize={9} textAnchor="end" fill={CH.a}>
@@ -927,6 +1038,45 @@ const gapTone = (v: number | undefined) =>
   v == null || !Number.isFinite(v) || Math.abs(v) < MATCHED_BAND_S ? dim(75) : v > 0 ? CH.loss : CH.gain;
 
 const cell: React.CSSProperties = { textAlign: "right", padding: "3px 4px", whiteSpace: "nowrap", color: dim(80) };
+
+/** Every clean lap at the focused corner, read side by side: the quickest
+ *  third against the slowest, all of them, and the range; then one sentence
+ *  on what set the quicker third apart, or that nothing did. */
+function EveryLapTable({ every }: { every: EveryLap }) {
+  const n = every.laps.length;
+  return (
+    <section aria-label="Every clean lap at the corner" className="every-lap">
+      <p className="every-say">{every.say}</p>
+      <div role="table" className="every-table num">
+        <div role="row" className="et-head">
+          <span role="columnheader" />
+          <span role="columnheader">quickest {every.third || "—"}</span>
+          <span role="columnheader">slowest {every.third || "—"}</span>
+          <span role="columnheader">all {n}</span>
+          <span role="columnheader">range</span>
+        </div>
+        {every.rows.map((r) => (
+          <div role="row" key={r.label}>
+            <span role="rowheader">{r.label}</span>
+            <span role="cell">{r.quick ?? "—"}</span>
+            <span role="cell">{r.slow ?? "—"}</span>
+            <span role="cell">{r.all}</span>
+            <span role="cell">{r.range}</span>
+          </div>
+        ))}
+      </div>
+      <Fine>
+        Every clean lap of this session through {cornerName(every.corner)}, each read the way the card reads a corner and
+        put in order by its time there: green the quicker, red the slower. ● is where a lap started braking (on the brake
+        trace when the page shows it) and ■ its slowest point, on the speed trace. On the time gap each lap&apos;s line is moved to meet {"lap B's"} where this
+        corner&apos;s share of the lap begins, so the spread is this corner&apos;s. Each third&apos;s figure is its middle
+        lap&apos;s reading. Thirds need {MIN_FOR_THIRDS} laps. A reading sets the quicker third apart only when the two thirds differ by
+        at least {NOTICE_METRES} m or {SEPARATE_KMH} km/h, and by at least {Math.round(SEPARATE_SPREAD * 100)}% of how
+        widely the middle half of the laps vary. Your own laps only.
+      </Fine>
+    </section>
+  );
+}
 
 function Swatch({ color }: { color: string }) {
   return <span style={{ display: "inline-block", width: 8, height: 3, borderRadius: 2, background: color, marginRight: 5, verticalAlign: "middle" }} />;

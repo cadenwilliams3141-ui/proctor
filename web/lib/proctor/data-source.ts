@@ -26,6 +26,7 @@ import type {
 } from "@/lib/proctor/types";
 import type { CornerHistory } from "@/lib/proctor/history";
 import type { Progress } from "@/lib/proctor/progress";
+import type { SetupResponse } from "@/lib/proctor/setup";
 
 export type SourceKind = "neon";
 
@@ -71,6 +72,9 @@ export interface DataSource {
   /** Each of the driver's sessions in the same car on the same layout, this
    *  one included, by its quickest clean lap, with every clean lap's time. */
   loadProgress(sessionId: string | number): Promise<Progress>;
+  /** The setup of the most recent earlier session in the same car, the same
+   *  layout first (lib/proctor/setup.ts). */
+  loadSetupBefore(sessionId: string | number): Promise<SetupResponse>;
 }
 
 /** A failed read has to reach the screen as a sentence, not as an empty panel —
@@ -146,6 +150,11 @@ const neonSource: DataSource = {
     const res = await fetch(`/api/session/${sessionId}/progress`);
     if (!res.ok) throw await failure(res, "your sessions here");
     return (await res.json()) as Progress;
+  },
+  async loadSetupBefore(sessionId) {
+    const res = await fetch(`/api/session/${sessionId}/setup`);
+    if (!res.ok) throw await failure(res, "your earlier setup");
+    return (await res.json()) as SetupResponse;
   },
 };
 

@@ -39,6 +39,7 @@ import * as cornerNames from "@/app/api/corner-names/route";
 import * as data from "@/app/api/session/[id]/data/route";
 import * as history from "@/app/api/session/[id]/history/route";
 import * as progress from "@/app/api/session/[id]/progress/route";
+import * as setup from "@/app/api/session/[id]/setup/route";
 import * as ingest from "@/app/api/ingest/route";
 import * as ingestUrl from "@/app/api/ingest-url/route";
 import * as references from "@/app/api/references/route";
@@ -66,6 +67,7 @@ const ROUTES = [
   [/^\/api\/session\/([^/]+)\/against$/, against],
   [/^\/api\/session\/([^/]+)\/history$/, history],
   [/^\/api\/session\/([^/]+)\/progress$/, progress],
+  [/^\/api\/session\/([^/]+)\/setup$/, setup],
 ];
 
 /** Everything wrong, each with the step it happened in. */
@@ -271,6 +273,54 @@ async function walk() {
   const open = await page.$$eval(".ws-panel", (ps) => ps.map((p) => p.getAttribute("data-panel")));
   expect(open.sort()).toEqual([...PANEL_IDS].sort());
 
+  // The Car setup panel (2026-12-18): the newest session's setup beside the
+  // one before it in the same car, the two settings the fixture changed marked.
+  step = "car setup: what changed";
+  const setupPanel = page.locator('section[aria-label="Car setup"]');
+  try {
+    await setupPanel.getByText(/2 settings changed since your last session in this car/).waitFor({ timeout: 8000 });
+    const marked = await setupPanel.locator("[data-changed]").count();
+    if (marked !== 2) problems.push(`[${step}] ${marked} settings marked changed, not 2`);
+  } catch {
+    problems.push(`[${step}] the panel did not say what changed: ${(await setupPanel.innerText()).slice(0, 200)}`);
+  }
+
+  // Sectors in the Laps panel (2026-12-18): iRacing's three, read from the
+  // file, the best clean time in each marked.
+  step = "laps: sectors";
+  const lapsPanel = page.locator('section[aria-label="Laps"]');
+  await lapsPanel.getByRole("button", { name: "Sectors", exact: true }).click();
+  await check("laps, sectors");
+  const heads = (await lapsPanel.locator(".sec-head span").allInnerTexts()).filter(Boolean);
+  if (heads.join(" ") !== "S1 S2 S3 Lap") problems.push(`[${step}] sector heads read "${heads.join(" ")}"`);
+  const bests = await lapsPanel.locator(".sec-cell[data-best]").count();
+  if (bests !== 3) problems.push(`[${step}] ${bests} best sectors marked, not 3`);
+  await lapsPanel.getByRole("button", { name: "Lap", exact: true }).click();
+
+  // Export to send (2026-12-18): the printable sheet, every section in it,
+  // the setup changes, and the corners CSV.
+  step = "export";
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Export" });
+  await sheet.waitFor();
+  await check("export sheet");
+  for (const h of ["Report card", "Corner by corner", "Sectors", "Car setup"]) {
+    if ((await sheet.getByRole("heading", { name: h, exact: true }).count()) === 0) problems.push(`[${step}] no "${h}" section`);
+  }
+  try {
+    await sheet.getByText(/2 settings changed since your last session in this car/).waitFor({ timeout: 8000 });
+  } catch {
+    problems.push(`[${step}] the sheet did not list the setup changes`);
+  }
+  const [csv] = await Promise.all([page.waitForEvent("download"), sheet.getByRole("button", { name: "Corners CSV" }).click()]);
+  const text = fs.readFileSync(await csv.path(), "utf8");
+  const lines = text.trim().split(/\r\n/);
+  if (!lines[0].startsWith("Corner,Time B vs A (s),")) problems.push(`[${step}] CSV header reads "${lines[0].slice(0, 60)}"`);
+  if (lines.length < 2) problems.push(`[${step}] CSV has no corners`);
+  if (!/^proctor_.*_corners\.csv$/.test(csv.suggestedFilename())) problems.push(`[${step}] CSV named "${csv.suggestedFilename()}"`);
+  await page.keyboard.press("Escape");
+  if ((await sheet.count()) !== 0) problems.push(`[${step}] Esc did not close the sheet`);
+
   // The Corner by corner panel's five tabs.
   const pillars = page.locator('section[aria-label="Pillars"]');
   for (const tab of LAP_TABS) {
@@ -315,6 +365,21 @@ async function walk() {
   const corner = page.getByRole("group", { name: "Corners" }).getByRole("button");
   if ((await corner.count()) > 0) await corner.first().click();
   await check("braking page, zoomed to a corner");
+  // Every clean lap through that corner (2026-12-18): drawn under A and B,
+  // with the quickest third read against the slowest.
+  if ((await focusSel.inputValue()) !== "") {
+    step = "braking page: every clean lap";
+    const every = page.getByRole("button", { name: /^Every clean lap/ });
+    if ((await every.count()) === 0) problems.push(`[${step}] no "Every clean lap" with a corner focused`);
+    else {
+      await every.click();
+      await check("braking page, every clean lap");
+      await tracesDrawn("braking page, every clean lap");
+      const say = (await page.locator(".every-say").innerText().catch(() => "")).trim();
+      if (!/^(Your quickest|No one reading|Thirds need)/.test(say)) problems.push(`[${step}] the reading says "${say.slice(0, 80)}"`);
+      await every.click();
+    }
+  }
   step = "braking page: every channel";
   await page.getByRole("button", { name: /^Channels/ }).click();
   const chans = page.getByRole("dialog", { name: "Channels" }).locator('input[type="checkbox"]');

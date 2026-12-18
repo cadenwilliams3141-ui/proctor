@@ -103,6 +103,11 @@ export interface Series {
   fmt: (v: number) => string;
   /** A flag's or code's value in words. */
   word?: (v: number) => string;
+  /** Every clean lap at a focused corner (everyLap.ts), drawn under A and B
+   *  in its own colour: each lap's own values, like `a`. */
+  others?: { lap: number; values: number[]; color: string }[];
+  /** Marks on those laps: where each braked, and its slowest point. */
+  marks?: { i: number; v: number; color: string; shape: "dot" | "square" }[];
 }
 
 export type Built = { ok: true; series: Series } | { ok: false; key: ChannelKey; reason: string };
@@ -277,8 +282,22 @@ export function domainIn(s: Series, i0: number, i1: number): [number, number] {
   if (s.kind !== "offset" || s.floor == null || !s.a) return s.domain;
   const lo = Math.max(0, i0);
   const hi = Math.min(s.a.length - 1, i1);
-  if (lo === 0 && hi === s.a.length - 1) return s.domain;
-  return symmetric([s.a.slice(lo, hi + 1)], s.floor);
+  if (lo === 0 && hi === s.a.length - 1 && !s.others?.length) return s.domain;
+  return symmetric([s.a.slice(lo, hi + 1), ...(s.others ?? []).map((o) => o.values.slice(lo, hi + 1))], s.floor);
+}
+
+/** A line's whole-lap scale widened to take every other lap drawn on it, so
+ *  a quicker lap's speed is not drawn off the top of its lane. */
+export function widenFor(domain: [number, number], others: number[][]): [number, number] {
+  let [lo, hi] = domain;
+  for (const v of others) {
+    for (const x of v) {
+      if (!Number.isFinite(x)) continue;
+      if (x < lo) lo = x;
+      if (x > hi) hi = x;
+    }
+  }
+  return lo === domain[0] && hi === domain[1] ? domain : [lo, hi];
 }
 
 // ─── The table under the traces ─────────────────────────────────────────────

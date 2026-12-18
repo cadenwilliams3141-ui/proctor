@@ -32,9 +32,13 @@
  * time through it, and the gap to the quickest clean lap there, so the lap to
  * put in A or B at that corner can be found at a glance. The time through a
  * corner is the one Consistency and Corner history show (history.ts
- * windowTimes), so it is one number wherever it appears. */
+ * windowTimes), so it is one number wherever it appears.
+ *
+ * Sectors (2026-12-18): a switch at the top shows each lap split where
+ * iRacing splits the track (sectors.ts), the best clean time in each sector
+ * marked, and the best sectors added up under them. */
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import Fine from "@/components/proctor/lap/Fine";
 import { CH, dim } from "@/lib/proctor/channels";
@@ -42,11 +46,19 @@ import { cornerLabel } from "@/lib/proctor/cornerNames";
 import { fmtLap } from "@/lib/proctor/format";
 import { windowTimes } from "@/lib/proctor/history";
 import { elapsedCurve } from "@/lib/proctor/ledger";
+import { fmtSector, sectorSplit, sectorTable } from "@/lib/proctor/sectors";
 import { useProctor } from "@/lib/proctor/store";
 import { isUsable, type Lap } from "@/lib/proctor/types";
 
 export default function LapList() {
   const { bundle, state, dispatch, referenceLap, againstLap, whoA } = useProctor();
+  const [mode, setMode] = useState<"lap" | "sectors">("lap");
+
+  const sectors = useMemo(
+    () => (bundle && mode === "sectors" ? sectorTable(bundle.laps, bundle.traces, sectorSplit(bundle.metrics.sectors)) : null),
+    [bundle, mode],
+  );
+  const sectorOf = useMemo(() => new Map((sectors?.rows ?? []).map((r) => [r.lap, r])), [sectors]);
 
   const lapScale = useMemo(() => {
     if (!bundle) return null;
@@ -60,7 +72,7 @@ export default function LapList() {
      recorded time has no time through it, and shows none. */
   const focusId = state.focus;
   const through = useMemo(() => {
-    if (!bundle || focusId == null) return null;
+    if (!bundle || focusId == null || mode === "sectors") return null;
     const k = bundle.corners.findIndex((c) => c.id === focusId);
     if (k < 0) return null;
     const times = new Map<number, number>();
@@ -76,7 +88,7 @@ export default function LapList() {
       .filter((v): v is number => v != null);
     const scale = clean.length ? { best: Math.min(...clean), worst: Math.max(...clean) } : null;
     return { label: cornerLabel(bundle.corners[k]), times, scale };
-  }, [bundle, focusId]);
+  }, [bundle, focusId, mode]);
 
   if (!bundle) return null;
 
@@ -100,11 +112,29 @@ export default function LapList() {
           }}
         >
           <span style={{ flex: 1 }}>clicking a lap sets</span>
+          <div className="seg" role="group" aria-label="Show">
+            {(["lap", "sectors"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                className="seg-opt"
+                data-active={mode === m}
+                aria-pressed={mode === m}
+                onClick={() => setMode(m)}
+                style={{ fontSize: 10, padding: "2px 7px", letterSpacing: 0, textTransform: "none" }}
+              >
+                {m === "lap" ? "Lap" : "Sectors"}
+              </button>
+            ))}
+          </div>
           <Fine label="About this list">
             Any lap with a stored trace can go in either slot — including out, in and flagged laps, which stay marked
             wherever they appear. Bars are the gap to your own best valid lap. With a corner focused, each lap&apos;s
             time is its time through that corner, from halfway along the straight before it to halfway along the one
-            after, and the bars are the gap to your quickest clean lap there.
+            after, and the bars are the gap to your quickest clean lap there. Sectors splits each lap where iRacing
+            splits this track, timed off the lap&apos;s own clock, so a lap&apos;s sectors add up to its lap time. The
+            marked time in each sector is the quickest among your clean laps; under them, those best sectors added up
+            (a sum of your own times, not a lap you drove).
           </Fine>
         </div>
         <div className="seg" style={{ width: "100%" }}>
@@ -133,6 +163,16 @@ export default function LapList() {
         </div>
       </div>
 
+      {sectors && (
+        <div className="sec-row sec-head num" style={{ "--k": sectors.split.starts.length } as React.CSSProperties}>
+          <span />
+          <span />
+          {sectors.split.starts.map((_, k) => (
+            <span key={k}>{sectors.split.source === "thirds" ? `⅓ ${k + 1}` : `S${k + 1}`}</span>
+          ))}
+          <span>Lap</span>
+        </div>
+      )}
       {through && (
         <div style={{ flex: "none", padding: "0 12px 6px", fontSize: 11, color: dim(55) }}>
           Through <span style={{ color: "var(--color-text)", fontWeight: 500 }}>{through.label}</span>: each lap&apos;s
@@ -178,7 +218,6 @@ export default function LapList() {
             <button
               key={lap.lap_number}
               type="button"
-              className={selectable ? "lrow" : undefined}
               data-lap={lap.lap_number}
               data-slot={isA ? "A" : isB ? "B" : undefined}
               disabled={!selectable}
@@ -191,8 +230,10 @@ export default function LapList() {
                     : { t: "lapB", lap: lap.lap_number },
                 )
               }
+              className={[selectable ? "lrow" : "", sectors ? "sec-row" : ""].join(" ").trim() || undefined}
               style={{
-                display: "flex",
+                ...(sectors ? ({ "--k": sectors.split.starts.length } as React.CSSProperties) : {}),
+                display: sectors ? "grid" : "flex",
                 width: "100%",
                 alignItems: "center",
                 gap: "var(--space-2)",
@@ -240,6 +281,10 @@ export default function LapList() {
               >
                 {isA ? "A" : isB ? "B" : ""}
               </span>
+              {sectors ? (
+                <SectorCells row={sectorOf.get(lap.lap_number)} best={sectors.best} usable={usable} />
+              ) : (
+                <>
               <span
                 className="num"
                 style={{
@@ -294,11 +339,55 @@ export default function LapList() {
                         : `+${(t - scale.best).toFixed(2)}`
                       : "—"}
               </span>
+                </>
+              )}
             </button>
           );
         })}
+        {sectors && (
+          <div className="sec-row sec-foot num" style={{ "--k": sectors.split.starts.length } as React.CSSProperties}>
+            <span />
+            <span />
+            {sectors.best.map((v, k) => (
+              <span key={k} title={sectors.bestLap[k] != null ? `Lap ${sectors.bestLap[k]}` : undefined}>
+                {v != null ? fmtSector(v) : "—"}
+              </span>
+            ))}
+            <span title="Your best sectors added up: a sum of your own times, not a lap you drove">
+              {sectors.addedUp != null ? fmtLap(sectors.addedUp) : "—"}
+            </span>
+          </div>
+        )}
+        {sectors && (
+          <p className="sec-note">
+            {sectors.split.source === "iracing"
+              ? `Best clean sectors, and those added up. iRacing's ${sectors.split.starts.length} sectors for this track.`
+              : "Thirds of the lap by distance, not iRacing's sectors: this session was read before Proctor kept them. Reading the file again brings them."}
+            {sectors.clean === 0 ? " No clean lap has sector times, so nothing is marked." : ""}
+          </p>
+        )}
       </div>
     </section>
+  );
+}
+
+/** One lap's sectors and lap time; the best clean time in each sector marked. */
+function SectorCells({ row, best, usable }: { row: { sectors: number[] | null; lapTime: number | null } | undefined; best: (number | null)[]; usable: boolean }) {
+  return (
+    <>
+      {best.map((b, k) => {
+        const v = row?.sectors?.[k];
+        const top = usable && v != null && b != null && v === b;
+        return (
+          <span key={k} className="num sec-cell" data-best={top || undefined} style={{ color: usable ? dim(80) : dim(40) }}>
+            {v != null ? fmtSector(v) : "—"}
+          </span>
+        );
+      })}
+      <span className="num sec-cell" style={{ color: usable ? dim(80) : dim(40) }}>
+        {row?.lapTime != null ? fmtLap(row.lapTime) : "—"}
+      </span>
+    </>
   );
 }
 

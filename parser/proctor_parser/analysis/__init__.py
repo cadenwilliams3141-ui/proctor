@@ -29,6 +29,7 @@ def _register(module) -> None:
 
 from proctor_parser.analysis import (  # noqa: E402 — registry wiring
     balance,
+    car_setup,
     contact_patch,
     corner_context,
     corner_sections,
@@ -39,6 +40,7 @@ from proctor_parser.analysis import (  # noqa: E402 — registry wiring
     input_response,
     lockup_wheelspin,
     report_card,
+    sectors,
     shift_analysis,
     stint,
     tire_temps,
@@ -53,7 +55,7 @@ for _module in (
     hardware, traction_circle, report_card,
     lockup_wheelspin, shift_analysis, tire_temps, balance,
     corner_context, grip, input_response, stint, track_width, track_edges,
-    contact_patch,
+    contact_patch, sectors, car_setup,
 ):
     _register(_module)
 

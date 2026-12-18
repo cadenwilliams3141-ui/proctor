@@ -51,7 +51,7 @@ _ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_ROOT / "parser"))
 sys.path.insert(0, str(_ROOT / "render-service"))
 
-from tests.synthetic import build_ibt, make_core_channels
+from tests.synthetic import DEFAULT_YAML, build_ibt, make_core_channels
 
 R_LAT, R_LON = 33.80, -84.27          # Road-Atlanta-ish corner of the world
 N_CORNERS = 6
@@ -185,6 +185,44 @@ def circuit(n_laps=12, ticks_per_lap=900, slow_lap=None, incident_lap=None,
     return {k: np.concatenate(v) for k, v in per_lap.items()}
 
 
+def with_setup(wing: str, bias: str, pressure: str, setup_name: str) -> str:
+    """The file's session info with iRacing's sector split points and a car
+    setup in it (2026-12-18), in the shape the sim writes them, so the Laps
+    panel's sectors and the Car setup panel read real module output. The
+    readings the sim adds after running (LastHotPressure, TreadRemaining) are
+    there too, as in a real file, to be left out."""
+    driver = (
+        " DriverCarRedLine: 9000.000\n"
+        f" DriverSetupName: {setup_name}\n"
+        " DriverSetupIsModified: 0\n"
+    )
+    extra = (
+        "SplitTimeInfo:\n"
+        " Sectors:\n"
+        " - SectorNum: 0\n   SectorStartPct: 0.000000\n"
+        " - SectorNum: 1\n   SectorStartPct: 0.331207\n"
+        " - SectorNum: 2\n   SectorStartPct: 0.684512\n"
+        "CarSetup:\n"
+        " UpdateCount: 2\n"
+        " TiresAero:\n"
+        "  LeftFront:\n"
+        f"   StartingPressure: {pressure}\n"
+        "   LastHotPressure: 171 kPa\n"
+        "   TreadRemaining: 99%, 98%, 98%\n"
+        "  AeroSettings:\n"
+        f"   RearWingAngle: {wing}\n"
+        " Chassis:\n"
+        "  Front:\n"
+        "   ArbBlades: 3\n"
+        "   ToeIn: -1.0 mm\n"
+        "  InCarDials:\n"
+        f"   BrakePressureBias: {bias}\n"
+        "   AbsSetting: 5 (ABS)\n"
+    )
+    text = DEFAULT_YAML.replace(" DriverCarRedLine: 9000.000\n", driver)
+    return text.replace("...\n", extra + "...\n")
+
+
 def main():
     from app.ingest import process_file
     from app.db import apply_migrations, connect
@@ -193,6 +231,13 @@ def main():
     # empty database (it is idempotent, as on Render).
     apply_migrations()
     conn = connect()
+    # Sessions 1 and 5 carry sector points and a setup; 5's setup differs from
+    # 1's in two settings, which the Car setup panel marks. The others carry
+    # neither, which is the "the file carries no setup" path.
+    setups = {
+        "19-04-11": with_setup("7.5 deg", "52.0%", "152 kPa", "race v2.sto"),
+        "18-30-00": with_setup("8.0 deg", "51.2%", "152 kPa", "race v3.sto"),
+    }
     for filename, kwargs in [
         ("porsche992rgt3_roadatlanta full 2026-08-30 19-04-11.ibt",
          dict(n_laps=12, slow_lap=7, incident_lap=9, clean=True)),
@@ -211,7 +256,8 @@ def main():
          dict(n_laps=10, slow_lap=4, incident_lap=None, clean=True, seed=11,
               no_fix_ticks=10, stall=(2, 0.3, 6))),
     ]:
-        data = build_ibt(circuit(**kwargs))
+        stamp = filename[-12:-4]
+        data = build_ibt(circuit(**kwargs), yaml_text=setups.get(stamp, DEFAULT_YAML))
         row = conn.execute(
             "INSERT INTO ingest_files (user_id, filename, sha256) VALUES (%s,%s,%s) RETURNING id",
             ("caden", filename, filename),

@@ -123,6 +123,9 @@ export interface CornerRead {
    *  lifted through), where apexOffsetM is read: a sample on the shared grid,
    *  wrapped onto the lap. */
   apexAt: number;
+  /** Lap B's own slowest point in the same turn, a sample wrapped onto the
+   *  lap (the same as apexAt for a bend lifted through). */
+  apexAtB: number;
 }
 
 export type Pillar = "braking" | "steering" | "throttle" | "line" | "grip";
@@ -436,6 +439,7 @@ export function readCorners(
       lockB: lockInto(b.steer, from, to, dir),
       apexOffsetM: side == null || dir == null ? null : dir === "left" ? side : -side,
       apexAt: wrap(apexA, n),
+      apexAtB: wrap(apexB, n),
     };
   });
 

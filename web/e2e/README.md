@@ -44,14 +44,15 @@ On a failure CI keeps a screenshot of each step.
 **The data.** `render-service/tools/make_fixture_session.py` builds five synthetic
 sessions and pushes them through the real parser, modules and ingest into
 Postgres:
-1. healthy;
+1. healthy, with three iRacing sectors and a car setup;
 2. thin;
 3. no complete lap;
 4. every complete lap flagged, so none is clean: the Lap screen opens on its two quickest
    complete laps (`lib/proctor/opening.ts`);
 5. a newer healthy one with a session before it. Its out lap starts with no position (the sim
    writes 0, 0 until the car has a fix) and lap 2's distance stalls for six ticks, so the
-   racing-line check (`lib/proctor/lineCheck.ts`) has a gap and a dashed jump to draw.
+   racing-line check (`lib/proctor/lineCheck.ts`) has a gap and a dashed jump to draw. Its setup
+   differs from session 1's in two settings, which the Car setup panel and the export must show.
 
 **The API.** The browser's `/api/*` requests are answered in-process by the app's
 own route handlers. `vitest.config.mts` points `@/lib/db` at `pg-shim.mjs`

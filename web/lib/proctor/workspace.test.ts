@@ -76,7 +76,7 @@ describe("presets", () => {
   });
 
   it("opens an untouched old preset kept in the browser as the preset it was", () => {
-    expect(OLD_IDS).toEqual(["track", "traces", "road"]);
+    expect(OLD_IDS).toEqual(["track", "traces", "road", "progress"]);
     for (const id of OLD_IDS) {
       for (const version of OLD_PRESETS[id]!) {
         expect(renewed(version.map((it) => ({ ...it })))).toEqual(PRESETS[id].items);
@@ -325,7 +325,7 @@ describe("named layouts", () => {
 
   it("are named for what each is for, and Progress gathers the panels that look across sessions", () => {
     expect(PRESET_IDS.map((id) => PRESETS[id].label)).toEqual(["Lap review", "Inputs", "Road and line", "Progress"]);
-    expect(PRESETS.progress.items.map((it) => it.i).sort()).toEqual(["consistency", "history", "progress", "since"]);
+    expect(PRESETS.progress.items.map((it) => it.i).sort()).toEqual(["consistency", "history", "progress", "setup", "since"]);
   });
 
   it("drop entries without a name, with a repeated name, or with no usable cells", () => {

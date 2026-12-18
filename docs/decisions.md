@@ -11,6 +11,64 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
+## 2026-12-18 · Every clean lap at a corner, quickest third against slowest third · Active
+- **Decision:** With a corner focused, a chip on a page ("Every clean lap · N") draws every clean
+  lap's trace through that corner, thin and under laps A and B, shaded from quicker (green) to
+  slower (red) by its time through the corner (braking + mid + exit, as the card counts it). The
+  gap lane is restarted at the corner's start so each line is that lap's own gain or loss there.
+  Each lap's slowest point is a square on the speed lane and its brake point a dot on the brake
+  lane. Under the traces, a table gives the quickest third's, the slowest third's and all laps'
+  middle value for brake point, lift, slowest point, throttle back on, flat out and exit speed, with
+  their range. One sentence names the readings that set the quick third apart: a reading counts only
+  when the two thirds differ by at least 5 m (or 2 km/h) AND by at least 0.6 of how much the
+  middle half of the laps vary in it. When none does, it says so.
+- **Why:** Chosen by the driver from the coach mockups. Lap A against lap B is one comparison; the
+  question at a corner is what the driver does on the laps that are quicker there. Comparing thirds
+  of the same session needs no model and no other driver, and a difference smaller than the laps'
+  own scatter is not shown as a pattern.
+- **Honesty:** thirds need 6 clean laps through the corner; with fewer it says how many there are.
+  The floors and the spread rule are shown in the (i) from the constants (`MIN_FOR_THIRDS`,
+  `NOTICE_METRES`, `SEPARATE_KMH`, `SEPARATE_SPREAD` in `web/lib/proctor/everyLap.ts`).
+- **More:** build log, "Every lap at a corner, sectors, setup, export".
+
+## 2026-12-18 · Sector times come from iRacing's own split points, else labelled thirds · Active
+- **Decision:** The parser keeps the track's sector start points (`SplitTimeInfo`, the
+  `sectors` module). The laps list has a "Lap | Sectors" switch: each lap's sector times, read off
+  its own lap clock (`elapsed_s`) at those points, the best of each among clean laps, and "added up"
+  (the sum of the bests, named as a sum, not as a lap). Only laps run line to line get sectors;
+  flagged laps show theirs but never set a best. A session read before the parser kept split points,
+  or a file without them, is split in thirds of the lap and says so.
+- **Why:** Chosen by the driver from the coach mockups ("Sector times", the smaller list). iRacing's
+  own sectors are the ones the driver sees in the sim.
+- **More:** build log; `parser/proctor_parser/analysis/sectors.py`, `web/lib/proctor/sectors.ts`.
+
+## 2026-12-18 · Car setup: the garage's text, compared as text with the last session in the car · Active
+- **Decision:** The parser keeps the car's setup from the file's session info (`car_setup` module):
+  every setting as the garage writes it, in the file's order, with the setup's name and whether it
+  was changed from the saved file. Readings the garage shows but the driver does not set (keys
+  starting `Last`, `TreadRemaining`, `UpdateCount`) are left out. A Car setup panel lists the
+  changes since the driver's most recent earlier session in the same car with a setup (the same
+  layout first), or the whole setup. Values are compared as text (spaces evened out), never
+  converted or judged.
+- **Why:** Chosen by the driver from the coach mockups ("Setup sheet changes"). Whether a change
+  helped is the lap times' question; the panel only says what changed.
+- **Honesty:** the setup is the one the file last recorded: a change in the pits mid-session shows
+  only as its final state, and the panel's caveat says so. Sessions read before this round say
+  "read before Proctor kept car setups" until they are read again.
+- **More:** build log; `parser/proctor_parser/analysis/car_setup.py`, `web/lib/proctor/setup.ts`,
+  `setupBefore` in `web/lib/proctor/server/queries.ts`.
+
+## 2026-12-18 · Export: a print sheet to save as PDF, and CSV files · Active
+- **Decision:** An Export button on the Lap screen's page bar opens a one-page sheet of the two
+  laps: the card's lead and phase split, each pillar's line and grade, corner by corner, sectors,
+  and the setup changes. "Save as PDF" uses the browser's own print. "Corners CSV" and "Sectors CSV"
+  download the same figures with units in the headers. A CSV field that a spreadsheet would read as
+  a formula (`=`, `+`, `@`, or `-` not starting a number) is prefixed with `'`.
+- **Why:** Chosen by the driver from the coach mockups ("Export to send"), to send a session to a
+  coach or a team-mate. Printing in the browser needs no PDF library and no server; nothing passes
+  through Vercel but the page.
+- **More:** build log; `web/lib/proctor/export.ts`, `web/components/proctor/lap/ExportSheet.tsx`.
+
 ## 2026-12-18 · Lap review opens on the report card · Active
 - **Decision:** The Lap review layout (the default) is the report card on the left, at full height
   and a little over half the width, with Where time went above the laps on the right. The corners
@@ -74,10 +132,12 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
   in `web/lib/setup.ts` until today.
 - **More:** build log, "Easier to pick up"; `web/lib/setup.ts`.
 
-## 2026-12-18 · Layouts are named for what they are for; a Progress layout · Active
+## 2026-12-18 · Layouts are named for what they are for; a Progress layout · Superseded in part (2026-12-18: Progress also holds Car setup)
 - **Decision:** The Lap screen's starting layouts are Lap review, Inputs, Road and line, and
   Progress (ids unchanged: track, traces, road, progress). Progress holds Progress here, Since last
-  session, Corner history and Consistency, a quarter each. Below 900 px wide the layouts are one
+  session, Corner history and Consistency, a quarter each. (Since the setup round: those four take
+  two-thirds of the width and Car setup the last third, at full height. A kept layout that is
+  exactly the four-panel Progress opens as the new one.) Below 900 px wide the layouts are one
   picker (a `<select>`) instead of buttons. A layout the driver saved under what is now a layout's
   name is kept as "<name> (yours)".
 - **Why:** Chosen by the driver after the usability walk. "Track first", "Traces first" and "Road

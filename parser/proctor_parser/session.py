@@ -7,7 +7,7 @@ and must not reach back into the binary.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 import numpy as np
@@ -130,6 +130,12 @@ class SessionMeta:
     car_path: str | None = None
     driver_name: str | None = None
     driver_user_id: int | None = None
+    # From the file's YAML (meta.YamlMeta): iRacing's sector split points, and
+    # the car's setup as the file last recorded it. Empty / None: not there.
+    sector_starts: list[float] = field(default_factory=list)
+    car_setup: dict | None = None
+    setup_name: str | None = None
+    setup_modified: bool | None = None
 
 
 @dataclass
@@ -295,6 +301,10 @@ def parse_ibt(data: bytes | IbtFile, recorded_at: datetime | None = None) -> lis
                 car_path=ymeta.car_path,
                 driver_name=ymeta.driver_name,
                 driver_user_id=ymeta.driver_user_id,
+                sector_starts=list(ymeta.sector_starts),
+                car_setup=ymeta.car_setup,
+                setup_name=ymeta.setup_name,
+                setup_modified=ymeta.setup_modified,
             ),
             laps=parsed_laps,
         ))

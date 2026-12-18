@@ -15,6 +15,7 @@ import { sql, unsafe } from "@/lib/db";
 import { measuredClock } from "@/lib/proctor/ledger";
 import { checkedTrace } from "@/lib/proctor/lineCheck";
 import { PROGRESS_LIMIT } from "@/lib/proctor/progress";
+import type { SetupBefore } from "@/lib/proctor/setup";
 import { SURFACE, type SessionMeta, type Trace } from "@/lib/proctor/types";
 
 export interface SessionSummaryRow extends SessionMeta {
@@ -723,4 +724,56 @@ export async function cleanLapClocks(sessionIds: string[]): Promise<{ session_id
     session_id: String(r.session_id),
     trace: toTrace(r),
   }));
+}
+
+/** The setup of the driver's most recent earlier session in the same car
+ *  (2026-12-18): on the same layout when there is one, otherwise anywhere,
+ *  and said which. Only sessions whose file carried a setup. Earlier means
+ *  recorded before this one; where either has no recording time, a lower
+ *  id. null when there is none, or this session is a reference lap.
+ *  (lib/proctor/setup.ts) */
+export async function setupBefore(sessionId: string): Promise<SetupBefore | null> {
+  const rows = await sql`
+    WITH me AS (
+      SELECT id, user_id, track_id, track_name, track_length_km, car_id, car_name, recorded_at
+      FROM sessions m
+      WHERE m.id = ${sessionId}::bigint AND coalesce(to_jsonb(m)->>'role', 'own') = 'own'
+    )
+    SELECT s.id AS session_id, s.track_name, s.track_config, s.recorded_at, s.session_type,
+           (
+             (me.track_id IS NOT NULL AND s.track_id = me.track_id)
+             OR ((me.track_id IS NULL OR s.track_id IS NULL)
+                 AND s.track_name = me.track_name
+                 AND me.track_length_km IS NOT NULL AND s.track_length_km IS NOT NULL
+                 AND abs(s.track_length_km - me.track_length_km) <= 0.01 * me.track_length_km)
+           ) AS same_layout,
+           sm.payload
+    FROM me
+    JOIN sessions s ON s.user_id = me.user_id AND coalesce(to_jsonb(s)->>'role', 'own') = 'own'
+    JOIN session_metrics sm ON sm.session_id = s.id AND sm.metric_key = 'car_setup'
+    WHERE s.id <> me.id
+      AND (sm.payload->>'available') = 'true'
+      AND (
+        (me.car_id IS NOT NULL AND s.car_id = me.car_id)
+        OR ((me.car_id IS NULL OR s.car_id IS NULL) AND s.car_name = me.car_name)
+      )
+      AND (
+        (me.recorded_at IS NOT NULL AND s.recorded_at IS NOT NULL AND s.recorded_at < me.recorded_at)
+        OR ((me.recorded_at IS NULL OR s.recorded_at IS NULL) AND s.id < me.id)
+      )
+    ORDER BY same_layout DESC, s.recorded_at DESC NULLS LAST, s.id DESC
+    LIMIT 1
+  `;
+  const r = (rows as Record<string, unknown>[])[0];
+  if (!r) return null;
+  return {
+    session_id: String(r.session_id),
+    track_name: (r.track_name as string | null) ?? null,
+    track_config: (r.track_config as string | null) ?? null,
+    recorded_at:
+      r.recorded_at == null ? null : r.recorded_at instanceof Date ? r.recorded_at.toISOString() : String(r.recorded_at),
+    session_type: (r.session_type as string | null) ?? null,
+    same_layout: r.same_layout === true,
+    payload: typeof r.payload === "string" ? JSON.parse(r.payload) : r.payload,
+  };
 }

@@ -34,6 +34,7 @@ export const PANEL_IDS = [
   "history",
   "consistency",
   "since",
+  "setup",
 ] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
 
@@ -140,6 +141,14 @@ export const PANELS: Record<PanelId, PanelSpec> = {
     minW: 3,
     minH: 5,
   },
+  setup: {
+    title: "Car setup",
+    blurb: "the setup this session's file recorded, and what changed since your last session in this car",
+    w: 4,
+    h: 12,
+    minW: 3,
+    minH: 6,
+  },
 };
 
 export interface Item {
@@ -192,12 +201,13 @@ export const PRESETS: Record<PresetId, { label: string; blurb: string; items: It
   },
   progress: {
     label: "Progress",
-    blurb: "your sessions in this car here: quickest laps, what changed since last time, each corner across sessions, and how consistent each corner is",
+    blurb: "your sessions in this car here: quickest laps, what changed since last time, the car's setup and what changed in it, each corner across sessions, and how consistent each corner is",
     items: [
-      { i: "progress", x: 0, y: 0, w: 6, h: 12 },
-      { i: "since", x: 6, y: 0, w: 6, h: 12 },
-      { i: "history", x: 0, y: 12, w: 6, h: 12 },
-      { i: "consistency", x: 6, y: 12, w: 6, h: 12 },
+      { i: "progress", x: 0, y: 0, w: 4, h: 12 },
+      { i: "since", x: 4, y: 0, w: 4, h: 12 },
+      { i: "setup", x: 8, y: 0, w: 4, h: 24 },
+      { i: "history", x: 0, y: 12, w: 4, h: 12 },
+      { i: "consistency", x: 4, y: 12, w: 4, h: 12 },
     ],
   },
 };
@@ -210,7 +220,8 @@ export const PRESETS: Record<PresetId, { label: string; blurb: string; items: It
      pages of their own now (TracePage), so the presets leave the tabs out.
    - Lap review put the map first until 2026-12-18 (second change that day):
      the map took two-thirds of the screen and cut the report card off after
-     three of its five rows. The driver chose the card first. */
+     three of its five rows. The driver chose the card first.
+   - Progress held four panels until the Car setup panel joined it (2026-12-18). */
 export const OLD_PRESETS: Partial<Record<PresetId, Item[][]>> = {
   track: [
     [
@@ -232,6 +243,14 @@ export const OLD_PRESETS: Partial<Record<PresetId, Item[][]>> = {
       { i: "card", x: 0, y: 14, w: 4, h: 10 },
       { i: "tabs", x: 4, y: 14, w: 5, h: 10 },
       { i: "laps", x: 9, y: 14, w: 3, h: 10 },
+    ],
+  ],
+  progress: [
+    [
+      { i: "progress", x: 0, y: 0, w: 6, h: 12 },
+      { i: "since", x: 6, y: 0, w: 6, h: 12 },
+      { i: "history", x: 0, y: 12, w: 6, h: 12 },
+      { i: "consistency", x: 6, y: 12, w: 6, h: 12 },
     ],
   ],
   road: [

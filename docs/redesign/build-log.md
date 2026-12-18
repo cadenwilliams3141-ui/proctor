@@ -2196,3 +2196,66 @@ they use the map-first layout explicitly now.
 
 **Next**
 - Notes (Delta gap 2), then setup sheet, export, fuel for a race, sector times.
+
+---
+
+## 2026-12-18 · Every lap at a corner, sectors, setup, export
+
+**Asked.** "What else would be cool to add? Show me screenshots and ask me questions. Let's make this
+the best coach." From the drawn mockups the driver chose: every lap at a corner and setup sheet
+changes to build next; export and sector times as the smaller pair. Notes, quicker-pass patterns,
+re-reading old sessions and fuel were not chosen this round.
+
+**Built**
+- **Every clean lap at a corner** (`lib/proctor/everyLap.ts`, `lap/TracePage.tsx`). With a corner
+  focused, "Every clean lap · N" on a page draws every clean lap through it, thin, under A and B,
+  shaded green (quicker there) to red (slower). The gap lane restarts at the corner's start, so each
+  line is that lap's own gain or loss in the corner. A square marks each lap's slowest point on the
+  speed lane, a dot its brake point on the brake lane. Under it: the quick third, the slow third and
+  all laps (middle values and range) for brake point, lift, slowest point, throttle back on, flat
+  out and exit speed, and a sentence naming what sets the quick third apart, or that nothing does.
+  On Long Beach (session 38) T1, 19 laps: "Your quickest 6 laps through here left 8 km/h quicker,
+  and kept 7 km/h more at the slowest point than your slowest 6. Both braked in the same place."
+- **Sector times** (parser `analysis/sectors.py`, `lib/proctor/sectors.ts`, `lap/LapList.tsx`). The
+  parser keeps iRacing's sector start points (`SplitTimeInfo`). The laps list switches between lap
+  times and sectors, with the best of each among clean laps marked and "added up" below. Sessions
+  read before this split in labelled thirds.
+- **Car setup** (parser `analysis/car_setup.py`, `meta.py`; `lib/proctor/setup.ts`, `lap/SetupSheet.tsx`,
+  `/api/session/[id]/setup`). The parser keeps the garage's setup as text, readings left out. A Car
+  setup panel (in the Progress layout, and in Panels) lists what changed since the last session in
+  the same car, same layout first, or the whole setup.
+- **Export** (`lib/proctor/export.ts`, `lap/ExportSheet.tsx`). An Export button by the focus bar
+  opens a print sheet: lead, phase split, the card's pillars and grades, corners, sectors, setup
+  changes. Save as PDF (the browser's print, A4), Corners CSV, Sectors CSV.
+- `SessionMeta` gains `sector_starts`, `car_setup`, `setup_name`, `setup_modified`
+  (`parser/ANALYSIS_CONTRACT.md`). The card's corner readings gain lap B's own slowest point.
+- The fixture tool gives sessions 1 and 5 three sectors and a setup each, two settings apart, so the
+  smoke checks the panel, the sectors switch and the export with real payloads.
+
+**What broke on the way**
+- The out lap got sectors. It does not start at the line, so its first sector was nonsense; only
+  laps run line to line get sectors now.
+- The brake-point dots crowded the speed lane's label on real data; they moved to the brake lane.
+- At 320 px the setup panel's "Whole setup" button ran past the edge (the phone smoke caught it);
+  its header wraps now.
+- The fixture's first test lap had no GPS, so the every-lap tests crashed reading the driven line.
+
+**Checked**
+- Parser 215 collected: 208 pass, 7 golden skip (+8: sector points read, missing and cleaned; the
+  setup flattened with readings out, missing, readings only; the single-section fallback when the
+  whole session info will not load; registration). `check_ibt.py` on a synthetic file reports both
+  new modules as not measured, with the reason.
+- Web 751 tests (+38: every lap 13, sectors 10, setup and export 15). tsc clean; `next build` passes.
+- Render service 79 pass. The full smoke passes locally (3 tests); new in it: the Car setup panel's
+  two changes, the sectors switch, the export sheet's sections and its Corners CSV download, and
+  the every-lap chip on a focused corner.
+- Looked at: every lap on Long Beach T1, sectors (thirds) on session 38, the setup panel, the
+  export sheet and its PDF (two A4 pages).
+- **Not verified:** the setup and sector reading has met only synthetic session info. The layout
+  of `SplitTimeInfo` and `CarSetup` follows iRacing's documented session info; a real file from the
+  rig will confirm it. Production sessions show sectors in thirds and no setup until re-read
+  (`uploader/reingest.bat`).
+
+**Next**
+- A real .ibt through `check_ibt.py` to confirm sectors and setup, then re-read the old sessions.
+- Notes (Delta gap 2), quicker-pass patterns, fuel for a race.

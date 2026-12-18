@@ -22,11 +22,13 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { ChevronLeft, ChevronRight, Info, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileDown, Info, X } from "lucide-react";
 
 import Consistency from "@/components/proctor/lap/Consistency";
+import ExportSheet from "@/components/proctor/lap/ExportSheet";
 import CornerHistory from "@/components/proctor/lap/CornerHistory";
 import Progress from "@/components/proctor/lap/Progress";
+import SetupSheet from "@/components/proctor/lap/SetupSheet";
 import SinceLast from "@/components/proctor/lap/SinceLast";
 import LapList, { excludedReason, shortTag } from "@/components/proctor/lap/LapList";
 import LapMap from "@/components/proctor/lap/LapMap";
@@ -89,6 +91,11 @@ export default function LapScreen() {
      page to page: a corner looked at on Braking is still on screen on
      Throttle. A new session starts on the whole lap. */
   const [view, setView] = useState<View>([0, 1]);
+  // Every clean lap at the focused corner, on the pages (2026-12-18). Off
+  // until asked for: twenty-odd lines under A and B are a lot to meet unasked.
+  const [allLaps, setAllLaps] = useState(false);
+  // The printable report and CSV files (ExportSheet), open or not.
+  const [exporting, setExporting] = useState(false);
   const sessionKey = bundle?.session.id;
   useEffect(() => setView([0, 1]), [sessionKey]);
   /* Corner focus (2026-12-18): the pages zoom to the focused corner, and back
@@ -338,6 +345,8 @@ export default function LapScreen() {
         return <Consistency metresPerSample={card.metresPerSample} />;
       case "since":
         return <SinceLast />;
+      case "setup":
+        return <SetupSheet />;
     }
   };
 
@@ -368,6 +377,7 @@ export default function LapScreen() {
       ))}
       <PageBar page={state.page} grade={(p) => card.lines.find((l) => l.pillar === p)?.grade ?? null} onPage={(page) => dispatch({ t: "page", page })}>
         <FocusBar
+          onExport={() => setExporting(true)}
           corners={bundle.corners}
           focus={focused}
           cost={(id) => card.corners.find((r) => r.corner.id === id)}
@@ -378,6 +388,9 @@ export default function LapScreen() {
           }}
         />
       </PageBar>
+      {exporting && (
+        <ExportSheet card={card} a={traceA} b={traceB} nameA={nameA} nameB={nameB} onClose={() => setExporting(false)} />
+      )}
       {state.page === "overview" ? (
         <Workspace render={panel} />
       ) : (
@@ -393,6 +406,8 @@ export default function LapScreen() {
           joins={joins}
           nameA={nameA}
           nameB={nameB}
+          allLaps={allLaps}
+          onAllLaps={setAllLaps}
         />
       )}
     </div>
@@ -465,18 +480,35 @@ function FocusBar({
   cost,
   onFocus,
   onStep,
+  onExport,
 }: {
+  /** Opens the printable report (ExportSheet): it sits at the bar's start. */
+  onExport: () => void;
   corners: Corner[];
   focus: Corner | null;
   cost: (id: number) => { braking: number; mid: number; exit: number } | undefined;
   onFocus: (id: number | null) => void;
   onStep: (dir: 1 | -1) => void;
 }) {
-  if (corners.length === 0) return null;
   const inOrder = [...corners].sort((p, q) => p.apex_pct - q.apex_pct);
   const step = { width: 26, height: 26, display: "grid", placeItems: "center", padding: 0, borderRadius: 6 } as const;
+  const exportButton = (
+    <button
+      type="button"
+      className="pk focus-step export-open"
+      aria-label="Export"
+      title="A printable report of this lap pair, and CSV files"
+      onClick={onExport}
+    >
+      <FileDown size={14} />
+      <span className="export-open-word">Export</span>
+    </button>
+  );
+  if (corners.length === 0) return <div className="focus-bar">{exportButton}</div>;
   return (
     <div className="focus-bar" role="group" aria-label="Corner focus">
+      {exportButton}
+      <span className="focus-gap" aria-hidden />
       <button type="button" className="pk focus-step" aria-label="Corner before" title="Corner before ([ or ←)" onClick={() => onStep(-1)} style={step}>
         <ChevronLeft size={15} />
       </button>

@@ -18,7 +18,11 @@ Do NOT touch `analysis/__init__.py` — registration is wired by the integrator.
 ParsedSession:
   meta: SessionMeta   # track_name, car_name, session_type, session_num,
                       # track_length_km, car_redline_rpm, tick_rate,
-                      # recorded_at, wear_masked
+                      # recorded_at, wear_masked,
+                      # sector_starts (iRacing's sector start points, 0..1,
+                      #   first 0.0; [] when the file has none),
+                      # car_setup (the garage's setup as nested text,
+                      #   or None), setup_name, setup_modified
   laps: list[ParsedLap]
 
 ParsedLap:

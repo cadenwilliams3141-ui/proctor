@@ -2425,3 +2425,75 @@ and the driver shifts at 7,500–7,800. The page read "117.6% of redline".
 - What the GT4's file gives for the shift lights. A real file through `check_ibt.py` (or an upload)
   will show it.
 
+---
+
+## 2026-12-18 · Rig page: a sourced catalogue, setup figures, the picked hardware drawn, and rig health
+
+**Asked:** "Find as many models of wheels, pedals, wheel bases, and most common monitors. Let's work on
+the suggestions and logic of that page. Then accurately depict the model in the image. Give feedback on
+that page if you see something concerning in the data that would be caused by hardware. This might
+include latency, spikes, etc."
+
+**Built**
+- **The catalogue** (`lib/proctor/rigCatalog.ts`) went from a short demo list to 49 wheel
+  bases, 57 rims, 32 pedal sets and 34 screens (8 of them generic sizes), each with its figures:
+  drive and rated torque; rim shape, diameter and display; pedal count, brake sensor and rated force;
+  screen size, aspect, resolution, refresh rate and curve. Each names its sources (six buying guides,
+  dated). A figure no source gave is marked **unchecked** in the list. Every earlier id is kept, so a
+  saved rig still loads. The picker has a search box once a list passes eight entries.
+- **Worked out from your rig** (`components/proctor/rig/RigAdvice.tsx`, arithmetic in
+  `lib/proctor/rigAdvice.ts`). Rows appear only for the parts picked:
+  - field of view (across one screen or all three, curve and bezel included), with the eye-to-screen
+    distance and bezel the driver can enter (kept per layout in the browser); until they do, the row
+    says the distance is the drawing's;
+  - the side screens' turn, pixels per frame;
+  - the frame rate against the screen's refresh rate (share of the driving under it);
+  - force at your hands: the base's rated torque over the max-force setting the file shows, with
+    the setting that would have put the wheel at full force 5/2/1/0.5/0.1% of the time;
+  - what the brake measures and how much of its range the hardest press used; a quick-release note
+    when rim and base makers differ, labelled a general rule.
+- **The picked hardware is drawn** (`components/proctor/views/rigParts.ts`, sizes in
+  `lib/proctor/rigDraw.ts`). Where the catalogue gives a size, the generic part is hidden and the
+  product drawn instead: a round, flat-bottomed, GT or formula rim at its diameter (with a display
+  when it has one), screens at their diagonal, aspect and curve (side screens turned about the eye to
+  meet the centre one), two or three pedals with the brake's sensor behind it (spring, load-cell
+  stack, hydraulic cylinder, motor). A wheel base is drawn by size class only: five direct-drive sizes
+  by rated torque, or a desk unit for belt and gear. A pick without the figures keeps the generic part.
+- **Rig and PC health** (`parser/proctor_parser/analysis/rig_health.py`, read by `hardware`; rows in
+  `RigHealth.tsx`):
+  - frame rate: median, 1% low, dips against the session's own median, places where a dip comes back
+    on 3+ laps, and the share of driving under each common refresh rate;
+  - one-tick sensor jumps on the brake, throttle and steering: a reading that leaps for one tick and
+    comes straight back with its neighbours agreeing (throttle only from ThrottleRaw);
+  - the throttle's range (never reaching full, never resting at zero);
+  - the max-force setting: the file's own channel, or worked out from how the force-feedback share
+    follows the column torque, with a reason when it does not follow it in a straight line;
+  - gaps in the record (the sim clock jumping more than a tick), network latency and spikes (an
+    offline session's zeros are "missing, not zero"), CPU and GPU load, and their level in the dips.
+  New watch-list items for each. Nine optional channels added to `OPTIONAL_CHANNEL_MAP`.
+- **Smoke fixture**: sessions 1 and 5 carry the rig channels (one offline, one online with a max-force
+  channel); a new smoke step describes a full rig and checks the suggestions show figures.
+
+**Found on the way**
+- Drawn parts were measured before three.js had placed them, so the camera flew to the floor and
+  the captions jumped. The scene now updates world matrices before it measures.
+- The fixture's out lap has a real one-tick throttle blip (its throttle is built from speed's
+  gradient); the detector is right to report it.
+
+**Checked**
+- Parser 246 pass, 7 golden skip (253 collected; +20: 19 rig health, 1 check line). Render-service
+  80. Web 851 (+45: catalogue, rigAdvice, rigDraw, shape, rig prefs). tsc clean. Browser smoke: all 4
+  tests pass, including the described rig.
+
+**Not verified**
+- Which of the optional channels a real file carries (SessionTime and FrameRate are near-certain;
+  ThrottleRaw, CpuUsage*, GpuUsage, ChanLatency, SteeringWheelMaxForceNm are not checked against a real
+  file here). Each row says what it lacks. Run a file through `check_ibt.py`: it prints "rig and PC
+  channels: N of 9".
+- Unchecked catalogue figures (12 products, marked in the list): mostly older Logitech and
+  Thrustmaster bases and a few screens.
+
+**Next**
+- A real file through `check_ibt.py` to see which rig channels it carries.
+- Commit and push the branch; main on the driver's word.
+

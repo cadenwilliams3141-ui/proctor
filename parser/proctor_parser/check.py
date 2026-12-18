@@ -70,6 +70,13 @@ _OPTIONAL_LOSS = {
     "track_surface_material": "no kerbs or white line (trips off the track still read)",
 }
 
+# The rig and PC channels (analysis/rig_health.py), reported as one line: each
+# one missing only empties its own Rig reading.
+_RIG_KEYS = (
+    "session_time", "throttle_raw", "cpu_fg", "cpu_bg", "gpu",
+    "net_latency", "net_avg_latency", "net_quality", "ffb_max_nm",
+)
+
 # The golden files' headers (CLAUDE.md), keyed by exact filename.
 GOLDEN_HEADERS = {
     "porsche992rgt3_roadatlanta full 2026-07-16 21-19-03.ibt":
@@ -139,6 +146,45 @@ class Report:
             + (" -> NOT READY" if self.failed else " -> ready")
         )
         return "\n".join(lines)
+
+
+def rig_lines(hw: dict) -> list[str]:
+    """One line per rig and PC health block, each a reading or why there is none."""
+    out = []
+    fr = hw.get("frame_rate", {})
+    out.append(
+        f"rig: frame rate median {fr['median_fps']} fps, slowest 1% {fr['low_1pct_fps']}, "
+        f"{fr['dips']} dips ({fr['dips_at_repeat_places']} at repeat places)"
+        if fr.get("available") else f"rig: frame rate: {fr.get('reason')}"
+    )
+    g = hw.get("input_glitches", {})
+    parts = []
+    for key in ("brake", "throttle", "steering"):
+        b = g.get(key, {})
+        parts.append(f"{key} {b['jumps']}" if b.get("checked") else f"{key} not checked")
+    out.append("rig: one-tick jumps: " + ", ".join(parts))
+    pr = hw.get("pedal_range", {}).get("throttle")
+    if pr:
+        out.append(f"rig: throttle ({pr['source']}) {pr['floor_pct']}% to {pr['ceiling_pct']}%")
+    ffb = hw.get("ffb_setting", {})
+    out.append(
+        f"rig: max force {ffb['max_force_nm']} Nm ({ffb.get('source', '').split(':')[0]}), "
+        f"at full {ffb.get('at_full_pct')}% of moving time; column peak {ffb.get('column_peak_nm')} Nm"
+        if ffb.get("max_force_nm") is not None
+        else f"rig: max force not read: {ffb.get('reason')}; column peak {ffb.get('column_peak_nm')} Nm"
+    )
+    for key, label in (("record_gaps", "record"), ("network", "network"), ("system_load", "PC load")):
+        b = hw.get(key, {})
+        if not b.get("available"):
+            out.append(f"rig: {label}: {b.get('reason')}")
+        elif key == "record_gaps":
+            out.append(f"rig: record: {b['gaps']} gaps, {b['missing_ticks']} ticks missing")
+        elif key == "network":
+            out.append(f"rig: network: median {b['median_ms']} ms, max {b['max_ms']} ms, {b['spikes']} spikes")
+        else:
+            out.append("rig: PC load: " + ", ".join(
+                f"{n} median {c['median_pct']}%" for n, c in b["channels"].items()))
+    return out
 
 
 def golden_readings(metrics: dict) -> dict:
@@ -264,7 +310,8 @@ def check(path: str | Path) -> Report:
             rep.add("WARN", "file", f"optional {ch} absent: {loss} for this file")
     # The suspension's twelve, read as one: shock speed, travel and ride height
     # at each corner (analysis/suspension.py, the Analysis page).
-    susp = [ch for key, ch in OPTIONAL_CHANNEL_MAP.items() if key not in _OPTIONAL_LOSS]
+    susp = [ch for key, ch in OPTIONAL_CHANNEL_MAP.items()
+            if key not in _OPTIONAL_LOSS and key not in _RIG_KEYS]
     have = [ch for ch in susp if ibt.has_channel(ch)]
     if len(have) == len(susp):
         rep.add("OK", "file", f"all {len(susp)} suspension channels present (dampers and ride height)")
@@ -272,6 +319,13 @@ def check(path: str | Path) -> Report:
         rep.add("WARN", "file", f"suspension channels: {len(have)} of {len(susp)}; absent: {[c for c in susp if c not in have]}")
     else:
         rep.add("WARN", "file", "no suspension channels (LFshockVel, LFrideHeight, ...): no dampers or ride height for this file")
+
+    rig = [OPTIONAL_CHANNEL_MAP[k] for k in _RIG_KEYS]
+    rig_have = [ch for ch in rig if ibt.has_channel(ch)]
+    rep.facts["rig_channels"] = rig_have
+    rep.add("INFO", "file",
+            f"rig and PC channels: {len(rig_have)} of {len(rig)}"
+            + (f"; absent: {[c for c in rig if c not in rig_have]}" if len(rig_have) < len(rig) else ""))
 
     golden = GOLDEN_HEADERS.get(path.name)
     if golden:
@@ -404,6 +458,11 @@ def _check_session(rep: Report, si: int, ps: ParsedSession, is_main: bool, filen
         rep.add("OK", sec, f"{len(corners)} corners ({', '.join(f'{n} {k}' for k, n in kinds.items())})")
     elif valid:
         rep.add("WARN", sec, "no corners found: the card, the tabs and corner history will be empty")
+
+    hw = metrics.get("hardware", {})
+    if isinstance(hw, dict) and "frame_rate" in hw:
+        for line in rig_lines(hw):
+            rep.add("INFO", sec, line)
 
     # ── Known-good ────────────────────────────────────────────────────────
     expected = KNOWN_GOOD.get(filename)

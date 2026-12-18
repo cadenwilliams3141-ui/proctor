@@ -58,7 +58,9 @@ On a failure CI keeps a screenshot of each step.
 **The data.** `render-service/tools/make_fixture_session.py` builds five synthetic
 sessions and pushes them through the real parser, modules and ingest into
 Postgres:
-1. healthy, with three iRacing sectors, a car setup, and damper and ride-height channels;
+1. healthy, with three iRacing sectors, a car setup, and damper and ride-height channels. It
+   carries the rig and PC channels of an offline session (the sim clock with three ticks
+   dropped, a raw throttle that tops out at 96.2%, CPU and GPU load, latency reading zero);
 2. thin;
 3. no complete lap;
 4. every complete lap flagged, so none is clean: the Lap screen opens on its two quickest
@@ -68,7 +70,11 @@ Postgres:
    racing-line check (`lib/proctor/lineCheck.ts`) has a gap and a dashed jump to draw. Its setup
    differs from session 1's in two settings, which the Car setup panel and the export must show.
    It carries damper and ride-height channels too; sessions 2–4 do not, so the Analysis page's
-   "no dampers" path is walked as well.
+   "no dampers" path is walked as well. Its rig channels are an online session's: a 38 ms link
+   with one spike, and the file's max-force setting.
+
+On the Rig screen the smoke also describes a full rig (triples, a direct-drive base, a GT rim,
+load-cell pedals) and checks the "Worked out from your rig" rows show figures.
 
 **The API.** The browser's `/api/*` requests are answered in-process by the app's
 own route handlers. `vitest.config.mts` points `@/lib/db` at `pg-shim.mjs`

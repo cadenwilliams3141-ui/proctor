@@ -81,6 +81,11 @@ export interface RigLayout {
    *  These differ by layout because what is in the way differs: a desk top hides
    *  the pedals from above, and a chair back hides the wheel from behind. */
   vantage: Partial<Record<RigSlotKey, Direction>>;
+  /** Eye to the middle of the centre screen in this drawing, in metres
+   *  (docs/rig-3d/blender/build_rig.py: the eye point to the screen apex). It
+   *  is where the field-of-view figure starts until the driver enters their
+   *  own distance, and the page says it is the drawing's. */
+  eyeToScreenM: number;
 }
 
 const files = (key: RigLayoutKey) => ({
@@ -96,6 +101,7 @@ export const RIG_LAYOUTS: readonly RigLayout[] = [
     blurb: "wheel, shifter and handbrake clamped to a desk, pedals on the floor",
     ...files("desk"),
     screens: "single",
+    eyeToScreenM: 0.92,
     vantage: {
       wheelbase: [-0.5, 0.95, 0.35],
       rim: [-0.8, 0.4, 0.75],
@@ -111,6 +117,7 @@ export const RIG_LAYOUTS: readonly RigLayout[] = [
     blurb: "a folding stand that carries the wheel, pedals and shifter",
     ...files("stand"),
     screens: "single",
+    eyeToScreenM: 0.76,
     vantage: {
       wheelbase: [-0.5, 0.95, 0.35],
       rim: [-0.8, 0.4, 0.75],
@@ -125,6 +132,7 @@ export const RIG_LAYOUTS: readonly RigLayout[] = [
     blurb: "an aluminium profile frame with a bucket seat",
     ...files("cockpit"),
     screens: "triple",
+    eyeToScreenM: 0.62,
     vantage: {
       wheelbase: [-0.95, 0.62, -0.55],
       rim: [-0.45, 0.42, 1.0],
@@ -173,7 +181,15 @@ export interface RigPrefs {
   layout: RigLayoutKey;
   screens: Record<RigLayoutKey, RigScreens>;
   parts: RigParts;
+  /** What the driver measured, for the field of view: eye to the middle of the
+   *  centre screen per layout (cm), and the bezel at each screen's edge (mm).
+   *  Null until they enter it. */
+  view: { distanceCm: Record<RigLayoutKey, number | null>; bezelMm: number | null };
 }
+
+/** The range a typed-in distance or bezel is taken from; anything else is not kept. */
+export const VIEW_DISTANCE_CM = { min: 30, max: 300 } as const;
+export const VIEW_BEZEL_MM = { min: 0, max: 60 } as const;
 
 /* The key keeps the name it had when it only held the layout, so a choice
    saved then still reads back. */
@@ -187,8 +203,13 @@ export function defaultRigPrefs(): RigPrefs {
   for (const l of RIG_LAYOUTS) screens[l.key] = l.screens;
   const parts = {} as RigParts;
   for (const slot of RIG_SLOTS) parts[slot.key] = null;
-  return { layout: DEFAULT_RIG_LAYOUT, screens, parts };
+  const distanceCm = {} as Record<RigLayoutKey, number | null>;
+  for (const l of RIG_LAYOUTS) distanceCm[l.key] = null;
+  return { layout: DEFAULT_RIG_LAYOUT, screens, parts, view: { distanceCm, bezelMm: null } };
 }
+
+const inRange = (v: unknown, r: { min: number; max: number }): number | null =>
+  typeof v === "number" && Number.isFinite(v) && v >= r.min && v <= r.max ? v : null;
 
 export function parseRigPrefs(raw: string | null | undefined): RigPrefs {
   const prefs = defaultRigPrefs();
@@ -200,7 +221,7 @@ export function parseRigPrefs(raw: string | null | undefined): RigPrefs {
     return prefs;
   }
   if (typeof saved !== "object" || saved === null) return prefs;
-  const { layout, screens, parts } = saved as { layout?: unknown; screens?: unknown; parts?: unknown };
+  const { layout, screens, parts, view } = saved as { layout?: unknown; screens?: unknown; parts?: unknown; view?: unknown };
   if (RIG_LAYOUTS.some((l) => l.key === layout)) prefs.layout = layout as RigLayoutKey;
   if (typeof screens === "object" && screens !== null) {
     for (const l of RIG_LAYOUTS) {
@@ -216,6 +237,15 @@ export function parseRigPrefs(raw: string | null | undefined): RigPrefs {
       if (id === RIG_NONE && !slot.optional) continue;
       prefs.parts[slot.key] = id;
     }
+  }
+  if (typeof view === "object" && view !== null) {
+    const { distanceCm, bezelMm } = view as { distanceCm?: unknown; bezelMm?: unknown };
+    if (typeof distanceCm === "object" && distanceCm !== null) {
+      for (const l of RIG_LAYOUTS) {
+        prefs.view.distanceCm[l.key] = inRange((distanceCm as Record<string, unknown>)[l.key], VIEW_DISTANCE_CM);
+      }
+    }
+    prefs.view.bezelMm = inRange(bezelMm, VIEW_BEZEL_MM);
   }
   return prefs;
 }

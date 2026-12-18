@@ -58,11 +58,12 @@ N_CORNERS = 6
 
 
 SUSPENSION = [f"{c}{k}" for c in ("LF", "RF", "LR", "RR") for k in ("shockVel", "shockDefl", "rideHeight")]
+RIG = ["SessionTime", "ThrottleRaw", "CpuUsageFG", "CpuUsageBG", "GpuUsage", "ChanLatency", "ChanQuality"]
 
 
 def circuit(n_laps=12, ticks_per_lap=900, slow_lap=None, incident_lap=None,
             clean=True, seed=7, no_fix_ticks=0, stall=None, incident_every_lap=False,
-            suspension=False):
+            suspension=False, rig=None):
     """A lap-by-lap build, so laps can differ in LENGTH and therefore in TIME.
 
     make_core_channels uses a fixed ticks_per_lap, which makes every lap take
@@ -85,9 +86,19 @@ def circuit(n_laps=12, ticks_per_lap=900, slow_lap=None, incident_lap=None,
                     (2026-12-18): the car sinks with speed, the nose dips under
                     braking, and the road shakes it; the shock velocity is the
                     ride height's fall, so bump reads as positive.
+      rig           the rig and PC channels (2026-12-18), for the Rig page's
+                    health rows: "offline" or "online". Both carry the sim's
+                    clock with three ticks dropped on lap 3, a throttle that
+                    tops out at 96.2% with one one-tick drop on lap 5, and CPU
+                    and GPU load, the GPU flat out where the frame rate dips.
+                    "offline" has latency reading zero (no server); "online"
+                    has a 38 ms link with one spike on lap 6, and the file's
+                    max-force setting.
     """
     base = make_core_channels(n_laps=2, ticks_per_lap=ticks_per_lap)
-    keys = list(base.keys()) + (SUSPENSION if suspension else [])
+    keys = (list(base.keys()) + (SUSPENSION if suspension else []) + (RIG if rig else [])
+            + (["SteeringWheelMaxForceNm"] if rig == "online" else []))
+    clock = 0.0
     per_lap = {k: [] for k in keys}
 
     rng = np.random.default_rng(seed)
@@ -185,6 +196,35 @@ def circuit(n_laps=12, ticks_per_lap=900, slow_lap=None, incident_lap=None,
                 vals[f"{c}rideHeight"] = ride
                 vals[f"{c}shockVel"] = -np.gradient(ride) * 60.0
                 vals[f"{c}shockDefl"] = 0.050 - (ride - 0.060)
+        if rig:
+            st = clock + t / 60.0
+            if L == 3:
+                st[400:] += 3 / 60.0           # three ticks the PC did not write
+            vals["SessionTime"] = st
+            thr = np.minimum(vals["Throttle"], 0.962)
+            if L == 5:
+                # one tick dropping out of a held throttle and straight back:
+                # a sensor or its cable, not a foot
+                flat = np.flatnonzero((thr[:-2] >= 0.962) & (thr[1:-1] >= 0.962) & (thr[2:] >= 0.962)) + 1
+                flat = flat[flat > 100]
+                if flat.size:
+                    thr[flat[0]] = 0.5
+            vals["ThrottleRaw"] = thr
+            dip = vals["FrameRate"] < 100
+            vals["GpuUsage"] = np.where(dip, 0.99, 0.72 + 0.04 * rng.standard_normal(m)).clip(0, 1)
+            vals["CpuUsageFG"] = (0.46 + 0.03 * rng.standard_normal(m)).clip(0, 1)
+            vals["CpuUsageBG"] = (0.12 + 0.02 * rng.standard_normal(m)).clip(0, 1)
+            if rig == "online":
+                lat_s = 0.038 + 0.002 * rng.standard_normal(m)
+                if L == 6:
+                    lat_s[300:340] = 0.21
+                vals["ChanLatency"] = lat_s
+                vals["ChanQuality"] = np.full(m, 0.98)
+                vals["SteeringWheelMaxForceNm"] = np.full(m, 18.0)
+            else:
+                vals["ChanLatency"] = np.zeros(m)
+                vals["ChanQuality"] = np.zeros(m)
+        clock += m / 60.0
         if L == 0 and no_fix_ticks:
             vals["Lat"][:no_fix_ticks] = 0.0
             vals["Lon"][:no_fix_ticks] = 0.0
@@ -260,7 +300,7 @@ def main():
     }
     for filename, kwargs in [
         ("porsche992rgt3_roadatlanta full 2026-08-30 19-04-11.ibt",
-         dict(n_laps=12, slow_lap=7, incident_lap=9, clean=True, suspension=True)),
+         dict(n_laps=12, slow_lap=7, incident_lap=9, clean=True, suspension=True, rig="offline")),
         ("porsche992rgt3_roadatlanta full 2026-08-30 20-11-02.ibt",
          dict(n_laps=4, slow_lap=None, incident_lap=None, clean=False)),
         ("porsche992rgt3_roadatlanta full 2026-08-30 21-40-00.ibt",
@@ -274,10 +314,11 @@ def main():
         # clean laps — what Corner history and Since last session read.
         ("porsche992rgt3_roadatlanta full 2026-08-31 18-30-00.ibt",
          dict(n_laps=10, slow_lap=4, incident_lap=None, clean=True, seed=11,
-              no_fix_ticks=10, stall=(2, 0.3, 6), suspension=True)),
+              no_fix_ticks=10, stall=(2, 0.3, 6), suspension=True, rig="online")),
     ]:
         stamp = filename[-12:-4]
-        data = build_ibt(circuit(**kwargs), yaml_text=setups.get(stamp, DEFAULT_YAML))
+        data = build_ibt(circuit(**kwargs), yaml_text=setups.get(stamp, DEFAULT_YAML),
+                         var_types={"SessionTime": 5})
         row = conn.execute(
             "INSERT INTO ingest_files (user_id, filename, sha256) VALUES (%s,%s,%s) RETURNING id",
             ("caden", filename, filename),

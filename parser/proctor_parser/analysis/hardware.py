@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from proctor_parser.analysis import rig_health
 from proctor_parser.laps import moving_mask
 from proctor_parser.session import ParsedSession
 
@@ -68,6 +69,20 @@ def compute(session: ParsedSession) -> dict:
     noise = _pedal_noise_floor(throttle, brake_raw)
     ffb = _ffb(ffb_stops, moving)
 
+    # Rig and PC health (analysis/rig_health.py): what the file says about the
+    # pedals', wheel's and PC's own behaviour, as opposed to the driving.
+    tick_rate = session.meta.tick_rate or 60
+    T = rig_health.ticks(session)
+    health = {
+        "frame_rate": rig_health.frame_rate(T, tick_rate),
+        "input_glitches": rig_health.input_glitches(T, tick_rate),
+        "pedal_range": rig_health.pedal_range(T),
+        "ffb_setting": rig_health.ffb_setting(T),
+        "record_gaps": rig_health.record_gaps(T, tick_rate),
+        "network": rig_health.network(T, tick_rate),
+        "system_load": rig_health.system_load(T, rig_health.dip_mask(T)),
+    }
+
     return {
         "basis": _BASIS,
         "brake_vs_raw": brake_vs_raw,
@@ -76,7 +91,8 @@ def compute(session: ParsedSession) -> dict:
         "pedal_noise_floor": noise,
         "ffb": ffb,
         "steer_torque": _steer_torque(steer_torque, moving),
-        "areas_of_concern": _areas_of_concern(noise, ffb),
+        **health,
+        "areas_of_concern": _areas_of_concern(noise, ffb, health),
         "caveat": _CAVEAT,
     }
 
@@ -247,7 +263,7 @@ def _steer_torque(steer_torque: np.ndarray | None, moving: np.ndarray) -> dict:
     }
 
 
-def _areas_of_concern(noise: dict, ffb: dict) -> dict:
+def _areas_of_concern(noise: dict, ffb: dict, health: dict | None = None) -> dict:
     """Descriptive brake-pedal / sensor watch items drawn from the blocks above.
 
     Observations, never a verdict or health score: each entry names what a
@@ -279,8 +295,111 @@ def _areas_of_concern(noise: dict, ffb: dict) -> dict:
             "watch": f"flagged past {_FFB_CLIP_CONCERN_PCT:.0f}% of moving ticks",
         })
 
+    concerns.extend(_health_concerns(health or {}))
+
     out: dict = {"concerns": concerns}
     if not concerns:
         out["finding"] = "no brake-pedal or sensor concerns detected this session"
     out["caveat"] = "watch items, not diagnoses; a trend needs multiple sessions"
+    return out
+
+
+# A frame-rate sag is surfaced once dips add up to this share of the driving,
+# or the slowest 1% of it runs under this share of the session's own median.
+_DIP_CONCERN_SHARE_PCT = 0.5
+_LOW_CONCERN_SHARE = 0.7
+
+
+def _health_concerns(health: dict) -> list[dict]:
+    """Watch items from the rig and PC health blocks, each saying what it saw."""
+    out: list[dict] = []
+
+    glitches = health.get("input_glitches", {})
+    for key, label in (("brake", "brake"), ("throttle", "throttle"), ("steering", "steering")):
+        g = glitches.get(key, {})
+        if g.get("checked") and g.get("jumps"):
+            size = g.get("largest_pct")
+            size_txt = f"{size:g}% of the travel" if size is not None else f"{g.get('largest_deg'):g} degrees"
+            out.append({
+                "area": f"{label} sensor jumps",
+                "observation": (
+                    f"the {label} reading jumped and came straight back within one tick "
+                    f"{g['jumps']} time{'s' if g['jumps'] != 1 else ''} (largest {size_txt}), "
+                    "faster than a foot or hand can move"
+                ),
+                "watch": (
+                    "jumps like these come from the sensor, its cable or its USB link; "
+                    "a count that grows from session to session is worth noticing"
+                ),
+            })
+
+    fr = health.get("frame_rate", {})
+    if fr.get("available") and fr.get("dips"):
+        moving_s = fr.get("moving_seconds") or 0
+        share = 100.0 * fr["dip_seconds"] / moving_s if moving_s else 0.0
+        low_ratio = fr["low_1pct_fps"] / fr["median_fps"] if fr.get("median_fps") else 1.0
+        if share >= _DIP_CONCERN_SHARE_PCT or low_ratio < _LOW_CONCERN_SHARE:
+            repeats = fr.get("repeat_places") or []
+            where = (
+                f"; {fr['dips_at_repeat_places']} of them at the same "
+                f"place{'s' if len(repeats) != 1 else ''} on {max(p['laps'] for p in repeats)}+ laps"
+                if repeats else "; not tied to one place on the lap"
+            )
+            out.append({
+                "area": "frame rate",
+                "observation": (
+                    f"the frame rate fell below {fr['dip_threshold_fps']:g} fps "
+                    f"{fr['dips']} time{'s' if fr['dips'] != 1 else ''} "
+                    f"({fr['dip_seconds']:g} s in all, lowest {fr['min_fps']:g} fps, "
+                    f"against a typical {fr['median_fps']:g}){where}"
+                ),
+                "watch": (
+                    f"flagged when dips add up to {_DIP_CONCERN_SHARE_PCT:g}% of the driving "
+                    f"or the slowest 1% runs under {_LOW_CONCERN_SHARE:.0%} of the typical rate"
+                ),
+            })
+
+    gaps = health.get("record_gaps", {})
+    if gaps.get("available") and gaps.get("gaps"):
+        out.append({
+            "area": "gaps in the record",
+            "observation": (
+                f"{gaps['missing_ticks']} tick{'s' if gaps['missing_ticks'] != 1 else ''} "
+                f"missing in {gaps['gaps']} gap{'s' if gaps['gaps'] != 1 else ''} "
+                f"(longest {gaps['longest_gap_ms']:g} ms) while moving"
+            ),
+            "watch": "a gap is time the file did not record: the PC was too busy to write it",
+        })
+
+    pr = health.get("pedal_range", {}).get("throttle", {})
+    if pr and pr.get("reaches_full") is False:
+        out.append({
+            "area": "throttle range",
+            "observation": (
+                f"the throttle never read above {pr['ceiling_pct']:g}% "
+                f"({pr['source']}), so the car never had full throttle from the pedal"
+            ),
+            "watch": "the pedal's calibration sets where 100% is",
+        })
+    if pr and pr.get("returns_to_zero") is False:
+        out.append({
+            "area": "throttle at rest",
+            "observation": (
+                f"the throttle never read below {pr['floor_pct']:g}% while moving "
+                f"({pr['source']}), so it does not read zero with the foot off"
+            ),
+            "watch": "the pedal's calibration or dead zone sets where 0% is",
+        })
+
+    net = health.get("network", {})
+    if net.get("available") and net.get("spikes"):
+        out.append({
+            "area": "network latency",
+            "observation": (
+                f"the link to the server jumped past {net['spike_threshold_ms']:g} ms "
+                f"{net['spikes']} time{'s' if net['spikes'] != 1 else ''} "
+                f"(highest {net['max_ms']:g} ms, typical {net['median_ms']:g} ms)"
+            ),
+            "watch": "spikes are the connection, not the rig",
+        })
     return out

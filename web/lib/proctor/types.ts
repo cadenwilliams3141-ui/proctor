@@ -712,6 +712,58 @@ export interface HardwareData {
   brake_bias: { available: boolean; values?: number[]; changed?: boolean; reason?: string };
   concerns: { area: string; observation: string; watch: string }[];
   concerns_finding: string | null;
+  /* Rig and PC health (2026-12-18). Each is null for a session read before
+     these were measured, which the screen says, and otherwise either a
+     reading (available) or the reason there is none. */
+  frame: RigFrame | null;
+  glitches: { brake: RigGlitch; throttle: RigGlitch; steering: RigGlitch; lag_note?: string } | null;
+  pedalRange: {
+    throttle: { source: string; ceiling_pct: number | null; floor_pct: number | null; reaches_full: boolean; returns_to_zero: boolean; note?: string } | null;
+    brake: { floor_pct: number | null; returns_to_zero: boolean } | null;
+  } | null;
+  ffbSetting: RigFfbSetting | null;
+  recordGaps: { available: boolean; reason?: string; gaps: number | null; missing_ticks: number | null; longest_gap_ms: number | null; finding?: string } | null;
+  network: { available: boolean; reason?: string; median_ms: number | null; p99_ms: number | null; max_ms: number | null; spikes: number | null; spike_threshold_ms: number | null; quality_median_pct: number | null; finding?: string } | null;
+  load: { available: boolean; reason?: string; channels: { name: string; channel: string; median_pct: number | null; p95_pct: number | null; in_dips_pct: number | null; elsewhere_pct: number | null }[] } | null;
+}
+
+export interface RigFrame {
+  available: boolean;
+  reason?: string;
+  median_fps: number | null;
+  low_1pct_fps: number | null;
+  min_fps: number | null;
+  dip_threshold_fps: number | null;
+  dips: number | null;
+  dip_seconds: number | null;
+  longest_dip_s: number | null;
+  repeat_places: { at_pct: number; laps: number; dips: number; low_fps: number }[];
+  dips_at_repeat_places: number | null;
+  moving_seconds: number | null;
+  /** Share of the driving under each common refresh rate, keyed by the rate. */
+  share_below_pct: Record<string, number>;
+  finding?: string;
+  note?: string;
+}
+
+export interface RigGlitch {
+  checked: boolean;
+  reason?: string;
+  jumps: number | null;
+  largest_pct: number | null;
+  largest_deg: number | null;
+  where: { lap: number; at_pct: number }[];
+}
+
+export interface RigFfbSetting {
+  available: boolean;
+  reason?: string;
+  max_force_nm: number | null;
+  source?: string;
+  at_full_pct: number | null;
+  column_median_nm: number | null;
+  column_peak_nm: number | null;
+  alternatives: { at_full_pct: number; max_force_nm: number }[];
 }
 
 /** One steering-lock band, on whichever axis the panel is reading. */

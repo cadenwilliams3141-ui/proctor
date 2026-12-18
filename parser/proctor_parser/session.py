@@ -117,6 +117,22 @@ OPTIONAL_CHANNEL_MAP = {
     "rf_ride": "RFrideHeight",
     "lr_ride": "LRrideHeight",
     "rr_ride": "RRrideHeight",
+    # Rig and PC health (2026-12-18, the Rig page; analysis/rig_health.py).
+    # None is promised in a disk file, so each is present-or-absent and a
+    # reading that needs one says the file lacks it. SessionTime shows gaps in
+    # the record; ThrottleRaw is the pedal before the car's own blips and cuts;
+    # the load and latency channels are iRacing's own measures of the PC and
+    # the server link (an offline session reads zero latency: missing, not
+    # zero); SteeringWheelMaxForceNm is the driver's force-feedback setting.
+    "session_time": "SessionTime",
+    "throttle_raw": "ThrottleRaw",
+    "cpu_fg": "CpuUsageFG",
+    "cpu_bg": "CpuUsageBG",
+    "gpu": "GpuUsage",
+    "net_latency": "ChanLatency",
+    "net_avg_latency": "ChanAvgLatency",
+    "net_quality": "ChanQuality",
+    "ffb_max_nm": "SteeringWheelMaxForceNm",
 }
 
 

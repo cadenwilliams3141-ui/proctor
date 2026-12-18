@@ -9,11 +9,18 @@
  * driver says is empty is left out of the drawing. You can orbit it, sit in
  * it, and click a part to select its slot.
  *
- * WHAT THIS IS NOT. It is not the driver's rig and it reads nothing from a
- * session. Three things in here could be mistaken for data, so each is said
- * out loud where it is made:
+ * THE PICKED HARDWARE (2026-12-18). Where the driver has picked a product and
+ * the catalogue gives its size, the slot's generic part is hidden and the
+ * product is drawn instead (components/proctor/views/rigParts.ts): the rim's
+ * shape and diameter, the screens' size, aspect and curve, two pedals or three
+ * and the brake's sensor, and a wheel base by its torque class. Side screens
+ * are turned in about the eye so they meet the centre one edge to edge. A pick
+ * without the figures keeps the generic part.
  *
- *   - each layout is one fixed drawing, the same for everyone who picks it
+ * WHAT THIS IS NOT. It reads nothing from a session. Three things in here
+ * could be mistaken for data, so each is said out loud where it is made:
+ *
+ *   - the frame, seat, shifter and handbrake are the layout's own drawing
  *   - the picture on the screens is a procedural road, not a replay
  *   - the wheel's display shows an em dash, this app's mark for "not measured"
  *
@@ -34,6 +41,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
+import { buildBase, buildPanel, buildPedals, buildRim, SCREEN_BEZEL_M, type MaterialSource } from "@/components/proctor/views/rigParts";
 import { CH, INK } from "@/lib/proctor/channels";
 import {
   RIG_EYE_NODE,
@@ -49,6 +57,7 @@ import {
   type RigScreens,
   type RigSlotKey,
 } from "@/lib/proctor/rig";
+import { monitorDrawable, sideTurn, type RigHardware } from "@/lib/proctor/rigDraw";
 
 type View = "orbit" | "seat";
 type Status = "loading" | "live" | "failed";
@@ -59,6 +68,7 @@ interface SceneHandle {
   setLayout(key: RigLayoutKey): void;
   setScreens(count: RigScreens): void;
   setAbsent(keys: readonly RigSlotKey[]): void;
+  setHardware(h: RigHardware): void;
   home(): void;
   dispose(): void;
 }
@@ -74,6 +84,7 @@ interface SceneOptions {
   layout: RigLayoutKey;
   screens: RigScreens;
   absent: readonly RigSlotKey[];
+  hardware: RigHardware;
   reduceMotion: boolean;
   onPick: (key: RigSlotKey) => void;
   onStatus: (status: Status) => void;
@@ -99,6 +110,16 @@ const REFLECT: Record<string, number> = {
   chrome: 0.6, steel_brushed: 0.32, alu_raw: 0.4, bolt: 0.4, anodized: 0.6, carbon: 0.45,
   seat_shell: 0.28, seat_bolster: 0.3, alu_black: 0.5, steel_black: 0.45, plastic: 0.4,
   bezel: 0.35, laminate: 0.2, seat_fabric: 0.15, suede: 0.12, rubber: 0.2, grip_tape: 0.1,
+};
+
+/** Which of the model's meshes a drawn part replaces, by slot and material.
+ *  A screen keeps the stand it is bolted to; the other parts are replaced
+ *  whole. */
+const REPLACED: Partial<Record<RigSlotKey, (material: string) => boolean>> = {
+  monitors: (m) => m === "screen" || m === "bezel" || m === "plastic",
+  rim: () => true,
+  wheelbase: () => true,
+  pedals: () => true,
 };
 
 const vec = (p: readonly [number, number, number]) => new THREE.Vector3(p[0], p[1], p[2]);
@@ -422,12 +443,29 @@ function createScene(nodes: SceneNodes, opts: SceneOptions): SceneHandle | null 
   const parts: THREE.Object3D[] = []; // every mesh that belongs to a slot
   let pickables: THREE.Object3D[] = []; // the ones on show
   const sideNodes: THREE.Object3D[] = [];
-  const lamps: { light: THREE.RectAreaLight; side: boolean }[] = [];
+  /* `rest` is where the model put the lamp, for when a drawn screen that moved
+     it is taken away again. Lamps are moved rather than made anew, because
+     adding a light makes three rebuild every material's shader. */
+  const lamps: {
+    light: THREE.RectAreaLight;
+    side: boolean;
+    rest: { pos: THREE.Vector3; quat: THREE.Quaternion; w: number; h: number };
+  }[] = [];
   let picture: THREE.Box3 | null = null; // the middle screen's glass
   let selected: RigSlotKey | null = null;
   let hover: RigSlotKey | null = null;
   let ready = false;
   let rim: { root: THREE.Object3D; rest: THREE.Quaternion } | null = null;
+
+  /* The picked hardware, drawn in place of the generic parts. `lib` holds one
+     untouched copy of each of the model's materials, by name, for the drawn
+     parts to wear; `generic` the model's own meshes each drawn part replaces;
+     `drawn` the groups added, so they can be taken away again. */
+  let hardware: RigHardware = opts.hardware;
+  const lib = new Map<string, THREE.MeshStandardMaterial>();
+  const generic: Partial<Record<RigSlotKey, THREE.Mesh[]>> = {};
+  const drawn: THREE.Object3D[] = [];
+  let genericPicture: THREE.Box3 | null = null;
 
   /* Each screen lights the cockpit with a rectangle of its own size, placed and
      aimed from the screen's own triangles so it follows the model. */
@@ -467,7 +505,11 @@ function createScene(nodes: SceneNodes, opts: SceneOptions): SceneHandle | null 
       light.position.copy(s.c).addScaledVector(s.n, 0.03);
       light.lookAt(s.c.clone().addScaledVector(s.n, 1));
       scene.add(light);
-      lamps.push({ light, side });
+      lamps.push({
+        light,
+        side,
+        rest: { pos: light.position.clone(), quat: light.quaternion.clone(), w: light.width, h: light.height },
+      });
     }
   }
 
@@ -505,7 +547,7 @@ function createScene(nodes: SceneNodes, opts: SceneOptions): SceneHandle | null 
       s.root.visible = !s.gone;
     }
     pickables = parts.filter(
-      (m) => !absent.has(m.userData.slot as RigSlotKey) && (triple || !m.userData.side),
+      (m) => m.visible && !absent.has(m.userData.slot as RigSlotKey) && (triple || !m.userData.side),
     );
     if (hover && absent.has(hover)) {
       hover = null;
@@ -514,8 +556,10 @@ function createScene(nodes: SceneNodes, opts: SceneOptions): SceneHandle | null 
     if (rim) {
       // measured at rest, not at whatever angle the wheel happened to be turned to
       rim.root.quaternion.copy(rim.rest);
-      rim.root.updateMatrixWorld(true);
     }
+    // parts just drawn have no world position until this, and would be
+    // measured at the origin
+    model?.updateMatrixWorld(true);
     for (const def of RIG_SLOTS) {
       const s = slots[def.key];
       if (s) measure(s);
@@ -543,6 +587,11 @@ function createScene(nodes: SceneNodes, opts: SceneOptions): SceneHandle | null 
       lamp.light.dispose();
     }
     lamps.length = 0;
+    drawn.length = 0; // disposed with the model, which they hang from
+    for (const m of lib.values()) m.dispose();
+    lib.clear();
+    for (const def of RIG_SLOTS) delete generic[def.key];
+    genericPicture = null;
     for (const def of RIG_SLOTS) delete slots[def.key];
     parts.length = 0;
     pickables = [];
@@ -551,6 +600,156 @@ function createScene(nodes: SceneNodes, opts: SceneOptions): SceneHandle | null 
     rim = null;
     hover = null;
     canvas.dataset.hot = "false";
+  }
+
+  /* Everything aimed at the screens follows the middle one to where this
+     layout, or the screen the driver picked, has it. */
+  function aimScreens() {
+    const glass = picture;
+    if (glass) {
+      const mid = glass.getCenter(new THREE.Vector3());
+      seatAim.set(mid.x, mid.y - SEAT.drop, glass.min.z);
+      glow.position.set(mid.x, mid.y - 0.02, glass.min.z - 0.45);
+    } else {
+      seatAim.copy(vec(SEAT.look));
+    }
+  }
+
+  const material: MaterialSource = (name) => {
+    const src = lib.get(name) ?? lib.get("alu_black");
+    if (src) return src.clone();
+    return new THREE.MeshStandardMaterial({
+      color: INK.neutral800, roughness: 0.5, metalness: 0.4, envMap: room.texture, envMapIntensity: 0.5,
+    });
+  };
+
+  /* Take the drawn parts away and put the generic ones back. */
+  function clearDrawn() {
+    for (const root of drawn) {
+      root.parent?.remove(root);
+      root.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        mesh.geometry.dispose();
+        const m = mesh.material as THREE.Material;
+        if (m !== screens && m !== dash) m.dispose();
+      });
+      const i = sideNodes.indexOf(root);
+      if (i >= 0) sideNodes.splice(i, 1);
+    }
+    drawn.length = 0;
+    for (let i = parts.length - 1; i >= 0; i--) if (parts[i].userData.drawn) parts.splice(i, 1);
+    for (const def of RIG_SLOTS) {
+      const s = slots[def.key];
+      if (s) s.meshes = s.meshes.filter((m) => !m.userData.drawn);
+      for (const m of generic[def.key] ?? []) m.visible = true;
+    }
+    for (const lamp of lamps) {
+      lamp.light.position.copy(lamp.rest.pos);
+      lamp.light.quaternion.copy(lamp.rest.quat);
+      lamp.light.width = lamp.rest.w;
+      lamp.light.height = lamp.rest.h;
+    }
+    picture = genericPicture;
+  }
+
+  /* Make a drawn group part of its slot: clickable, lit on hover, measured. */
+  function adopt(key: RigSlotKey, root: THREE.Object3D, side: boolean) {
+    const s = slots[key];
+    if (!s) return;
+    root.traverse((o) => {
+      const mesh = o as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+      if (!mesh.isMesh) return;
+      mesh.userData.slot = key;
+      mesh.userData.side = side;
+      mesh.userData.drawn = true;
+      parts.push(mesh);
+      if (mesh.material.isMeshStandardMaterial) {
+        mesh.userData.rest = mesh.material.emissive.clone();
+        s.meshes.push(mesh);
+      }
+    });
+    for (const m of generic[key] ?? []) m.visible = false;
+    drawn.push(root);
+    s.shown = -1; // re-apply the hover tint to the new meshes
+  }
+
+  /* Turn a point about the eye's vertical axis. */
+  function aboutEye(p: THREE.Vector3, angle: number): THREE.Vector3 {
+    const dx = p.x - eye.x;
+    const dz = p.z - eye.z;
+    const c = Math.cos(angle);
+    const sn = Math.sin(angle);
+    return new THREE.Vector3(eye.x + dx * c + dz * sn, p.y, eye.z - dx * sn + dz * c);
+  }
+
+  function drawMonitors() {
+    const s = slots.monitors;
+    const m = hardware.monitor;
+    const glass0 = genericPicture;
+    if (!s || !glass0 || !monitorDrawable(m)) return;
+    const mid = glass0.getCenter(new THREE.Vector3());
+    const front = glass0.max.z;
+
+    const centre = buildPanel(m, material, screens);
+    centre.group.position.set(mid.x, mid.y, front);
+    scene.add(centre.group);
+    centre.group.updateMatrixWorld(true);
+    s.root.attach(centre.group);
+    adopt("monitors", centre.group, false);
+    picture = new THREE.Box3().setFromObject(centre.glass);
+
+    const { chordM, heightM, sagittaM } = centre.size;
+    const turn = sideTurn(chordM, SCREEN_BEZEL_M, eye.z - front - sagittaM);
+    const centreLamp = lamps.find((l) => !l.side);
+    const lampAt = new THREE.Vector3(mid.x, mid.y, front + sagittaM * 0.5 + 0.03);
+    if (centreLamp) {
+      centreLamp.light.position.copy(lampAt);
+      centreLamp.light.width = chordM;
+      centreLamp.light.height = heightM;
+      centreLamp.light.lookAt(lampAt.x, lampAt.y, lampAt.z + 1);
+    }
+    if (turn == null) return;
+    const sideLamps = lamps.filter((l) => l.side).sort((a, b) => a.rest.pos.x - b.rest.pos.x);
+    [1, -1].forEach((dir, i) => {
+      // +1 turns the copy to the driver's left, -1 to the right
+      const pivot = new THREE.Group();
+      pivot.name = "drawn_monitors_side";
+      pivot.position.set(eye.x, 0, eye.z);
+      pivot.rotation.y = dir * turn;
+      const panel = buildPanel(m, material, screens);
+      panel.group.position.set(mid.x - eye.x, mid.y, front - eye.z);
+      pivot.add(panel.group);
+      scene.add(pivot);
+      pivot.updateMatrixWorld(true);
+      s.root.attach(pivot);
+      adopt("monitors", pivot, true);
+      sideNodes.push(pivot);
+      const lamp = sideLamps.length === 2 ? sideLamps[i] : null;
+      if (lamp) {
+        const at = aboutEye(lampAt, dir * turn);
+        const aim = aboutEye(new THREE.Vector3(lampAt.x, lampAt.y, lampAt.z + 1), dir * turn);
+        lamp.light.position.copy(at);
+        lamp.light.width = chordM;
+        lamp.light.height = heightM;
+        lamp.light.lookAt(aim);
+      }
+    });
+  }
+
+  /* Draw what the driver picked, where the catalogue gives its size. */
+  function drawHardware() {
+    clearDrawn();
+    const put = (key: RigSlotKey, g: THREE.Group | null) => {
+      const s = slots[key];
+      if (!s || !g) return;
+      s.root.add(g);
+      adopt(key, g, false);
+    };
+    if (hardware.rim) put("rim", buildRim(hardware.rim, material, dash));
+    if (hardware.base) put("wheelbase", buildBase(hardware.base, material));
+    if (hardware.pedals) put("pedals", buildPedals(hardware.pedals, material));
+    drawMonitors();
   }
 
   const loader = new GLTFLoader();
@@ -590,6 +789,7 @@ function createScene(nodes: SceneNodes, opts: SceneOptions): SceneHandle | null 
             if (!mesh.isMesh) return;
             const side = underSide(mesh, root);
             const name = mesh.material.name;
+            if (REPLACED[def.key]?.(name)) (generic[def.key] ??= []).push(mesh);
             if (name === "screen") {
               (mesh as THREE.Mesh).material = screens;
               screenLights(mesh, side);
@@ -601,6 +801,7 @@ function createScene(nodes: SceneNodes, opts: SceneOptions): SceneHandle | null 
               mesh.material.envMap = room.texture;
               mesh.material.envMapIntensity = REFLECT[name] ?? 0.55;
               if (name === "seat_accent") mesh.material.color.multiplyScalar(0.5);
+              if (!lib.has(name)) lib.set(name, mesh.material.clone());
               mesh.userData.rest = mesh.material.emissive.clone();
               mesh.castShadow = true;
               mesh.receiveShadow = true;
@@ -620,16 +821,10 @@ function createScene(nodes: SceneNodes, opts: SceneOptions): SceneHandle | null 
           if (isSideNode(modelName(o))) sideNodes.push(o);
         });
         if (slots.rim) rim = { root: slots.rim.root, rest: slots.rim.root.quaternion.clone() };
+        genericPicture = picture;
 
-        // Everything aimed at the screens follows the middle one to where this layout has it.
-        const glass = picture;
-        if (glass) {
-          const mid = glass.getCenter(new THREE.Vector3());
-          seatAim.set(mid.x, mid.y - SEAT.drop, glass.min.z);
-          glow.position.set(mid.x, mid.y - 0.02, glass.min.z - 0.45);
-        } else {
-          seatAim.copy(vec(SEAT.look));
-        }
+        drawHardware();
+        aimScreens();
         showParts();
 
         ready = true;
@@ -1026,6 +1221,14 @@ function createScene(nodes: SceneNodes, opts: SceneOptions): SceneHandle | null 
       absent = new Set(keys);
       if (ready) showParts();
     },
+    setHardware(h) {
+      hardware = h;
+      // a model still on its way draws this when it lands
+      if (!ready) return;
+      drawHardware();
+      aimScreens();
+      showParts();
+    },
     home() {
       if (ready && mode === "orbit") goHome(900);
     },
@@ -1042,6 +1245,7 @@ function createScene(nodes: SceneNodes, opts: SceneOptions): SceneHandle | null 
         mesh.geometry.dispose();
         for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) m.dispose();
       });
+      for (const m of lib.values()) m.dispose();
       for (const t of [glowMap, shadowMap, dash.map, floor.material.alphaMap]) t?.dispose();
       room.dispose();
       pmrem.dispose();
@@ -1060,6 +1264,7 @@ export default function RigScene({
   layout,
   screens,
   absent,
+  hardware,
   selected,
   onSelect,
 }: {
@@ -1067,6 +1272,8 @@ export default function RigScene({
   screens: RigScreens;
   /** Slots the driver says are empty. Their parts are left out of the drawing. */
   absent: readonly RigSlotKey[];
+  /** The picked products' figures. Drawn in place of the generic parts. */
+  hardware: RigHardware;
   selected: RigSlotKey | null;
   onSelect: (key: RigSlotKey) => void;
 }) {
@@ -1076,7 +1283,9 @@ export default function RigScene({
   const captions = useRef<Partial<Record<RigSlotKey, HTMLButtonElement>>>({});
   const handle = useRef<SceneHandle | null>(null);
   const pick = useRef(onSelect);
-  const rig = useRef({ layout, screens, absent });
+  const rig = useRef({ layout, screens, absent, hardware });
+  // As a string, so a new object with the same figures is not a change.
+  const hardwareKey = JSON.stringify(hardware);
   // As a string, so a new array holding the same slots is not a change.
   const absentKey = absent.join(",");
   const [status, setStatus] = useState<Status>("loading");
@@ -1091,11 +1300,13 @@ export default function RigScene({
      the scene that is already running rather than building a new one. */
   useEffect(() => {
     const gone = absentKey ? (absentKey.split(",") as RigSlotKey[]) : [];
-    rig.current = { layout, screens, absent: gone };
+    const h = JSON.parse(hardwareKey) as RigHardware;
+    rig.current = { layout, screens, absent: gone, hardware: h };
     handle.current?.setLayout(layout);
     handle.current?.setScreens(screens);
     handle.current?.setAbsent(gone);
-  }, [layout, screens, absentKey]);
+    handle.current?.setHardware(h);
+  }, [layout, screens, absentKey, hardwareKey]);
 
   useEffect(() => {
     if (!stage.current || !canvas.current || !ring.current) return;
@@ -1105,6 +1316,7 @@ export default function RigScene({
         layout: rig.current.layout,
         screens: rig.current.screens,
         absent: rig.current.absent,
+        hardware: rig.current.hardware,
         reduceMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
         onPick: (k) => pick.current(k),
         onStatus: setStatus,
@@ -1130,7 +1342,7 @@ export default function RigScene({
     <div ref={stage} className="rig-stage" data-state={status}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className="rig-poster" alt="" src={rigLayout(layout).poster} />
-      <canvas ref={canvas} role="img" aria-label="3D view of a generic sim rig and its seven mounting slots" />
+      <canvas ref={canvas} role="img" aria-label="3D view of the sim rig and its seven mounting slots" />
 
       <div className="rig-overlay">
         <div ref={ring} className="rig-ring" />

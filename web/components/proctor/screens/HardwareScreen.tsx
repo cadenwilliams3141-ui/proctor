@@ -9,19 +9,27 @@
  * slots, and the screen plays it back to them. It is their word, not a reading,
  * and every caveat on the screen says which.
  *
- * THE CATALOGUE IS A DEMO. The products come from lib/proctor/rigCatalog.ts, a
- * short hand-picked list that exists so the builder can be tried before there
- * is a real catalogue. Wherever a row from it is on screen, so is a "demo
- * catalogue" tag. See that file for what the list is and is not.
+ * THE CATALOGUE. lib/proctor/rigCatalog.ts: some two hundred wheel bases, rims,
+ * pedal sets and screens, each with the figures its named sources give (torque,
+ * rim size, brake sensor, screen size and refresh rate). A figure no source gave
+ * is marked unchecked, and the list says so beside the product. Makers rate
+ * torque and force their own ways, which the screen says wherever it uses them.
  *
  * WHERE IT IS KEPT. In this browser's storage and nowhere else. Proctor has no
  * table for a rig yet, so nothing here follows the driver to another device,
  * and nothing downstream reads it.
  *
- * WHAT THE DRAWING DOES WITH IT. The model stays generic whichever product is
- * picked: a part stands in for its category. Three things do change it, because
- * they are about shape rather than brand: the layout, one screen or three, and
- * a slot the driver says is empty, which is left out.
+ * WHAT THE DRAWING DOES WITH IT. The layout, one screen or three, and a slot the
+ * driver says is empty, which is left out. Since 2026-12-18 it also follows the
+ * product where the catalogue gives a size: the rim's shape and diameter, the
+ * screen's diagonal, aspect and curve, the number of pedals. A wheel base is
+ * drawn by its torque class, not its exact housing.
+ *
+ * WORKED OUT FROM YOUR RIG. components/proctor/rig/RigAdvice.tsx: the field of
+ * view from the screen and the driver's distance (geometry, labelled as such),
+ * and the open session's file against the hardware (max force against the
+ * base's torque, frame rate against the refresh rate, the brake's range against
+ * its sensor). Hardware setup figures, never driving advice.
  *
  * THE GUIDED SETUP. Started from the one-line invitation at the top of this
  * screen, which stays until it has been through once, or from ?setup=1 (see
@@ -33,18 +41,18 @@
  * behind it:
  *
  *   - no install dates, session counts or wear       nothing records them
- *   - no field-of-view figure                         it would be the model's
  *   - no "add a product by hand"                      nowhere to keep one yet
  *
  * RIG HEALTH. Under the builder, how this session's file says the hardware
- * behaved: brake ceiling, pedal noise, force-feedback clipping, brake bias and
- * the watch list. It moved here from the Physics screen in the 2026-12
+ * behaved: brake ceiling, pedal noise, force-feedback clipping, brake bias,
+ * then the rig and PC (frame rate, sensor jumps, throttle range, max force,
+ * gaps in the record, network latency, PC load), and the watch list. It moved here from the Physics screen in the 2026-12
  * redesign, because it is about the rig, not the driving.
  *
  * The 3D view pulls in three.js, which is most of a megabyte. It is loaded only
  * when this screen opens, so a driver who never comes here never downloads it. */
 
-import { Check } from "lucide-react";
+import { Check, Search } from "lucide-react";
 import dynamic from "next/dynamic";
 import { createContext, useContext, useEffect, useState } from "react";
 
@@ -64,9 +72,18 @@ import {
   type RigScreens,
   type RigSlotKey,
 } from "@/lib/proctor/rig";
-import { productName, productsFor, rigChoice, type RigChoice } from "@/lib/proctor/rigCatalog";
-import { useProctor } from "@/lib/proctor/store";
+import RigAdvice, { type RigPicks } from "@/components/proctor/rig/RigAdvice";
 import RigHealth from "@/components/proctor/rig/RigHealth";
+import {
+  RIG_SOURCES,
+  picked as pickedProduct,
+  productName,
+  productsFor,
+  rigChoice,
+  searchProducts,
+  type RigChoice,
+} from "@/lib/proctor/rigCatalog";
+import { useProctor } from "@/lib/proctor/store";
 import { stepOf } from "@/lib/setup";
 
 const SCREEN_CHOICES: readonly { key: RigScreens; label: string }[] = [
@@ -78,8 +95,8 @@ const SCREEN_CHOICES: readonly { key: RigScreens; label: string }[] = [
 type Step = "layout" | RigSlotKey;
 const STEPS: readonly Step[] = ["layout", ...RIG_SLOTS.map((s) => s.key)];
 
-const DEMO_NOTE =
-  "A short, hand-picked list so the builder can be tried. The makes and models are real; the one-line descriptions have not been checked against the makers' own sheets, and a product missing from the list has simply not been added.";
+const SOURCES_NOTE =
+  "Product figures come from the buying guides listed under Your rig's (i). Makers rate torque and force their own ways, so they are not like-for-like; check the maker's sheet before buying on them. Unchecked means no source gave the figure.";
 
 /* Which layout's poster stands in while three.js is on its way. next/dynamic
    hands its loading component no props, so the layout reaches it this way.
@@ -134,12 +151,15 @@ function Option({
   title,
   make,
   note,
+  unchecked,
   active,
   onClick,
 }: {
   title: string;
   make?: string;
   note?: string;
+  /** Some figure on this line came from no named source. */
+  unchecked?: boolean;
   active: boolean;
   onClick: () => void;
 }) {
@@ -147,7 +167,14 @@ function Option({
     <button type="button" className="rig-opt" data-active={active} aria-pressed={active} onClick={onClick}>
       <span className="rig-opt-main">
         {make && <span className="rig-opt-make">{make}</span>}
-        <span className="rig-opt-name">{title}</span>
+        <span className="rig-opt-name">
+          {title}
+          {unchecked && (
+            <span className="rig-opt-unchecked" title="No named source gave this figure; check the maker's sheet.">
+              unchecked
+            </span>
+          )}
+        </span>
       </span>
       {note && <span className="rig-opt-note">{note}</span>}
       <Check className="rig-opt-check" size={14} strokeWidth={2} aria-hidden />
@@ -165,6 +192,9 @@ export default function HardwareScreen() {
   const guided = state.setup === "rig";
 
   const [step, setStep] = useState<Step | null>(guided ? "layout" : null);
+  /* What the driver has typed to narrow the list. A new slot starts unfiltered. */
+  const [query, setQuery] = useState("");
+  useEffect(() => setQuery(""), [step]);
   // A setup started from this screen begins at the top of the walk as well.
   useEffect(() => {
     if (guided) setStep("layout");
@@ -217,8 +247,15 @@ export default function HardwareScreen() {
 
   const stepIndex = step ? STEPS.indexOf(step) : -1;
   const stepAnswered = step === "layout" || (slot != null && choiceFor(slot.key).state !== "unset");
-  const options = slot && layout ? productsFor(slot.key, layout.key) : [];
+  const allOptions = slot && layout ? productsFor(slot.key, layout.key) : [];
+  const options = searchProducts(allOptions, query);
   const picked = slot ? choiceFor(slot.key) : null;
+  const picks: RigPicks = {
+    base: pickedProduct(choiceFor("wheelbase")),
+    wheel: pickedProduct(choiceFor("rim")),
+    pedals: pickedProduct(choiceFor("pedals")),
+    monitors: pickedProduct(choiceFor("monitors")),
+  };
 
   const setPart = (key: RigSlotKey, id: string | null) => {
     if (!prefs) return;
@@ -267,10 +304,9 @@ export default function HardwareScreen() {
           right={<Eyebrow>{slot ? slot.label : "click a part"}</Eyebrow>}
           foot={
             <Caveat>
-              A generic rig, drawn to realistic proportions. The drawing follows the layout, the
-              number of screens and any slot you say is empty; it does not change with the product
-              you pick, because each part stands in for its category. Nothing on this screen comes
-              from telemetry, and the road on the screens is decoration, not a replay of a session.
+              Drawn to realistic proportions. The rim, pedals and screens follow the catalogue&rsquo;s
+              sizes where it has them; a wheel base is drawn by its torque class. The road on the
+              screens is decoration, not a replay of a session.
             </Caveat>
           }
         >
@@ -316,6 +352,12 @@ export default function HardwareScreen() {
                 layout={layout.key}
                 screens={screens}
                 absent={emptySlots(prefs.parts)}
+                hardware={{
+                  rim: picks.wheel?.rim ?? null,
+                  base: picks.base?.base ?? null,
+                  pedals: picks.pedals?.pedals ?? null,
+                  monitor: picks.monitors?.monitor ?? null,
+                }}
                 selected={slot?.key ?? null}
                 onSelect={setStep}
               />
@@ -329,16 +371,17 @@ export default function HardwareScreen() {
           <Panel
             title="Your rig"
             sub="as you described it"
-            right={
-              <span className="tag-warn" title={DEMO_NOTE}>
-                demo catalogue
-              </span>
-            }
             foot={
               <Caveat>
                 This is what you have told this browser, not something Proctor detected, and it is
                 kept here only. &ldquo;Not chosen&rdquo; means you have not said. It does not mean
                 nothing is mounted there, and it does not mean a reading is zero.
+                <span style={{ display: "block", marginTop: 8 }}>{SOURCES_NOTE}</span>
+                {Object.values(RIG_SOURCES).map((src) => (
+                  <span key={src} style={{ display: "block" }}>
+                    · {src}
+                  </span>
+                ))}
               </Caveat>
             }
           >
@@ -438,6 +481,20 @@ export default function HardwareScreen() {
                   </div>
                 )}
 
+                {allOptions.length > 8 && (
+                  <label className="rig-search">
+                    <Search size={13} strokeWidth={2} aria-hidden />
+                    <input
+                      className="input"
+                      type="search"
+                      value={query}
+                      placeholder={`Search ${allOptions.length} ${slot.label.toLowerCase()}`}
+                      aria-label={`Search ${slot.label.toLowerCase()}`}
+                      onChange={(e) => setQuery(e.target.value)}
+                    />
+                  </label>
+                )}
+
                 <div className="rig-opts scrollpane">
                   {options.map((p) => (
                     <Option
@@ -445,10 +502,14 @@ export default function HardwareScreen() {
                       title={p.model}
                       make={p.make}
                       note={p.kind}
+                      unchecked={p.unchecked}
                       active={picked?.state === "product" && picked.product.id === p.id}
                       onClick={() => setPart(slot.key, p.id)}
                     />
                   ))}
+                  {options.length === 0 && (
+                    <p className="rig-none">Nothing matches &ldquo;{query}&rdquo;.</p>
+                  )}
                   {slot.optional && (
                     <Option
                       title="None fitted"
@@ -466,9 +527,8 @@ export default function HardwareScreen() {
                 )}
 
                 <Caveat>
-                  Demo catalogue. {DEMO_NOTE} Picking one records what you said and changes no
-                  reading anywhere in Proctor: nothing in a .ibt identifies which product produced
-                  a channel.
+                  Picking one records what you said: nothing in a .ibt names the product behind a
+                  channel. {SOURCES_NOTE}
                 </Caveat>
               </>
             )}
@@ -502,8 +562,15 @@ export default function HardwareScreen() {
         </div>
       </div>
 
-      {!guided && (
-        <div style={{ marginTop: "var(--space-6)" }}>
+      {!guided && prefs && layout && screens && (
+        <div className="rig-below">
+          <RigAdvice
+            prefs={prefs}
+            layout={layout}
+            screens={screens}
+            picks={picks}
+            onView={(view) => save({ ...prefs, view })}
+          />
           <RigHealth />
         </div>
       )}

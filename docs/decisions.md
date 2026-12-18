@@ -11,6 +11,30 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
+## 2026-12-18 · The Rig page gives setup figures and rig health, never driving advice · Active
+- **Decision:** the Rig page works figures out from the driver's hardware and from what the file
+  says the hardware did: field of view and side-screen angle (geometry, labelled static), the frame
+  rate against the screen's refresh rate, the force at the hands (rated torque over the max-force
+  setting), what the brake measures. Rig health reads the file for faults a rig or PC causes:
+  frame-rate dips and where they repeat, one-tick sensor jumps, a throttle that never reads full,
+  gaps in the record, latency spikes, CPU and GPU load. None of it says how to drive.
+- **The catalogue names its sources.** Each product's figures come from dated buying guides
+  listed on the page; a figure from no source is marked unchecked. Makers rate torque and force
+  their own ways, which the page says wherever it uses them.
+- **The drawing follows the product only where a figure exists.** A rim, screens and pedals are
+  drawn to the catalogue's sizes; a wheel base by torque class, since no source gives housing sizes.
+  Without the figures the generic part stays.
+- **Rig channels are optional.** Nine channels (SessionTime, ThrottleRaw, CpuUsageFG/BG, GpuUsage,
+  ChanLatency, ChanAvgLatency, ChanQuality, SteeringWheelMaxForceNm) go in `OPTIONAL_CHANNEL_MAP`.
+  A file without one gets the reason, not a zero; latency that reads zero all session is an offline
+  session, "missing, not zero".
+- **Input lag is not measured.** USB polling and a base's filtering are a few milliseconds, finer
+  than the file's 16.7 ms tick; the page says so rather than guessing.
+- **Why:** the driver asked for suggestions and for hardware faults found in the data. Setup is
+  about equipment, so it sits apart from the coaching, which stays observations about the driving.
+- **Explained in:** `lib/proctor/rigAdvice.ts`, `lib/proctor/rigDraw.ts`,
+  `parser/proctor_parser/analysis/rig_health.py`; build log 2026-12-18.
+
 ## 2026-12-18 · Shift points are measured against the rev ceiling; the file's redline is checked · Active
 - **Decision:** a shift is reported as a share of the most the engine turned under power that
   session (the 99.9th percentile of moving ticks at 90%+ throttle). The file's `DriverCarRedLine` is

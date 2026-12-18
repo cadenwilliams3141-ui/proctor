@@ -525,6 +525,32 @@ async function walk() {
     await rail(s).click();
     await check(s.toLowerCase());
   }
+
+  // A rig described in full (2026-12-18): triples, a direct-drive base, a GT
+  // rim with a display and three load-cell pedals. The 3D view draws them, and
+  // the suggestions work out figures from them and from the open session.
+  step = "a described rig on the Rig screen";
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "proctor-rig-layout",
+      JSON.stringify({
+        layout: "cockpit",
+        screens: { desk: "single", stand: "single", cockpit: "triple" },
+        parts: {
+          monitors: "gigabyte-mo27q28g", wheelbase: "fanatec-cs-dd", rim: "fanatec-csl-gt3",
+          pedals: "fanatec-podium-gt", shifter: null, handbrake: null, frame: null,
+        },
+      }),
+    ),
+  );
+  await page.reload({ waitUntil: "networkidle" });
+  await rail("Rig").click();
+  await page.getByText("Worked out from your rig").waitFor({ timeout: 20_000 });
+  for (const row of ["Field of view", "Side screens", "Pixels per frame", "Frame rate vs refresh"]) {
+    const value = await page.locator(".rh-row", { hasText: row }).first().locator(".rh-value").innerText();
+    if (!/\d/.test(value)) problems.push(`[${step}] "${row}" shows no figure (${value})`);
+  }
+  await check("rig, described");
   await page.context().close();
 }
 

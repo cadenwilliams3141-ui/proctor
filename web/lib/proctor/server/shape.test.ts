@@ -182,6 +182,55 @@ describe("hardware", () => {
     expect(h?.ffb.clipping_pct).toBe(0);
     expect(h?.concerns_finding).toBe("nothing to flag");
   });
+
+  it("leaves the rig health blocks null for a session read before they existed", () => {
+    const h = hardwareFrom({ hardware: { brake_vs_raw: { brake_ceiling_pct: 89.8 } } });
+    expect(h?.frame).toBeNull();
+    expect(h?.glitches).toBeNull();
+    expect(h?.ffbSetting).toBeNull();
+    expect(h?.recordGaps).toBeNull();
+    expect(h?.network).toBeNull();
+    expect(h?.load).toBeNull();
+  });
+
+  it("carries each rig health reading, or its reason, as the module wrote it", () => {
+    const h = hardwareFrom({
+      hardware: {
+        frame_rate: {
+          available: true, median_fps: 141, low_1pct_fps: 52, min_fps: 52, dip_threshold_fps: 112.8,
+          dips: 23, dip_seconds: 9.4, longest_dip_s: 0.5, dips_at_repeat_places: 21,
+          repeat_places: [{ at_pct: 40.2, laps: 7, dips: 21, low_fps: 52 }],
+          share_below_pct: { "120": 4.1, "144": 100, junk: "x" },
+        },
+        input_glitches: {
+          brake: { checked: true, jumps: 2, largest_pct: 45, where: [{ lap: 3, at_pct: 55.6 }] },
+          throttle: { checked: false, reason: "the file has no ThrottleRaw" },
+          steering: { checked: true, jumps: 0, largest_deg: null, where: [] },
+          lag_note: "input lag of a few milliseconds is finer than the tick",
+        },
+        ffb_setting: {
+          available: true, max_force_nm: null, reason: "not a straight line",
+          column_peak_nm: 31.2, alternatives: [{ at_full_pct: 1, max_force_nm: 24.5 }, { at_full_pct: "x" }],
+        },
+        record_gaps: { available: false, reason: "SessionTime is not in this file" },
+        network: { available: false, reason: "offline: missing, not zero" },
+        system_load: { available: true, channels: { gpu: { channel: "GpuUsage", median_pct: 70, in_dips_pct: 99 } } },
+      },
+    });
+    expect(h?.frame?.median_fps).toBe(141);
+    expect(h?.frame?.repeat_places[0].laps).toBe(7);
+    expect(h?.frame?.share_below_pct).toEqual({ "120": 4.1, "144": 100 });
+    expect(h?.glitches?.brake.jumps).toBe(2);
+    expect(h?.glitches?.throttle.checked).toBe(false);
+    expect(h?.glitches?.throttle.jumps).toBeNull();
+    expect(h?.ffbSetting?.max_force_nm).toBeNull();
+    expect(h?.ffbSetting?.reason).toBe("not a straight line");
+    expect(h?.ffbSetting?.alternatives).toEqual([{ at_full_pct: 1, max_force_nm: 24.5 }]);
+    expect(h?.recordGaps?.available).toBe(false);
+    expect(h?.recordGaps?.gaps).toBeNull();
+    expect(h?.network?.reason).toMatch(/missing, not zero/);
+    expect(h?.load?.channels[0]).toMatchObject({ name: "gpu", in_dips_pct: 99, elsewhere_pct: null });
+  });
 });
 
 describe("track width", () => {

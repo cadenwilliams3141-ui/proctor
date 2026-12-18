@@ -25,6 +25,9 @@ import type {
   EventPattern,
   GripData,
   HardwareData,
+  RigFfbSetting,
+  RigFrame,
+  RigGlitch,
   InputResponseData,
   LockBand,
   MetricPayloads,
@@ -800,7 +803,136 @@ export function hardwareFrom(metrics: MetricPayloads): HardwareData | null {
         }))
       : [],
     concerns_finding: aoc.finding == null ? null : String(aoc.finding),
+    ...rigHealthFrom(h),
   };
+}
+
+/** The rig and PC health blocks (2026-12-18). A block the payload lacks is a
+ *  session read before it was measured, and stays null; one that is present
+ *  but could not read anything keeps its reason. */
+function rigHealthFrom(h: Payload): Pick<
+  HardwareData, "frame" | "glitches" | "pedalRange" | "ffbSetting" | "recordGaps" | "network" | "load"
+> {
+  const num = (v: unknown): number | null => {
+    if (v == null || v === "") return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  };
+  const str = (v: unknown): string | undefined => (v == null ? undefined : String(v));
+  const obj = (v: unknown): Payload | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Payload) : null);
+  const list = (v: unknown): Payload[] => (Array.isArray(v) ? (v.filter((x) => x && typeof x === "object") as Payload[]) : []);
+
+  const fr = obj(h.frame_rate);
+  const frame: RigFrame | null = fr && {
+    available: fr.available === true,
+    reason: str(fr.reason),
+    median_fps: num(fr.median_fps),
+    low_1pct_fps: num(fr.low_1pct_fps),
+    min_fps: num(fr.min_fps),
+    dip_threshold_fps: num(fr.dip_threshold_fps),
+    dips: num(fr.dips),
+    dip_seconds: num(fr.dip_seconds),
+    longest_dip_s: num(fr.longest_dip_s),
+    repeat_places: list(fr.repeat_places).map((p) => ({
+      at_pct: Number(p.at_pct), laps: Number(p.laps), dips: Number(p.dips), low_fps: Number(p.low_fps),
+    })),
+    dips_at_repeat_places: num(fr.dips_at_repeat_places),
+    moving_seconds: num(fr.moving_seconds),
+    share_below_pct: Object.fromEntries(
+      Object.entries(obj(fr.share_below_pct) ?? {})
+        .map(([k, v]) => [k, num(v)] as const)
+        .filter((e): e is readonly [string, number] => e[1] != null),
+    ),
+    finding: str(fr.finding),
+    note: str(fr.note),
+  };
+
+  const glitch = (v: unknown): RigGlitch => {
+    const g = obj(v) ?? {};
+    return {
+      checked: g.checked === true,
+      reason: str(g.reason),
+      jumps: num(g.jumps),
+      largest_pct: num(g.largest_pct),
+      largest_deg: num(g.largest_deg),
+      where: list(g.where).map((w) => ({ lap: Number(w.lap), at_pct: Number(w.at_pct) })),
+    };
+  };
+  const ig = obj(h.input_glitches);
+  const glitches = ig && {
+    brake: glitch(ig.brake), throttle: glitch(ig.throttle), steering: glitch(ig.steering), lag_note: str(ig.lag_note),
+  };
+
+  const pr = obj(h.pedal_range);
+  const thr = pr && obj(pr.throttle);
+  const brk = pr && obj(pr.brake);
+  const pedalRange = pr && {
+    throttle: thr && {
+      source: String(thr.source ?? ""),
+      ceiling_pct: num(thr.ceiling_pct),
+      floor_pct: num(thr.floor_pct),
+      reaches_full: thr.reaches_full === true,
+      returns_to_zero: thr.returns_to_zero === true,
+      note: str(thr.note),
+    },
+    brake: brk && { floor_pct: num(brk.floor_pct), returns_to_zero: brk.returns_to_zero === true },
+  };
+
+  const fs = obj(h.ffb_setting);
+  const ffbSetting: RigFfbSetting | null = fs && {
+    available: fs.available === true,
+    reason: str(fs.reason),
+    max_force_nm: num(fs.max_force_nm),
+    source: str(fs.source),
+    at_full_pct: num(fs.at_full_pct),
+    column_median_nm: num(fs.column_median_nm),
+    column_peak_nm: num(fs.column_peak_nm),
+    alternatives: list(fs.alternatives)
+      .map((a) => ({ at_full_pct: Number(a.at_full_pct), max_force_nm: Number(a.max_force_nm) }))
+      .filter((a) => Number.isFinite(a.at_full_pct) && Number.isFinite(a.max_force_nm)),
+  };
+
+  const rg = obj(h.record_gaps);
+  const recordGaps = rg && {
+    available: rg.available === true,
+    reason: str(rg.reason),
+    gaps: num(rg.gaps),
+    missing_ticks: num(rg.missing_ticks),
+    longest_gap_ms: num(rg.longest_gap_ms),
+    finding: str(rg.finding),
+  };
+
+  const nw = obj(h.network);
+  const network = nw && {
+    available: nw.available === true,
+    reason: str(nw.reason),
+    median_ms: num(nw.median_ms),
+    p99_ms: num(nw.p99_ms),
+    max_ms: num(nw.max_ms),
+    spikes: num(nw.spikes),
+    spike_threshold_ms: num(nw.spike_threshold_ms),
+    quality_median_pct: num(nw.quality_median_pct),
+    finding: str(nw.finding),
+  };
+
+  const ld = obj(h.system_load);
+  const load = ld && {
+    available: ld.available === true,
+    reason: str(ld.reason),
+    channels: Object.entries(obj(ld.channels) ?? {}).map(([name, c]) => {
+      const b = obj(c) ?? {};
+      return {
+        name,
+        channel: String(b.channel ?? name),
+        median_pct: num(b.median_pct),
+        p95_pct: num(b.p95_pct),
+        in_dips_pct: num(b.in_dips_pct),
+        elsewhere_pct: num(b.elsewhere_pct),
+      };
+    }),
+  };
+
+  return { frame, glitches, pedalRange, ffbSetting, recordGaps, network, load };
 }
 
 /** The circuit centreline on the shared grid.

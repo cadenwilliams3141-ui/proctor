@@ -61,6 +61,19 @@ def test_suspension_channels_are_reported_as_one(tmp_path):
     assert any("suspension channels: 11 of 12" in t and "RRrideHeight" in t for t in texts)
 
 
+def test_rig_channels_and_readings_are_reported(tmp_path):
+    """The rig and PC channels are their own line, never counted as suspension,
+    and each rig reading prints a figure or the reason it has none."""
+    ch = make_core_channels(n_laps=12, ticks_per_lap=TICKS, slow_lap=None, incident_lap=None)
+    ch["ThrottleRaw"] = ch["Throttle"].copy()
+    texts = [f.text for f in check(_write(tmp_path, ch)).findings]
+    assert any(t.startswith("rig and PC channels: 1 of 9") for t in texts)
+    assert not any("suspension channels:" in t and "ThrottleRaw" in t for t in texts)
+    assert any(t.startswith("rig: frame rate median 120.0 fps") for t in texts)
+    assert any(t.startswith("rig: one-tick jumps: brake 0, throttle 0, steering 0") for t in texts)
+    assert any(t == "rig: record: SessionTime is not in this file" for t in texts)
+
+
 def test_every_known_good_reading_is_found_where_the_modules_write_it():
     """A key path that drifts from the module's payload would read None on
     the rig and fail the golden test for the wrong reason."""

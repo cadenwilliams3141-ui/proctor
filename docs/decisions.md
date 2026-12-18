@@ -11,6 +11,17 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
+## 2026-12-18 · Shift points are measured against the rev ceiling; the file's redline is checked · Active
+- **Decision:** a shift is reported as a share of the most the engine turned under power that
+  session (the 99.9th percentile of moving ticks at 90%+ throttle). The file's `DriverCarRedLine` is
+  used only when the engine never ran more than 5% past it under power; otherwise it is kept,
+  marked not used, and the reason given. The car's shift-light points are read from the file and
+  each gear's typical shift is given against them.
+- **Why:** the GT4's files say 6,500 rpm and its engine turns to 7,800; "118% of redline" described
+  the file, not the driving. The rev ceiling comes from the driver's own data, which is the
+  thesis. Off-throttle ticks are excluded because a missed downshift can spin past the limiter.
+- **Explained in:** `analysis/shift_analysis.py`'s docstring; build log 2026-12-18.
+
 ## 2026-12-18 · Analysis page: channels on the map, math channels in the browser, slip and suspension as optional data · Active
 - **Decision:** MoTeC-style work goes on a sixth Lap page, Analysis (the driver's pick over a
   panel or a separate screen). Its spine is the track map coloured by one chosen channel, with

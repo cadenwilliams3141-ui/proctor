@@ -148,6 +148,10 @@ class SessionMeta:
     car_id: int | None = None
     car_path: str | None = None
     driver_name: str | None = None
+    # The car's shift lights, from the file: where they ask for the shift and
+    # where they flash. None when the file gives no figure (or 0).
+    car_shift_light_rpm: float | None = None
+    car_shift_blink_rpm: float | None = None
     driver_user_id: int | None = None
     # From the file's YAML (meta.YamlMeta): iRacing's sector split points, and
     # the car's setup as the file last recorded it. Empty / None: not there.
@@ -313,6 +317,8 @@ def parse_ibt(data: bytes | IbtFile, recorded_at: datetime | None = None) -> lis
                 session_num=session_num,
                 track_length_km=ymeta.track_length_km,
                 car_redline_rpm=ymeta.car_redline_rpm,
+                car_shift_light_rpm=ymeta.car_shift_light_rpm or None,
+                car_shift_blink_rpm=ymeta.car_shift_blink_rpm or None,
                 tick_rate=tick_rate,
                 recorded_at=recorded_at,
                 wear_masked=wear_masked,

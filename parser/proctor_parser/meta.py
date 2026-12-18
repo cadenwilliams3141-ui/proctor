@@ -20,6 +20,11 @@ class YamlMeta:
     event_type: str | None = None
     car_name: str | None = None
     car_redline_rpm: float | None = None
+    # The shift lights' points (DriverCarSLShiftRPM, DriverCarSLBlinkRPM): where
+    # the car's own lights ask for the shift, and where they flash. None, or 0
+    # in the file: no figure.
+    car_shift_light_rpm: float | None = None
+    car_shift_blink_rpm: float | None = None
     driver_car_idx: int | None = None
     # Identity. The display name alone cannot tell two layouts of one circuit
     # apart, and a reference lap must be the same car on the same layout, so
@@ -145,6 +150,8 @@ def parse_yaml_meta(yaml_text: str) -> YamlMeta:
         driver_info = data.get("DriverInfo") or {}
         meta.driver_car_idx = driver_info.get("DriverCarIdx")
         meta.car_redline_rpm = _to_float(driver_info.get("DriverCarRedLine"))
+        meta.car_shift_light_rpm = _to_float(driver_info.get("DriverCarSLShiftRPM"))
+        meta.car_shift_blink_rpm = _to_float(driver_info.get("DriverCarSLBlinkRPM"))
         meta.driver_user_id = _to_int(driver_info.get("DriverUserID"))
         for d in driver_info.get("Drivers") or []:
             if isinstance(d, dict) and d.get("CarIdx") == meta.driver_car_idx:
@@ -180,6 +187,10 @@ def parse_yaml_meta(yaml_text: str) -> YamlMeta:
         meta.event_type = _rx("EventType", yaml_text)
     if meta.car_redline_rpm is None:
         meta.car_redline_rpm = _to_float(_rx("DriverCarRedLine", yaml_text))
+    if meta.car_shift_light_rpm is None:
+        meta.car_shift_light_rpm = _to_float(_rx("DriverCarSLShiftRPM", yaml_text))
+    if meta.car_shift_blink_rpm is None:
+        meta.car_shift_blink_rpm = _to_float(_rx("DriverCarSLBlinkRPM", yaml_text))
     if meta.driver_car_idx is None:
         idx = _to_float(_rx("DriverCarIdx", yaml_text))
         meta.driver_car_idx = int(idx) if idx is not None else None

@@ -2391,3 +2391,37 @@ and ask questions." (mockups below; not built).
 **Next**
 - A real file through `check_ibt.py` for the suspension channels, then upload it again.
 - The rest of the MoTeC list: histograms, the g-g scatter, the lap statistics table.
+
+---
+
+## 2026-12-18 · Shift points: measured against the rev ceiling, not the file's redline
+
+**Asked:** "Fix the redline bug, push."
+
+**The bug.** `shift_analysis` divided each shift by the file's `DriverCarRedLine`. The Cayman GT4's
+files say 6,500 rpm; on Long Beach (session 38) the engine runs to 7,800 under power on every lap,
+and the driver shifts at 7,500–7,800. The page read "117.6% of redline".
+
+**Built**
+- **The rev ceiling** (`rev_ceiling_rpm`): the most the engine turned under power this session,
+  measured as the 99.9th percentile of moving ticks with the throttle at 90% or more. Off the throttle
+  a missed downshift can spin the engine past the limiter, so those ticks are not counted.
+- **The file's redline is checked, not trusted.** It is used only when the engine never ran more
+  than 5% past it under power. Otherwise the payload keeps it as `file_redline_rpm`, sets
+  `redline_rpm` to null, and says why in `redline_note`.
+- **The car's shift lights** (`DriverCarSLShiftRPM`, `DriverCarSLBlinkRPM`) are read from the
+  file. Each gear's typical shift is reported against them (`vs_shift_light_rpm`, signed: + after
+  the light). Zero or missing in the file: no figure.
+- **The Throttle page** reads "N% of the rev ceiling" (or of the redline, when it held) and "N rpm
+  before/after the shift light", with a Rev ceiling line and the note. A session read before today
+  never shows a redline percentage over 105%; its ceiling line says to upload the file again.
+
+**Checked**
+- Parser 226 pass, 7 golden skip (233 collected; +5 shift tests, two of which fail on the old module:
+  the GT4 case and an over-rev off the throttle). Web 806. tsc clean.
+- The rev ceiling on session 38, from its stored laps: 7,720–7,770 rpm (99.5th percentile per lap).
+
+**Not verified**
+- What the GT4's file gives for the shift lights. A real file through `check_ibt.py` (or an upload)
+  will show it.
+

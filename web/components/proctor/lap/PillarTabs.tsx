@@ -723,19 +723,30 @@ function Throttle({ bundle, card, a, b, read, span, apex, cursorAt, onCursor, jo
 
       <More hint="shift points, wheelspin on power">
         {byGear ? (
-          Object.entries(byGear).map(([g, v]) => {
-            const e = rec(v);
-            const rpm = num(e?.median_rpm);
-            const pct = num(e?.pct_of_redline);
-            return (
-              <Reading
-                key={g}
-                name={`Shift ${g} → ${Number(g) + 1}`}
-                value={rpm != null ? `${rpm.toLocaleString()} rpm` : null}
-                say={`typical, over ${num(e?.count) ?? 0} shifts${pct != null ? `; ${pct}% of the rev limit` : ""}.`}
-              />
-            );
-          })
+          <>
+            {Object.entries(byGear).map(([g, v]) => {
+              const e = rec(v);
+              const rpm = num(e?.median_rpm);
+              return (
+                <Reading
+                  key={g}
+                  name={`Shift ${g} → ${Number(g) + 1}`}
+                  value={rpm != null ? `${rpm.toLocaleString()} rpm` : null}
+                  say={shiftSay(e)}
+                />
+              );
+            })}
+            <Reading
+              name="Rev ceiling"
+              value={num(shift?.rev_ceiling_rpm) != null ? `${num(shift?.rev_ceiling_rpm)!.toLocaleString()} rpm` : null}
+              say={`the most the engine turned under power this session.${str(shift?.redline_note) ? ` ${cap(str(shift?.redline_note)!)}.` : ""}`}
+              missing={
+                shift && "rev_ceiling_basis" in shift
+                  ? "too little time on the throttle to measure"
+                  : "read before 18 December 2026; upload the file again to measure it"
+              }
+            />
+          </>
         ) : (
           <Reading name="Shift points" value={null} missing={str(shift?.reason)} />
         )}
@@ -1014,4 +1025,28 @@ export function SlipList({ events, corners }: { events: SessionBundle["events"];
       </div>
     </div>
   );
+}
+
+/** One gear's typical shift against what the file and the session measured:
+ *  the file's redline only where the engine respected it, else the rev
+ *  ceiling; and the car's shift light when the file gives one. */
+function shiftSay(e: Record<string, unknown> | null): string {
+  const parts = [`typical, over ${num(e?.count) ?? 0} shifts`];
+  // A session read before 2026-12-18 may carry a redline the engine ran well
+  // past (the GT4's 6,500): over 105% it is not the rev limit, so it is left out.
+  const redline = num(e?.pct_of_redline);
+  const ceiling = num(e?.pct_of_ceiling);
+  if (redline != null && redline <= 105) parts.push(`${redline}% of the redline`);
+  else if (ceiling != null) parts.push(`${ceiling}% of the rev ceiling`);
+  const light = num(e?.vs_shift_light_rpm);
+  if (light != null) {
+    parts.push(
+      light === 0 ? "at the shift light" : `${Math.abs(light).toLocaleString()} rpm ${light > 0 ? "after" : "before"} the shift light`,
+    );
+  }
+  return `${parts.join("; ")}.`;
+}
+
+function cap(t: string): string {
+  return t.charAt(0).toUpperCase() + t.slice(1);
 }

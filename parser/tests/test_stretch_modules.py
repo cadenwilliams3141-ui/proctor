@@ -13,7 +13,7 @@ import pytest
 
 from proctor_parser import parse_ibt
 from proctor_parser.analysis import balance, lockup_wheelspin, shift_analysis, tire_temps
-from tests.synthetic import build_ibt, make_core_channels
+from tests.synthetic import DEFAULT_YAML, build_ibt, make_core_channels
 
 TICKS_PER_LAP = 720
 
@@ -131,6 +131,76 @@ def test_shift_analysis_finds_upshifts_with_stepped_gear():
     assert set(payload["by_gear"]) == {"3", "4"}  # from-gears leaving 3rd and 4th
     assert payload["by_gear"]["3"]["pct_of_redline"] == pytest.approx(77.8, abs=0.1)
     assert json.loads(json.dumps(payload))
+
+
+def _shifting(redline: str = "9000.000", lights: str = "", rpm_at_limit: float = 7000.0, overrev: float | None = None):
+    """Upshifts 3 -> 4 -> 5 every lap, the engine at `rpm_at_limit` under power.
+    `lights` adds shift-light lines to the file's DriverInfo; `overrev` spins
+    the engine to that figure off the throttle (a missed downshift)."""
+    ch = make_core_channels()
+    n = len(ch["Gear"])
+    in_lap = np.arange(n) % TICKS_PER_LAP
+    gear = np.full(n, 3.0)
+    gear[in_lap >= 240] = 4.0
+    gear[in_lap >= 480] = 5.0
+    ch["Gear"] = gear
+    ch["RPM"] = np.full(n, rpm_at_limit)
+    if overrev is not None:
+        off = ch["Throttle"] < 0.5
+        rpm = ch["RPM"].copy()
+        rpm[off] = overrev
+        ch["RPM"] = rpm
+    text = DEFAULT_YAML.replace(
+        " DriverCarRedLine: 9000.000\n", f" DriverCarRedLine: {redline}\n{lights}"
+    )
+    return parse_ibt(build_ibt(ch, yaml_text=text))[0]
+
+
+def test_a_file_redline_the_engine_runs_past_is_not_used():
+    # The Cayman GT4's files give 6,500 rpm while the engine turns to 7,800
+    # (Long Beach, session 38): shifts read 115-120% of "redline" before this.
+    payload = shift_analysis.compute(_shifting(redline="6500.000", rpm_at_limit=7800.0))
+    assert payload["file_redline_rpm"] == 6500.0
+    assert payload["redline_rpm"] is None
+    assert "not the rev limit" in payload["redline_note"]
+    assert payload["rev_ceiling_rpm"] == 7800
+    for entry in payload["by_gear"].values():
+        assert "pct_of_redline" not in entry
+        assert entry["pct_of_ceiling"] == pytest.approx(100.0)
+    assert "7800 rpm" in payload["observation"]
+    assert "redline" not in payload["observation"]
+    assert json.loads(json.dumps(payload))
+
+
+def test_a_file_redline_the_engine_respects_is_kept():
+    payload = shift_analysis.compute(_shifting(redline="8000.000", rpm_at_limit=7800.0))
+    assert payload["redline_rpm"] == 8000.0
+    assert payload["redline_note"] is None
+    assert payload["by_gear"]["3"]["pct_of_redline"] == pytest.approx(97.5)
+
+
+def test_an_overrev_off_the_throttle_does_not_set_the_ceiling():
+    # A missed downshift spins the engine past the limiter with the throttle
+    # shut; the limiter only holds on the throttle, so only those ticks count.
+    payload = shift_analysis.compute(_shifting(rpm_at_limit=7000.0, overrev=9900.0))
+    assert payload["rev_ceiling_rpm"] == 7000
+    assert payload["redline_rpm"] == 9000.0
+
+
+def test_shifts_are_read_against_the_cars_shift_lights():
+    lights = " DriverCarSLShiftRPM: 6800.000\n DriverCarSLBlinkRPM: 7100.000\n"
+    session = _shifting(lights=lights, rpm_at_limit=7000.0)
+    assert session.meta.car_shift_light_rpm == 6800.0
+    payload = shift_analysis.compute(session)
+    assert payload["shift_light_rpm"] == 6800.0
+    assert payload["shift_light_blink_rpm"] == 7100.0
+    assert payload["by_gear"]["3"]["vs_shift_light_rpm"] == 200  # after the light
+
+
+def test_a_zero_shift_light_is_no_figure():
+    payload = shift_analysis.compute(_shifting(lights=" DriverCarSLShiftRPM: 0.000\n"))
+    assert payload["shift_light_rpm"] is None
+    assert "vs_shift_light_rpm" not in payload["by_gear"]["3"]
 
 
 # --- tire_temps -----------------------------------------------------------

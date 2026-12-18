@@ -19,7 +19,7 @@ import { GradeChip, PILLAR_LABEL } from "@/components/proctor/lap/ReportCard";
 import GripLoadCurve from "@/components/proctor/views/GripLoadCurve";
 import RacingLine from "@/components/proctor/views/RacingLine";
 import TractionCircle, { SLIP_COLOR } from "@/components/proctor/views/TractionCircle";
-import { CH, dim, INK, MATCHED_BAND_S } from "@/lib/proctor/channels";
+import { CH, TEXT, dim, INK, MATCHED_BAND_S } from "@/lib/proctor/channels";
 import { nearestCorner, pedal, slipsOn, type Card, type CornerRead, type Pillar } from "@/lib/proctor/card";
 import { activeTarget, type PickTarget } from "@/lib/proctor/carPicker";
 import { gripUsed, NEAR_G, SHORT_G, SMOOTH_SAMPLES, type CornerGripUsed } from "@/lib/proctor/gripUsed";
@@ -324,7 +324,7 @@ function CornerNameEditor({ corner, before }: { corner: Corner; before: Corner |
       <button type="button" className="pk" disabled={busy} onClick={() => setEditing(false)} style={pill(false)}>
         Cancel
       </button>
-      {problem && <span style={{ fontSize: 11.5, color: CH.loss, flexBasis: "100%" }}>{problem}</span>}
+      {problem && <span style={{ fontSize: 11.5, color: TEXT.loss, flexBasis: "100%" }}>{problem}</span>}
     </form>
   );
 }
@@ -367,7 +367,7 @@ function Stat({
         className="num"
         style={{
           font: "500 19px var(--font-heading)",
-          color: tone === "loss" ? CH.loss : tone === "gain" ? CH.gain : "var(--color-text)",
+          color: tone === "loss" ? TEXT.loss : tone === "gain" ? TEXT.gain : "var(--color-text)",
         }}
       >
         {value}
@@ -939,7 +939,7 @@ function GripByCorner({
                 }}
               >
                 <td style={{ padding: "6px 10px 6px 0", fontFamily: "var(--font-body)" }}>{c ? cornerName(c) : r.cornerId}</td>
-                <td style={{ color: short ? CH.loss : undefined }}>{g(r.b)}</td>
+                <td style={{ color: short ? TEXT.loss : undefined }}>{g(r.b)}</td>
                 <td>{g(r.a)}</td>
                 <td title={r.near > 1 ? `${r.near} laps came within ${NEAR_G} g of this` : undefined}>
                   {g(r.most)}

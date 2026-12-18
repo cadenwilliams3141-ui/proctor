@@ -42,7 +42,7 @@ import {
   type AnatomyPartId,
   type Rect,
 } from "@/lib/proctor/anatomy";
-import { CH, INK, dim } from "@/lib/proctor/channels";
+import { CH, TEXT, INK, dim } from "@/lib/proctor/channels";
 
 /** What the frame loop reads from React, once per frame. */
 interface Live {
@@ -769,7 +769,7 @@ export default function AnatomyScene() {
         /* A failure is a finding. The parts list below still works without the
            model, so it says that too rather than leaving a dark box. */
         <div className="ana-center" style={{ maxWidth: 420, textAlign: "center" }}>
-          <div style={{ font: "500 14px var(--font-heading)", color: CH.loss }}>
+          <div style={{ font: "500 14px var(--font-heading)", color: TEXT.loss }}>
             The 3D model could not be loaded.
           </div>
           <div style={{ fontSize: 12, lineHeight: 1.6, color: dim(55) }}>

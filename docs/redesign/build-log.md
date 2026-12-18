@@ -2259,3 +2259,61 @@ re-reading old sessions and fuel were not chosen this round.
 **Next**
 - A real .ibt through `check_ibt.py` to confirm sectors and setup, then re-read the old sessions.
 - Notes (Delta gap 2), quicker-pass patterns, fuel for a race.
+
+---
+
+## 2026-12-18 · Looks: themes and accents, and text legible in every one
+
+**Asked:** "Add a small feature that lets users control the color theme and accent colors. Make sure
+text is legible every variation." Also: "What other motec features can we add? Show me screenshots
+and ask questions." (mockups below; not built).
+
+**Built**
+- **A Look button** in the top bar (`shell/Look.tsx`): Theme (Nocturne, Carbon, Daylight) and
+  Accent (Violet, Blue, Magenta), kept in the browser and applied before first paint by a head
+  script (`lookBootScript`). The CSS for every look is generated from `lib/proctor/theme.ts`
+  (`lookCss`), so the stylesheet and the charts' colours come from one table.
+- **Charts follow the look.** `CH`, `TEXT`, `INK` and the speed and tyre ramps are refilled by
+  `setPalette`; the app remounts on a change. Colours that had been frozen into module-level
+  constants (session chart, consistency, limits ink, trace page cells, car picker, slip colours,
+  report card tones, pedal colours) became functions or getters, and raw literals on the map,
+  lap chart, stint watch, lap list and racing line now read the palette.
+- **Text floor** (`legibleAt`): see the decision. 34 CSS rules moved to `var(--t-N)`, 35 SVG
+  labels from `inkA` to `textInk`, and data-coloured text to `TEXT.*`.
+- **`e2e/contrast.mjs`:** reads every visible text's drawn colour and the ground under it
+  (ancestor backgrounds; for SVG text, the filled shapes under its centre that a clip-path does not
+  cut away) and lists what is under WCAG 4.5:1 (3:1 large). The smoke runs it at every step, and a
+  new smoke test walks all nine looks.
+
+**What broke on the way**
+- The first contrast scan of the old look found 157 pieces of text under 4.5:1, mostly axis
+  numbers and labels at 2.3–3:1. Fixed by the floor.
+- Cyan, the first third accent, failed the new colour-blind test against gain; replaced by Magenta.
+  Daylight's lap B and gain failed as text on a hovered row; they got darker text versions.
+- The chosen analysis chip (accent-400 on an 18% accent tint) was 4.1–4.5 in Daylight; its text is
+  accent-300 now.
+- Lap numbers on the sessions chart were drawn at 24%, under the floor's range. `textInk` now lifts
+  any SVG text to the floor.
+- The scanner's first run in the smoke caught fade-ins halfway (1.1:1) and a coloured strip that is
+  clipped out of view under the A/B labels; it waits for finite animations and honours clip-paths.
+
+**Checked**
+- Web 779 tests (+28 in `theme.test.ts`). tsc clean; `next build` passes.
+- Contrast on real sessions (Long Beach 38: Lap review, the five pages, Progress, Sessions, Rig),
+  all nine looks: 1,053 pieces of text each, none under WCAG.
+- The full smoke passes locally (4 tests).
+- Looked at Daylight (lap review, line page, Rig 3D view, Sessions), Carbon (braking page) and
+  Nocturne with the picker open.
+
+**MoTeC ideas, mocked on session 38 (not built; asked the driver)**
+- Histograms (throttle, brake pressure, speed, A against B), a scatter plot (cornering g against
+  speed, every clean lap), a lap statistics table, the map coloured by any channel, and a shift
+  report.
+- Found while mocking: `shift_analysis` reads a "redline" of 6,500 rpm for the Cayman GT4 and says
+  the driver shifts at 118% of it; the shifts are at 7,500–7,700 and the revs top out near 7,800.
+  The redline it reads from the file is the wrong number. Not fixed yet.
+- Dampers and ride height would need channels the parser does not keep (`LFshockVel` and the like);
+  whether the files carry them needs a real file through `check_ibt.py`.
+
+**Next**
+- The driver's pick from the MoTeC mockups; the shift module's redline.

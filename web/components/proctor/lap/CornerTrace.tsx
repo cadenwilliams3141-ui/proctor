@@ -7,7 +7,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { CH, INK, dim, inkA } from "@/lib/proctor/channels";
+import { CH, INK, TEXT, dim, inkA, textInk } from "@/lib/proctor/channels";
 import { sliceWrapped } from "@/lib/proctor/lapView";
 import { useFrameCallback } from "@/lib/proctor/useScrub";
 
@@ -181,23 +181,23 @@ export default function CornerTrace({
       {geom.ticks.map((v, i) => (
         <g key={i}>
           <line x1={L} x2={W - R} y1={geom.Y(v)} y2={geom.Y(v)} stroke={inkA(0.06)} />
-          <text x={L - 6} y={geom.Y(v) + 3} textAnchor="end" fontSize={10} fill={inkA(0.38)}>
+          <text x={L - 6} y={geom.Y(v) + 3} textAnchor="end" fontSize={10} fill={textInk(0.38)}>
             {fmt(v)}
           </text>
         </g>
       ))}
-      <text x={4} y={11} fontSize={10} fill={inkA(0.36)}>
+      <text x={4} y={11} fontSize={10} fill={textInk(0.36)}>
         {unit}
       </text>
       {geom.xticks.map((t, i) => (
-        <text key={i} x={t.x} y={H - 8} textAnchor="middle" fontSize={10} fill={inkA(0.32)}>
+        <text key={i} x={t.x} y={H - 8} textAnchor="middle" fontSize={10} fill={textInk(0.32)}>
           {t.label}
         </text>
       ))}
       {apex != null && (
         <g>
           <line x1={geom.X(apex)} x2={geom.X(apex)} y1={T} y2={H - B} stroke={inkA(0.18)} strokeDasharray="3 3" />
-          <text x={geom.X(apex)} y={T - 6} textAnchor="middle" fontSize={10} fill={inkA(0.42)}>
+          <text x={geom.X(apex)} y={T - 6} textAnchor="middle" fontSize={10} fill={textInk(0.42)}>
             apex
           </text>
         </g>
@@ -273,8 +273,8 @@ function CursorLabel({
   return (
     <text x={tx} y={H - B - 6} textAnchor={anchor} fontSize={10.5} className="num">
       {ok(a) && <tspan fill={CH.a}>{fmt(a)}</tspan>}
-      {ok(a) && ok(b) && <tspan fill={inkA(0.4)}> · </tspan>}
-      {ok(b) && <tspan fill={CH.b}>{fmt(b)}</tspan>}
+      {ok(a) && ok(b) && <tspan fill={textInk(0.4)}> · </tspan>}
+      {ok(b) && <tspan fill={TEXT.b}>{fmt(b)}</tspan>}
     </text>
   );
 }

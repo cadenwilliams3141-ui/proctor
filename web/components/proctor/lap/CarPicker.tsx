@@ -90,11 +90,15 @@ const PHI0 = 0.32;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 /* The part's colours: waiting, pointed at, and lit. */
-const REST = new THREE.Color(INK.neutral700).lerp(new THREE.Color(INK.neutral500), 0.3);
-const HOVER = new THREE.Color(INK.neutral500).lerp(new THREE.Color(INK.text), 0.35);
-const LIT = new THREE.Color(CH.a);
+/* Read when the scene is built (it is rebuilt when the look changes). */
+const rest = () => new THREE.Color(INK.neutral700).lerp(new THREE.Color(INK.neutral500), 0.3);
+const hover = () => new THREE.Color(INK.neutral500).lerp(new THREE.Color(INK.text), 0.35);
+const lit = () => new THREE.Color(CH.a);
 
 function createPicker(root: HTMLDivElement, canvas: HTMLCanvasElement, live: { current: Live }, hooks: Hooks, still: boolean): Handle | null {
+  const REST = rest();
+  const HOVER = hover();
+  const LIT = lit();
   let renderer: THREE.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });

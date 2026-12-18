@@ -46,8 +46,10 @@ import * as references from "@/app/api/references/route";
 import * as sessions from "@/app/api/sessions/route";
 import * as traces from "@/app/api/session/[id]/traces/route";
 import { LAP_TABS } from "@/lib/proctor/screens";
+import { ACCENT_IDS, ACCENTS, THEME_IDS, THEMES } from "@/lib/proctor/theme";
 import { PANEL_IDS, PANELS, PRESETS } from "@/lib/proctor/workspace";
 
+import { scanContrast } from "./contrast.mjs";
 import { end, sql } from "./pg-shim.mjs";
 
 const BASE = process.env.SMOKE_BASE ?? "http://127.0.0.1:3210";
@@ -164,10 +166,37 @@ async function check(label) {
     );
   });
   for (const s of sideways) problems.push(`[${label}] ${s}`);
+  // Every piece of text on screen at WCAG contrast or better, in whichever
+  // look is on (2026-12-18): a label too faint to read is a label not there.
+  await legible(label);
   if (SHOTS) {
     shot += 1;
     const name = `${String(shot).padStart(2, "0")}-${label.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.png`;
     await page.screenshot({ path: path.join(SHOTS, name) });
+  }
+}
+
+/** Text on screen under WCAG contrast (e2e/contrast.mjs), each once. */
+async function legible(label) {
+  // Let fade-ins finish first: text halfway through one is faint on purpose.
+  await page.evaluate(() =>
+    Promise.race([
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+          .map((a) => a.finished.catch(() => {})),
+      ),
+      new Promise((r) => setTimeout(r, 3000)),
+    ]),
+  );
+  const { bad } = await page.evaluate(scanContrast);
+  const seen = new Set();
+  for (const b of bad) {
+    const k = `${b.text}|${b.fg}|${b.bg}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    problems.push(`[${label}] "${b.text}" is ${b.ratio}:1, under ${b.need}:1 (${b.fg} on ${b.bg}, ${b.px}px, ${b.where})`);
   }
 }
 
@@ -242,6 +271,8 @@ test("every screen, panel and session shape renders without errors", () => run(w
 test("at a phone's width and a tablet's, everything fits and can be reached", () => run(narrow));
 
 test("the address follows the screen and laps: back undoes a screen, a link opens its laps", () => run(address));
+
+test("every theme and accent keeps text legible, and the choice is kept", () => run(looks));
 
 /** The walk: the newest session through every layout, panel and tab, then each
  *  session from the list, then the other screens. */
@@ -737,5 +768,55 @@ async function address() {
   const c = s.laps[2];
   await page.locator(`section[aria-label="Laps"] button[data-lap="${c}"]`).click();
   await page.waitForURL(new RegExp(`[?&][ab]=${c}(&|$)`));
+  await page.context().close();
+}
+
+/** The Look button (2026-12-18): each theme with each accent, chosen from the
+ *  top bar, every panel open, a page, and the picker itself: no text under
+ *  WCAG contrast in any of them. Then a reload keeps the choice. */
+async function looks() {
+  step = "looks: open";
+  await openPage({ viewport: { width: 1440, height: 1000 } });
+  await page.getByRole("button", { name: "Panels" }).first().click();
+  const boxes = page.getByRole("dialog", { name: "Panels" }).locator('input[type="checkbox"]');
+  for (let k = 0; k < (await boxes.count()); k++) if (!(await boxes.nth(k).isChecked())) await boxes.nth(k).check();
+  await page.keyboard.press("Escape");
+
+  const open = page.getByRole("button", { name: "Look", exact: true });
+  const picker = page.getByRole("dialog", { name: "Look" });
+  let n = 0;
+  for (const theme of THEME_IDS) {
+    for (const accent of ACCENT_IDS) {
+      const name = `${THEMES[theme].name} + ${ACCENTS[accent].name}`;
+      step = `looks: choosing ${name}`;
+      await open.click();
+      await picker.getByRole("button", { name: THEMES[theme].name, exact: true }).click();
+      await picker.getByRole("button", { name: ACCENTS[accent].name, exact: true }).click();
+      const on = await page.evaluate(() => [document.documentElement.dataset.theme, document.documentElement.dataset.accent]);
+      if (on.join("+") !== `${theme}+${accent}`) problems.push(`[${step}] the page says ${on.join("+")}`);
+      await legible(`looks: the picker in ${name}`);
+      await page.keyboard.press("Escape");
+      await check(`looks: ${name}, every panel`);
+      // One page per look, so the five pages are each seen in some look.
+      const tab = LAP_TABS[n++ % LAP_TABS.length];
+      await pageTab(tab).click();
+      await check(`looks: ${name}, the ${tab} page`);
+      await pageTab("overview").click();
+    }
+    // The screens without panels, once per theme.
+    for (const s of ["Sessions", "Rig"]) {
+      step = `looks: ${THEMES[theme].name}, ${s}`;
+      await rail(s).click();
+      await check(`looks: ${THEMES[theme].name}, ${s.toLowerCase()}`);
+    }
+    await rail("Lap").click();
+  }
+
+  step = "looks: kept after a reload";
+  await page.reload({ waitUntil: "networkidle" });
+  const kept = await page.evaluate(() => [document.documentElement.dataset.theme, document.documentElement.dataset.accent, localStorage.getItem("proctor.look")]);
+  const last = `${THEME_IDS.at(-1)}+${ACCENT_IDS.at(-1)}`;
+  if (`${kept[0]}+${kept[1]}` !== last) problems.push(`[${step}] reloaded as ${kept[0]}+${kept[1]}, not ${last} (stored ${kept[2]})`);
+  await check("looks: after a reload");
   await page.context().close();
 }

@@ -19,7 +19,7 @@
 import AgainstPicker from "@/components/proctor/lap/AgainstPicker";
 import Fine from "@/components/proctor/lap/Fine";
 import { cornerName } from "@/lib/proctor/cornerNames";
-import { CH, dim, INK } from "@/lib/proctor/channels";
+import { CH, TEXT, dim, INK } from "@/lib/proctor/channels";
 import {
   CARD_THRESHOLDS,
   JOIN_KMH,
@@ -82,9 +82,14 @@ export function GradeChip({ grade, size = 26 }: { grade: Grade | null; size?: nu
   );
 }
 
+/* Getters: the colours are the look's at the moment they are drawn. */
 const TONE: Record<PillarLine["mark"]["tone"], string> = {
-  loss: CH.loss,
-  gain: CH.gain,
+  get loss() {
+    return TEXT.loss;
+  },
+  get gain() {
+    return TEXT.gain;
+  },
   plain: "var(--color-text)",
 };
 
@@ -165,7 +170,7 @@ export default function ReportCard({
           <AgainstPicker />
         </div>
         <div style={{ textAlign: "right", flex: "none" }}>
-          <div className="num" style={{ font: "500 26px var(--font-heading)", color: ahead ? CH.gain : CH.loss }}>
+          <div className="num" style={{ font: "500 26px var(--font-heading)", color: ahead ? TEXT.gain : TEXT.loss }}>
             {signed(card.lapDelta)}
           </div>
           <div style={{ fontSize: 11, color: dim(45) }}>{ahead ? "ahead" : "behind"}</div>
@@ -209,7 +214,7 @@ export default function ReportCard({
           {parts.map((p) => (
             <span key={p.key}>
               {p.label}{" "}
-              <span className="num" style={{ color: p.v > 0 ? CH.loss : p.v < 0 ? CH.gain : dim(60) }}>
+              <span className="num" style={{ color: p.v > 0 ? TEXT.loss : p.v < 0 ? TEXT.gain : dim(60) }}>
                 {signed(p.v)}
               </span>
             </span>
@@ -220,7 +225,7 @@ export default function ReportCard({
       <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 12.5, lineHeight: 1.5 }}>
         {well.length > 0 && (
           <div style={{ color: dim(78) }} title={`Corners where this lap matched or beat ${nameA}`}>
-            <span style={{ color: CH.gain, fontWeight: 500 }}>Went well: </span>
+            <span style={{ color: TEXT.gain, fontWeight: 500 }}>Went well: </span>
             {listOf(well)}
           </div>
         )}
@@ -307,7 +312,7 @@ function CostlyChips({
               >
                 {c.label}
                 {c.name && <span style={{ fontWeight: 400, fontSize: 11.5, color: on ? INK.bg : dim(55) }}>{c.name}</span>}
-                <span className="num" style={{ fontSize: 11.5, color: on ? INK.bg : CH.loss }}>
+                <span className="num" style={{ fontSize: 11.5, color: on ? INK.bg : TEXT.loss }}>
                   +{c.cost.toFixed(2)}
                 </span>
               </button>
@@ -341,7 +346,7 @@ function FocusSection({
   onWholeLap?: () => void;
 }) {
   const { corner, total } = focus;
-  const tone = total > 0.004 ? CH.loss : total < -0.004 ? CH.gain : dim(60);
+  const tone = total > 0.004 ? TEXT.loss : total < -0.004 ? TEXT.gain : dim(60);
   const name = cornerName(corner);
   const label = corner.label ?? `T${corner.id}`;
   return (
@@ -361,7 +366,7 @@ function FocusSection({
           return (
             <span key={p.key}>
               {p.label}{" "}
-              <span className="num" style={{ color: v > 0.004 ? CH.loss : v < -0.004 ? CH.gain : dim(60) }}>
+              <span className="num" style={{ color: v > 0.004 ? TEXT.loss : v < -0.004 ? TEXT.gain : dim(60) }}>
                 {signed(v)}
               </span>
             </span>

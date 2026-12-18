@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import Fine from "@/components/proctor/lap/Fine";
 import { excludedReason } from "@/components/proctor/lap/LapList";
-import { CH, INK, dim, inkA } from "@/lib/proctor/channels";
+import { CH, INK, dim, inkA, tint, textInk } from "@/lib/proctor/channels";
 import { fmtLap } from "@/lib/proctor/format";
 import { ticks as niceTicks } from "@/lib/proctor/lapTraces";
 import { useProctor } from "@/lib/proctor/store";
@@ -119,7 +119,7 @@ export default function LapChart({ best, sd }: { best: number | null; sd: number
             y={Y(0)}
             width={RIGHT - LEFT}
             height={Math.max(1, Y(sd) - Y(0))}
-            fill="color-mix(in srgb, #b5abfc 7%, transparent)"
+            fill={tint(CH.a, 0.07)}
           />
         )}
 
@@ -133,7 +133,7 @@ export default function LapChart({ best, sd }: { best: number | null; sd: number
               stroke={i === 0 ? inkA(0.3) : inkA(0.055)}
               strokeWidth={i === 0 ? 1.2 : 1}
             />
-            <text x={LEFT - 8} y={Y(t) + 3.5} fill={inkA(i === 0 ? 0.5 : 0.3)} fontSize={9.5} textAnchor="end">
+            <text x={LEFT - 8} y={Y(t) + 3.5} fill={textInk(i === 0 ? 0.5 : 0.3)} fontSize={9.5} textAnchor="end">
               {i === 0 ? "best" : `+${t.toFixed(dp)}`}
             </text>
           </g>
@@ -148,7 +148,7 @@ export default function LapChart({ best, sd }: { best: number | null; sd: number
                 <text
                   x={X(i)}
                   y={Y(0) + 14}
-                  fill={inkA(0.26)}
+                  fill={textInk(0.26)}
                   fontSize={10}
                   textAnchor="middle"
                 >
@@ -166,7 +166,7 @@ export default function LapChart({ best, sd }: { best: number | null; sd: number
           const y = Y(gap);
           const on = hover === lap.lap_number;
           const selected = lap.lap_number === state.lapA || lap.lap_number === state.lapB;
-          const fill = isBest ? CH.a : usable ? "rgba(181,171,252,.55)" : "rgba(224,183,106,.42)";
+          const fill = isBest ? CH.a : usable ? tint(CH.a, 0.55) : tint(CH.warn, 0.42);
           const reason = excludedReason(lap);
 
           return (
@@ -239,9 +239,9 @@ export default function LapChart({ best, sd }: { best: number | null; sd: number
 
       <div style={{ display: "flex", gap: "var(--space-4)", flexWrap: "wrap", alignItems: "center", marginTop: 4 }}>
         <Key color={CH.a} label="best" />
-        <Key color="rgba(181,171,252,.55)" label="clean" />
-        <Key color="rgba(224,183,106,.42)" label="left out" />
-        <Key color="color-mix(in srgb, #b5abfc 22%, transparent)" label="±1 SD" />
+        <Key color={tint(CH.a, 0.55)} label="clean" />
+        <Key color={tint(CH.warn, 0.42)} label="left out" />
+        <Key color={tint(CH.a, 0.22)} label="±1 SD" />
         <Fine label="How to read this" align="left">
           Every lap against your best clean lap: a short bar is a quick lap. Out, in, partial or flagged laps are
           shown, never averaged in. The band is one standard deviation of your clean laps. Click a lap to open its
@@ -257,7 +257,7 @@ function LapTick({ x, n, dim: isDim, strong }: { x: number; n: number; dim?: boo
     <text
       x={x}
       y={BOTTOM + 15}
-      fill={inkA(strong ? 0.72 : isDim ? 0.24 : 0.42)}
+      fill={textInk(strong ? 0.72 : isDim ? 0.24 : 0.42)}
       fontSize={9.5}
       fontWeight={strong ? 600 : 400}
       textAnchor="middle"

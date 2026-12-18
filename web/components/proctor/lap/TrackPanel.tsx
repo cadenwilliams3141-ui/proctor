@@ -34,7 +34,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Minus, Pause, Play, Plus } from "lucide-react";
 
 import Fine from "@/components/proctor/lap/Fine";
-import { CH, INK, dim } from "@/lib/proctor/channels";
+import { CH, TEXT, INK, dim, tint } from "@/lib/proctor/channels";
 import { cornerLabel } from "@/lib/proctor/cornerNames";
 import { elapsedCurve } from "@/lib/proctor/ledger";
 import { PEDAL_COLOR, PEDAL_LABEL, pedalRuns, pedalStates, type PedalState } from "@/lib/proctor/pedals";
@@ -84,8 +84,6 @@ import type { Trace } from "@/lib/proctor/types";
 
 type View = "lap" | "corner" | "chase";
 
-const ASPHALT = "#373a47";
-const GROOVE = "rgba(14,15,22,.5)";
 const PAD = 26;
 /** The chase view shows this much road, bottom to top, until zoomed. */
 const CHASE_SPAN_M = 160;
@@ -103,8 +101,6 @@ const NORTH_KEY = "proctor-road-north-v1";
  *  says where the middle of the car was on one, not how big it is. */
 const KERB_W_M = 1;
 const KERB_BLOCK_M = 1.5;
-const KERB_RED = "#b8433a";
-const KERB_WHITE = "#d8d8de";
 
 export default function TrackPanel() {
   const { bundle, cleanLaps, traceA, traceB, state, dispatch, selectedCornerId, whoA, whoB } = useProctor();
@@ -472,8 +468,8 @@ export default function TrackPanel() {
             style={{ position: "absolute", inset: 0, display: "block" }}
           >
             <g transform={`matrix(${camMatrix(cam, size.w, size.h).map((v) => +v.toFixed(5)).join(" ")})`}>
-              <path d={built.ribbon} fill={ASPHALT} />
-              {built.groove && <path d={built.groove} fill={GROOVE} />}
+              <path d={built.ribbon} fill={INK.asphalt} />
+              {built.groove && <path d={built.groove} fill={INK.groove} />}
               {built.kerbs && <Kerbs d={built.kerbs} s={cam.s} />}
               <StartLine road={road} />
               {startTick && (
@@ -515,7 +511,7 @@ export default function TrackPanel() {
                 <path d={cutB} fill="none" stroke={CH.b} strokeWidth={1.8} strokeDasharray={CUT_DASH} vectorEffect="non-scaling-stroke" />
               )}
               {dots?.rest && (
-                <path d={dots.rest} fill="none" stroke={KERB_WHITE} strokeOpacity={0.75} strokeWidth={3} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+                <path d={dots.rest} fill="none" stroke={INK.kerbWhite} strokeOpacity={0.75} strokeWidth={3} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
               )}
               {dots?.mine && (
                 <g>
@@ -605,10 +601,10 @@ function GapChip({ gap, nameA, nameB }: { gap: number; nameA: string; nameB: str
       style={{
         padding: "3px 7px",
         borderRadius: 6,
-        background: "rgba(22,24,38,.82)",
+        background: tint(INK.bg, 0.82),
         boxShadow: `inset 0 0 0 1px ${dim(14)}`,
         font: "600 10.5px var(--font-heading)",
-        color: behind ? CH.loss : ahead ? CH.gain : dim(70),
+        color: behind ? TEXT.loss : ahead ? TEXT.gain : dim(70),
         fontVariantNumeric: "tabular-nums",
       }}
     >
@@ -715,23 +711,23 @@ function Legend({
       {hasBand &&
         key(
           <svg width={16} height={9} aria-hidden>
-            <rect width={16} height={9} rx={2} fill={ASPHALT} />
-            <rect y={2.5} width={16} height={4} fill={GROOVE} />
+            <rect width={16} height={9} rx={2} fill={INK.asphalt} />
+            <rect y={2.5} width={16} height={4} fill={INK.groove} />
           </svg>,
           "your laps",
         )}
       {kerbs &&
         key(
           <svg width={16} height={6} aria-hidden>
-            <line x1={0} y1={3} x2={16} y2={3} stroke={KERB_WHITE} strokeWidth={4} />
-            <line x1={0} y1={3} x2={16} y2={3} stroke={KERB_RED} strokeWidth={4} strokeDasharray="3 3" />
+            <line x1={0} y1={3} x2={16} y2={3} stroke={INK.kerbWhite} strokeWidth={4} />
+            <line x1={0} y1={3} x2={16} y2={3} stroke={INK.kerbRed} strokeWidth={4} strokeDasharray="3 3" />
           </svg>,
           "kerb",
         )}
       {paint &&
         key(
           <svg width={8} height={8} aria-hidden>
-            <circle cx={4} cy={4} r={1.7} fill={KERB_WHITE} />
+            <circle cx={4} cy={4} r={1.7} fill={INK.kerbWhite} />
           </svg>,
           "white line",
         )}
@@ -848,8 +844,8 @@ function Kerbs({ d, s }: { d: string; s: number }) {
   const dash = Math.max(3, KERB_BLOCK_M * s).toFixed(2);
   return (
     <g pointerEvents="none">
-      <path d={d} fill="none" stroke={KERB_WHITE} strokeWidth={w} vectorEffect="non-scaling-stroke" />
-      <path d={d} fill="none" stroke={KERB_RED} strokeWidth={w} strokeDasharray={`${dash} ${dash}`} vectorEffect="non-scaling-stroke" />
+      <path d={d} fill="none" stroke={INK.kerbWhite} strokeWidth={w} vectorEffect="non-scaling-stroke" />
+      <path d={d} fill="none" stroke={INK.kerbRed} strokeWidth={w} strokeDasharray={`${dash} ${dash}`} vectorEffect="non-scaling-stroke" />
     </g>
   );
 }
@@ -988,7 +984,7 @@ function Labels({
             aria-label={`Corner ${p.text}`}
             aria-pressed={p.on}
           >
-            <rect x={-wpx / 2} y={-8} width={wpx} height={16} rx={5} fill={p.on ? INK.text : "rgba(22,24,38,.82)"} stroke={p.on ? "none" : dim(18)} />
+            <rect x={-wpx / 2} y={-8} width={wpx} height={16} rx={5} fill={p.on ? INK.text : tint(INK.bg, 0.82)} stroke={p.on ? "none" : dim(18)} />
             <text textAnchor="middle" y={3.6} style={{ font: "600 10px var(--font-heading)" }} fill={p.on ? INK.bg : dim(78)}>
               {p.text}
             </text>
@@ -1028,7 +1024,7 @@ function Car({
         width={L}
         height={W}
         rx={W / 3}
-        fill={ghost ? "rgba(22,24,38,.55)" : color}
+        fill={ghost ? tint(INK.bg, 0.55) : color}
         stroke={ghost ? color : INK.bg}
         strokeWidth={ghost ? 1.6 : 1.2}
       />
@@ -1115,7 +1111,7 @@ function IconButton({
         border: 0,
         borderRadius: 6,
         color: dim(75),
-        background: "rgba(22,24,38,.82)",
+        background: tint(INK.bg, 0.82),
         boxShadow: `inset 0 0 0 1px ${dim(14)}`,
       }}
     >
@@ -1158,7 +1154,7 @@ function Across({ sec, w, nameB }: { sec: Section; w: number; nameB: string }) {
         <text x={w - 4} y={19} textAnchor="end" style={{ font: "500 10px var(--font-heading)" }} fill={dim(50)}>
           {right != null ? `${tag(right)} →` : ""}
         </text>
-        <rect x={X(half)} y={6} width={X(-half) - X(half)} height={18} rx={2} fill={ASPHALT} />
+        <rect x={X(half)} y={6} width={X(-half) - X(half)} height={18} rx={2} fill={INK.asphalt} />
         {[
           [half, sec.reachedLeft],
           [-half, sec.reachedRight],

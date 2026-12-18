@@ -24,7 +24,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import Fine from "@/components/proctor/lap/Fine";
 import StretchCard from "@/components/proctor/lap/StretchCard";
-import { CH, dim, inkA } from "@/lib/proctor/channels";
+import { CH, TEXT, dim, inkA } from "@/lib/proctor/channels";
 import { cornerLabel } from "@/lib/proctor/cornerNames";
 import {
   buildLanes,
@@ -264,7 +264,7 @@ export default function LapTraces({
       >
         <Key color={CH.a}>{nameA}</Key>
         <Key color={CH.b}>{nameB}</Key>
-        {model && <Key color={LIMITS_INK} dashed>limits lap</Key>}
+        {model && <Key color={limitsInk()} dashed>limits lap</Key>}
         {joins.length > 0 && <span style={{ color: dim(45) }}>dashed: a join</span>}
         <span style={{ flex: 1 }} />
         {limitsSpeed && limitsSpeed.length === n && (
@@ -443,7 +443,7 @@ export default function LapTraces({
                     ) : (
                       <>
                         {p.model && (
-                          <path d={p.model} fill="none" stroke={LIMITS_INK} strokeWidth={1.3} strokeDasharray="4 3" strokeLinejoin="round" />
+                          <path d={p.model} fill="none" stroke={limitsInk()} strokeWidth={1.3} strokeDasharray="4 3" strokeLinejoin="round" />
                         )}
                         {p.b && <path d={p.b} fill="none" stroke={CH.b} strokeWidth={1.3} strokeLinejoin="round" />}
                         <path d={p.a} fill="none" stroke={CH.a} strokeWidth={1.3} strokeLinejoin="round" />
@@ -515,17 +515,17 @@ function LaneLabel({ lane, x, y, at }: { lane: Lane; x: number; y: number; at: n
           <tspan fill={CH.a} dx={8}>
             {show(va)}
           </tspan>
-          <tspan fill={CH.b} dx={6}>
+          <tspan fill={TEXT.b} dx={6}>
             {show(vb)}
           </tspan>
           {lane.model && (
-            <tspan fill={LIMITS_INK} dx={6}>
+            <tspan fill={limitsInk()} dx={6}>
               {show(vm)}
             </tspan>
           )}
         </>
       ) : (
-        <tspan dx={8} fill={Number.isFinite(va) ? (va > 0 ? CH.loss : va < 0 ? CH.gain : dim(60)) : dim(40)}>
+        <tspan dx={8} fill={Number.isFinite(va) ? (va > 0 ? TEXT.loss : va < 0 ? TEXT.gain : dim(60)) : dim(40)}>
           {show(va)}
         </tspan>
       )}
@@ -569,7 +569,7 @@ function GapCurve({
 
 /* The limits lap is a model, not a lap: a neutral ink, dashed, so it never
    reads as lap A or lap B. */
-const LIMITS_INK = dim(70);
+const limitsInk = () => dim(70);
 
 function Key({ color, dashed = false, children }: { color: string; dashed?: boolean; children: React.ReactNode }) {
   return (

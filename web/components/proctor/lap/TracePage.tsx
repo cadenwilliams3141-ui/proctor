@@ -33,7 +33,7 @@ import Floating from "@/components/proctor/ui/Floating";
 import RacingLine from "@/components/proctor/views/RacingLine";
 import TractionCircle from "@/components/proctor/views/TractionCircle";
 import { NOTICE_METRES, type Card } from "@/lib/proctor/card";
-import { CH, MATCHED_BAND_S, dim, inkA } from "@/lib/proctor/channels";
+import { CH, TEXT, MATCHED_BAND_S, dim, inkA } from "@/lib/proctor/channels";
 import { cornerLabel, cornerName } from "@/lib/proctor/cornerNames";
 import { cornerBands, distanceTicks, linePath, panView, ticks, zoomView, type View } from "@/lib/proctor/lapTraces";
 import {
@@ -87,13 +87,9 @@ const LANE_GAP = 8;
 
 /* A surface strip's colours: the road itself is left blank, so what shows is
    where the car was on the white line, a kerb, or off. */
-const SURFACE_INK: Record<number, string | null> = {
-  [SURFACE.none]: null,
-  [SURFACE.road]: null,
-  [SURFACE.paint]: dim(62),
-  [SURFACE.kerb]: CH.warn,
-  [SURFACE.off]: CH.loss,
-};
+/* A function: the colours are the look's at the moment they are drawn. */
+const surfaceInk = (s: number): string | null =>
+  s === SURFACE.paint ? dim(62) : s === SURFACE.kerb ? CH.warn : s === SURFACE.off ? CH.loss : null;
 
 // ─── Which channels a page shows, kept in this browser ─────────────────────
 
@@ -847,7 +843,7 @@ function Traces({
                     <text x={GUTTER - 5} y={y + 20} fontSize={9} textAnchor="end" fill={CH.a}>
                       A
                     </text>
-                    <text x={GUTTER - 5} y={y + 31} fontSize={9} textAnchor="end" fill={CH.b}>
+                    <text x={GUTTER - 5} y={y + 31} fontSize={9} textAnchor="end" fill={TEXT.b}>
                       B
                     </text>
                   </>
@@ -916,7 +912,7 @@ function Strips({
   y: number;
   xOf: (i: number) => number;
 }) {
-  const ink = (v: number, lap: "a" | "b") => (s.kind === "flag" ? (v > 0 ? (lap === "a" ? CH.a : CH.b) : null) : SURFACE_INK[v] ?? null);
+  const ink = (v: number, lap: "a" | "b") => (s.kind === "flag" ? (v > 0 ? (lap === "a" ? CH.a : CH.b) : null) : surfaceInk(v));
   const strip = (rs: typeof runsA, top: number, lap: "a" | "b") =>
     rs == null ? (
       <text x={GUTTER + 4} y={top + 8} fontSize={9} fill={dim(38)}>
@@ -1016,13 +1012,13 @@ function Readout({ series, i, nameA, nameB, where }: { series: Series[]; i: numb
                   {s.label}
                   {s.unit && <span style={{ color: dim(38) }}> {s.unit}</span>}
                 </td>
-                <td className="num" style={cell}>
+                <td className="num" style={cell()}>
                   {r.a}
                 </td>
-                <td className="num" style={cell}>
+                <td className="num" style={cell()}>
                   {r.b}
                 </td>
-                <td className="num" style={{ ...cell, color: s.key === "gap" ? gapTone(s.a?.[i]) : dim(80) }}>
+                <td className="num" style={{ ...cell(), color: s.key === "gap" ? gapTone(s.a?.[i]) : dim(80) }}>
                   {r.diff ?? ""}
                 </td>
               </tr>
@@ -1035,9 +1031,9 @@ function Readout({ series, i, nameA, nameB, where }: { series: Series[]; i: numb
 }
 
 const gapTone = (v: number | undefined) =>
-  v == null || !Number.isFinite(v) || Math.abs(v) < MATCHED_BAND_S ? dim(75) : v > 0 ? CH.loss : CH.gain;
+  v == null || !Number.isFinite(v) || Math.abs(v) < MATCHED_BAND_S ? dim(75) : v > 0 ? TEXT.loss : TEXT.gain;
 
-const cell: React.CSSProperties = { textAlign: "right", padding: "3px 4px", whiteSpace: "nowrap", color: dim(80) };
+const cell = (): React.CSSProperties => ({ textAlign: "right", padding: "3px 4px", whiteSpace: "nowrap", color: dim(80) });
 
 /** Every clean lap at the focused corner, read side by side: the quickest
  *  third against the slowest, all of them, and the range; then one sentence

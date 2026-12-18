@@ -79,7 +79,7 @@ copy the repo entries across, and restore the old wording (`git show 3b3625f:CLA
   the header, core channels, laps, grid, modules, JSON and the golden numbers, and exits 1 on a FAIL.
 - If you change the parser or a module, RE-RUN `cd parser && python -m pytest tests -q`
   (**215 collected: 208 pass, 7 golden skip** without the .ibt fixtures on the machine) AND
-  `cd web && npx vitest run` (**751 tests**). If you touch /render-service, also
+  `cd web && npx vitest run` (**779 tests**). If you touch /render-service, also
   `cd render-service && PYTHONPATH=../parser python -m pytest tests -q` (**79 pass**; needs
   render-service/requirements.txt installed, psycopg included). If you touch /uploader, also
   `cd uploader && python -m pytest tests -q` (**17 pass**; needs requests and watchdog).
@@ -87,7 +87,9 @@ copy the repo entries across, and restore the old wording (`git show 3b3625f:CLA
   shape in Chromium and fails on any page error, 5xx, stuck "Reading…", empty panel or panel that scrolls sideways. It also opens
   the app on two phones and a tablet, and fails on anything past the right edge, a panel that cannot be
   scrolled to, text printed over text, or layout buttons cut off. A third test checks the address
-  follows the screen and laps, and that back returns from another screen. To run it locally, see web/e2e/README.md (it needs a local
+  follows the screen and laps, and that back returns from another screen. Every step also fails on
+  text under WCAG contrast (4.5:1), and a fourth test does that in each of the nine looks
+  (3 themes × 3 accents, `lib/proctor/theme.ts`). To run it locally, see web/e2e/README.md (it needs a local
   Postgres).
   If these numbers move, you broke something.
   The count above was stale at "51" for five sessions — correct it here when you add tests.

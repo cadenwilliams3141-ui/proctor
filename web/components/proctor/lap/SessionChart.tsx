@@ -21,17 +21,17 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { CH, CONTEXT_INK, INK, dim, inkA } from "@/lib/proctor/channels";
+import { CH, INK, dim, inkA, textInk } from "@/lib/proctor/channels";
 import { fmtMid, spreadCeiling, spreadOf, swarmLanes } from "@/lib/proctor/consistency";
 import { fmtDay } from "@/lib/proctor/format";
 import { timeDomain } from "@/lib/proctor/history";
 import { niceStep, ticks } from "@/lib/proctor/lapTraces";
 
-/** Every session but this one (channels.CONTEXT_INK). */
-const CONTEXT = CONTEXT_INK;
+/** Every session but this one (INK.context). Read when drawn: the look can change. */
+const context = () => INK.context;
 /** This session when another session's lap is A: the text ink, lighter than
  *  every other session's gray, and still not lap A's colour. */
-const HERE = inkA(0.86);
+const here = () => inkA(0.86);
 
 export interface SessionPoint {
   /** The session's id. */
@@ -232,27 +232,27 @@ export default function SessionChart({
         {g.yt.map((v, k) => (
           <g key={v}>
             <line x1={g.L} x2={W - R} y1={g.Y(v)} y2={g.Y(v)} stroke={inkA(0.06)} />
-            <text x={g.L - 6} y={g.Y(v) + 3} textAnchor="end" fontSize={10} fill={inkA(0.38)} className="num">
+            <text x={g.L - 6} y={g.Y(v) + 3} textAnchor="end" fontSize={10} fill={textInk(0.38)} className="num">
               {g.labels[k]}
             </text>
           </g>
         ))}
         {axis && (
-          <text x={4} y={11} fontSize={10} fill={inkA(0.36)}>
+          <text x={4} y={11} fontSize={10} fill={textInk(0.36)}>
             {axis}
           </text>
         )}
-        <text x={g.X(0)} y={H - 5} textAnchor="start" fontSize={10} fill={inkA(0.36)}>
+        <text x={g.X(0)} y={H - 5} textAnchor="start" fontSize={10} fill={textInk(0.36)}>
           {fmtDay(points[0].day)}
         </text>
-        <text x={g.X(m - 1)} y={H - 5} textAnchor="end" fontSize={10} fill={inkA(0.36)}>
+        <text x={g.X(m - 1)} y={H - 5} textAnchor="end" fontSize={10} fill={textInk(0.36)}>
           {fmtDay(points[m - 1].day)}
         </text>
 
         {open >= 0 && (
           <g>
             <line x1={g.X(open)} x2={g.X(open)} y1={T - 4} y2={H - B} stroke={inkA(0.16)} strokeDasharray="3 3" />
-            <text x={g.X(open)} y={12} textAnchor={anchor(g.X(open))} fontSize={10} fill={inkA(0.5)}>
+            <text x={g.X(open)} y={12} textAnchor={anchor(g.X(open))} fontSize={10} fill={textInk(0.5)}>
               this session
             </text>
           </g>
@@ -283,7 +283,7 @@ export default function SessionChart({
         )}
         {g.clouds.map((c, i) =>
           c ? (
-            <g key={`laps${points[i].key}`} fill={CONTEXT} opacity={i === at ? 0.95 : 0.55}>
+            <g key={`laps${points[i].key}`} fill={context()} opacity={i === at ? 0.95 : 0.55}>
               {c.dots.map((d, k) => (
                 <circle key={k} cx={d.x} cy={d.y} r={DOT} />
               ))}
@@ -291,7 +291,7 @@ export default function SessionChart({
             </g>
           ) : null,
         )}
-        <path d={g.path} fill="none" stroke={CONTEXT} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+        <path d={g.path} fill="none" stroke={context()} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
         {points.map((p, i) =>
           i === open || i === aIndex || !(roomy || i === quick || i === at) ? null : (
             <circle
@@ -299,7 +299,7 @@ export default function SessionChart({
               cx={g.X(i)}
               cy={g.Y(p.value)}
               r={i === at ? 5 : 4}
-              fill={CONTEXT}
+              fill={context()}
               stroke={INK.surface}
               strokeWidth={2}
             />
@@ -310,7 +310,7 @@ export default function SessionChart({
             cx={g.X(open)}
             cy={g.Y(openPoint.value)}
             r={at === open ? 6.5 : 5.5}
-            fill={open === aIndex ? CH.a : HERE}
+            fill={open === aIndex ? CH.a : here()}
             stroke={INK.surface}
             strokeWidth={2}
           />
@@ -332,7 +332,7 @@ export default function SessionChart({
             y={l.below ? l.y + 16 : l.y - 9}
             textAnchor={anchor(l.x)}
             fontSize={10.5}
-            fill={inkA(0.78)}
+            fill={textInk(0.78)}
             // A halo of the surface, so a label over a session's laps reads.
             stroke={INK.surface}
             strokeWidth={3}

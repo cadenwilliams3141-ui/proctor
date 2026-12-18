@@ -16,7 +16,7 @@
 
 import { useMemo } from "react";
 
-import { CH, dim, inkA } from "@/lib/proctor/channels";
+import { CH, dim, inkA, textInk } from "@/lib/proctor/channels";
 import { rimTicks, ringStep } from "@/lib/proctor/gcircle";
 import type { TractionData, TrackEvent } from "@/lib/proctor/types";
 
@@ -24,9 +24,14 @@ const SIZE = 420;
 const C = SIZE / 2;
 const PAD = 40;
 
+/* Getters: the colours are the look's at the moment they are drawn. */
 export const SLIP_COLOR: Record<TrackEvent["kind"], string> = {
-  lockup: CH.loss,
-  wheelspin: CH.warn,
+  get lockup() {
+    return CH.loss;
+  },
+  get wheelspin() {
+    return CH.warn;
+  },
 };
 
 export default function TractionCircle({
@@ -75,7 +80,7 @@ export default function TractionCircle({
         {geom.rings.map((r) => (
           <g key={r.g}>
             <circle cx={C} cy={C} r={r.r} fill="none" stroke={inkA(0.07)} />
-            <text x={C + 4} y={C - r.r + 11} fill={inkA(0.28)} fontSize={9}>
+            <text x={C + 4} y={C - r.r + 11} fill={textInk(0.28)} fontSize={9}>
               {r.g.toFixed(r.g < 10 ? 1 : 0)} g
             </text>
           </g>
@@ -104,10 +109,10 @@ export default function TractionCircle({
           </line>
         ))}
 
-        <text x={C + 6} y={24} fill={inkA(0.36)} fontSize={10}>accelerating</text>
-        <text x={C + 6} y={SIZE - 14} fill={inkA(0.36)} fontSize={10}>braking</text>
-        <text x={16} y={C - 6} fill={inkA(0.36)} fontSize={10}>left</text>
-        <text x={SIZE - 40} y={C - 6} fill={inkA(0.36)} fontSize={10}>right</text>
+        <text x={C + 6} y={24} fill={textInk(0.36)} fontSize={10}>accelerating</text>
+        <text x={C + 6} y={SIZE - 14} fill={textInk(0.36)} fontSize={10}>braking</text>
+        <text x={16} y={C - 6} fill={textInk(0.36)} fontSize={10}>left</text>
+        <text x={SIZE - 40} y={C - 6} fill={textInk(0.36)} fontSize={10}>right</text>
       </svg>
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", fontSize: 11.5, color: dim(62) }}>

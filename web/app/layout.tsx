@@ -5,6 +5,8 @@ import "react-grid-layout/css/styles.css";
 import "./fonts/inter-subsets.css";
 import "./globals.css";
 
+import { lookBootScript, lookCss } from "@/lib/proctor/theme";
+
 /* Inter throughout — headings and body are the same family; hierarchy comes
    from size and space, never from a heavier weight.
 
@@ -50,7 +52,16 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={inter.variable}>
+    // suppressHydrationWarning: the look script sets data-theme, data-accent
+    // and data-scheme on <html> before React reads it (one level only).
+    <html lang="en" className={inter.variable} suppressHydrationWarning>
+      <head>
+        {/* Every look's colours, and the script that picks the kept one before
+            the page paints (lib/proctor/theme.ts). Both are built here from the
+            same data the app draws with. */}
+        <style id="look-css" dangerouslySetInnerHTML={{ __html: lookCss() }} />
+        <script dangerouslySetInnerHTML={{ __html: lookBootScript() }} />
+      </head>
       {/* Each app owns all of its own chrome, so the document body is bare. */}
       <body>{children}</body>
     </html>

@@ -11,7 +11,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { CH, INK, dim, inkA } from "@/lib/proctor/channels";
+import { CH, INK, dim, inkA, textInk } from "@/lib/proctor/channels";
 import { cornerLabel } from "@/lib/proctor/cornerNames";
 import { insideSide } from "@/lib/proctor/line";
 import { pctAt, sampleAt } from "@/lib/proctor/scrub";
@@ -159,7 +159,7 @@ export default function LineGap({
                 fontSize={9}
                 fontWeight={500}
                 textAnchor="middle"
-                fill={on ? CH.a : inkA(0.34)}
+                fill={on ? CH.a : textInk(0.34)}
               >
                 {cornerLabel(c)}
               </text>
@@ -170,15 +170,15 @@ export default function LineGap({
         {[geom.D, -geom.D].map((v) => (
           <g key={v}>
             <line x1={L} x2={W - R} y1={geom.Y(v)} y2={geom.Y(v)} stroke={inkA(0.06)} />
-            <text x={L - 6} y={geom.Y(v) + 3} textAnchor="end" fontSize={10} fill={inkA(0.38)} className="num">
+            <text x={L - 6} y={geom.Y(v) + 3} textAnchor="end" fontSize={10} fill={textInk(0.38)} className="num">
               {geom.D} m
             </text>
           </g>
         ))}
-        <text x={L - 6} y={T + 22} textAnchor="end" fontSize={9} fill={inkA(0.32)}>
+        <text x={L - 6} y={T + 22} textAnchor="end" fontSize={9} fill={textInk(0.32)}>
           inside
         </text>
-        <text x={L - 6} y={H - B - 16} textAnchor="end" fontSize={9} fill={inkA(0.32)}>
+        <text x={L - 6} y={H - B - 16} textAnchor="end" fontSize={9} fill={textInk(0.32)}>
           wider
         </text>
 
@@ -195,10 +195,10 @@ export default function LineGap({
         <line x1={L} x2={W - R} y1={geom.Y(0)} y2={geom.Y(0)} stroke={CH.a} strokeWidth={1.4} opacity={0.85} />
         <path d={geom.line} fill="none" stroke={CH.b} strokeWidth={1.6} />
 
-        <text x={L} y={H - 6} fontSize={9.5} fill={inkA(0.3)}>
+        <text x={L} y={H - 6} fontSize={9.5} fill={textInk(0.3)}>
           start
         </text>
-        <text x={W - R} y={H - 6} fontSize={9.5} fill={inkA(0.3)} textAnchor="end">
+        <text x={W - R} y={H - 6} fontSize={9.5} fill={textInk(0.3)} textAnchor="end">
           one lap, by distance
         </text>
 

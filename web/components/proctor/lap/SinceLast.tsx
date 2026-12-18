@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import Fine from "@/components/proctor/lap/Fine";
-import { CH, dim } from "@/lib/proctor/channels";
+import { TEXT, dim } from "@/lib/proctor/channels";
 import { cornerName } from "@/lib/proctor/cornerNames";
 import { fmtDay, fmtLap } from "@/lib/proctor/format";
 import type { CornerHistory } from "@/lib/proctor/history";
@@ -23,7 +23,7 @@ function change(s: number): string {
   if (Math.abs(s) < 0.005) return "level";
   return `${s > 0 ? "+" : "−"}${Math.abs(s).toFixed(2)} s`;
 }
-const tone = (s: number) => (Math.abs(s) < 0.005 ? dim(60) : s < 0 ? CH.gain : CH.loss);
+const tone = (s: number) => (Math.abs(s) < 0.005 ? dim(60) : s < 0 ? TEXT.gain : TEXT.loss);
 
 export default function SinceLast() {
   const { bundle, selectedCornerId, dispatch } = useProctor();

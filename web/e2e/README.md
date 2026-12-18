@@ -1,6 +1,7 @@
 # Browser smoke test
 
-`smoke.e2e.mjs` opens the production build in Chromium and runs two tests.
+`smoke.e2e.mjs` opens the production build in Chromium and runs four tests: the
+desktop walk, phones and a tablet, the address bar, and the looks.
 
 **On a desktop (1440 × 1000)** it walks:
 - the newest session through each layout preset;
@@ -23,7 +24,15 @@ Both fail on:
 - an API route answering 5xx;
 - a "Reading…" still showing once the page has settled;
 - a Lap panel with nothing in it (a phone's panel shut to its header is not counted);
-- a Lap panel whose content scrolls sideways (boxes built to, `.scrollpane-x`, are left out).
+- a Lap panel whose content scrolls sideways (boxes built to, `.scrollpane-x`, are left out);
+- any text on screen under WCAG contrast: 4.5:1, or 3:1 for large text
+  (`contrast.mjs`, which reads the colours the browser actually draws, SVG text on
+  the shapes under it included; it waits for fade-ins to finish first).
+
+**The looks (2026-12-18)** chooses each theme with each accent from the top bar's
+Look button, with every panel open, and checks the picker itself, the panels, one
+Lap page per look (so all five are seen) and Sessions and Rig once per theme, for
+text under WCAG contrast. Then it reloads and checks the last look was kept.
 
 The phone and tablet test also fails on:
 - the Panels menu running off the screen;

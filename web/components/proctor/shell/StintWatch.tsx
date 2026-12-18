@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { CircleAlert, Eye, EyeOff, Loader2, X } from "lucide-react";
 
-import { CH, dim } from "@/lib/proctor/channels";
+import { CH, dim, tint } from "@/lib/proctor/channels";
 import { useProctor } from "@/lib/proctor/store";
 import {
   clock,
@@ -214,7 +214,7 @@ export default function StintWatch() {
     );
   } else if (note?.k === "opened") {
     main = (
-      <span role="status" style={{ ...pill, color: dim(80), background: "rgba(111,191,143,.12)" }}>
+      <span role="status" style={{ ...pill, color: dim(80), background: tint(CH.gain, 0.12) }}>
         <span style={{ width: 6, height: 6, borderRadius: 3, background: CH.gain }} />
         New stint opened · {readyWords(note.arrived.timing)}
         <button type="button" className="pk" aria-label="Dismiss" onClick={() => setNote(null)} style={{ border: 0, background: "transparent", padding: 0, color: dim(50), display: "grid" }}>
@@ -233,7 +233,7 @@ export default function StintWatch() {
             dispatch({ t: "session", id: note.arrived.sessionId });
             setNote(null);
           }}
-          style={{ ...pill, color: "var(--color-bg)", background: CH.a, fontWeight: 500 }}
+          style={{ ...pill, color: "var(--color-on-accent)", background: CH.a, fontWeight: 500 }}
         >
           Your new stint is ready · open it
         </button>
@@ -252,7 +252,7 @@ export default function StintWatch() {
             dispatch({ t: "screen", screen: "sessions" });
             setNote(null);
           }}
-          style={{ ...pill, color: CH.warn, background: "rgba(224,183,106,.10)" }}
+          style={{ ...pill, color: CH.warn, background: tint(CH.warn, 0.1) }}
         >
           <CircleAlert size={12} /> Your new stint could not be read · the reason is in Sessions
         </button>

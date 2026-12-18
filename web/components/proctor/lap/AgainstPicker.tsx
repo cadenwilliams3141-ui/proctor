@@ -20,7 +20,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Loader2, Plus, X } from "lucide-react";
 
 import Floating from "@/components/proctor/ui/Floating";
-import { CH, dim } from "@/lib/proctor/channels";
+import { CH, TEXT, dim } from "@/lib/proctor/channels";
 import {
   LABEL_MAX,
   labelProblem,
@@ -388,7 +388,7 @@ function Option({
           </span>
         )}
         {delta != null && (
-          <span className="num" style={{ display: "block", fontSize: 10.5, color: delta < 0 ? CH.gain : delta > 0 ? CH.loss : dim(45) }}>
+          <span className="num" style={{ display: "block", fontSize: 10.5, color: delta < 0 ? TEXT.gain : delta > 0 ? TEXT.loss : dim(45) }}>
             {signed(delta)}
           </span>
         )}

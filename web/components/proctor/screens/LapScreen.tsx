@@ -41,7 +41,7 @@ import Workspace from "@/components/proctor/shell/Workspace";
 import NotDrawable from "@/components/proctor/ui/NotDrawable";
 import { buildCard, type Grade, type Pillar } from "@/lib/proctor/card";
 import type { PickTarget } from "@/lib/proctor/carPicker";
-import { CH, dim } from "@/lib/proctor/channels";
+import { CH, dim, tint } from "@/lib/proctor/channels";
 import type { View } from "@/lib/proctor/lapTraces";
 import { cornerLabel } from "@/lib/proctor/cornerNames";
 import { cornerFocus, costlyCorners, mapWindow, stepFocus } from "@/lib/proctor/focus";
@@ -363,8 +363,8 @@ export default function LapScreen() {
             margin: "10px 10px 0",
             padding: "7px 11px",
             borderRadius: "var(--radius-sm)",
-            background: "rgba(224,183,106,.09)",
-            boxShadow: "inset 0 0 0 1px rgba(224,183,106,.26)",
+            background: tint(CH.warn, 0.09),
+            boxShadow: `inset 0 0 0 1px ${tint(CH.warn, 0.26)}`,
             fontSize: 12,
             color: dim(72),
           }}

@@ -22,7 +22,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import Fine from "@/components/proctor/lap/Fine";
-import { CH, CONTEXT_INK, INK, dim, inkA } from "@/lib/proctor/channels";
+import { CH, INK, dim, inkA, textInk } from "@/lib/proctor/channels";
 import {
   MIN_SPREAD_LAPS,
   bySpread,
@@ -141,13 +141,13 @@ export default function Consistency({ metresPerSample }: { metresPerSample: numb
               y={11}
               textAnchor={v === 0 ? "start" : "middle"}
               fontSize={10}
-              fill={inkA(0.38)}
+              fill={textInk(0.38)}
               className="num"
             >
               {v === 0 ? "0" : v.toFixed(niceStep(scale.max, 4) < 0.1 ? 2 : 1)}
             </text>
           ))}
-          <text x={LABEL_W + GAP + stripW} y={25} textAnchor="end" fontSize={10} fill={inkA(0.36)}>
+          <text x={LABEL_W + GAP + stripW} y={25} textAnchor="end" fontSize={10} fill={textInk(0.36)}>
             s behind each corner&apos;s quickest lap
           </text>
         </svg>
@@ -341,14 +341,14 @@ function Row({
                 cx={xs[k]}
                 cy={mid + lanes[k] * (DOT_R + 1.5)}
                 r={l.lap === hoverLap ? DOT_R + 1.5 : DOT_R}
-                fill={l.lap === hoverLap ? inkA(0.85) : CONTEXT_INK}
+                fill={l.lap === hoverLap ? inkA(0.85) : INK.context}
                 stroke={INK.surface}
                 strokeWidth={1.2}
               />
             ),
           )}
           {off.some((l) => !special(l.lap)) && (
-            <path d={caret(edge)} fill={offLap && offLap.lap === hoverLap && !special(offLap.lap) ? inkA(0.85) : CONTEXT_INK} />
+            <path d={caret(edge)} fill={offLap && offLap.lap === hoverLap && !special(offLap.lap) ? inkA(0.85) : INK.context} />
           )}
           {/* A and B on top, in their own colours, always on the middle lane;
               past the edge, a caret in their colour. B is drawn last. */}

@@ -14,10 +14,19 @@ export type PedalState = "brake" | "throttle" | "both" | "coast";
 
 /** How each state is drawn on a line, and named in its key. */
 export const PEDAL_COLOR: Record<PedalState, string> = {
-  brake: CH.loss,
-  throttle: CH.gain,
-  both: CH.warn,
-  coast: INK.neutral500,
+  // Getters: the colours are the look's at the moment they are drawn.
+  get brake() {
+    return CH.loss;
+  },
+  get throttle() {
+    return CH.gain;
+  },
+  get both() {
+    return CH.warn;
+  },
+  get coast() {
+    return INK.neutral500;
+  },
 };
 export const PEDAL_LABEL: Record<PedalState, string> = {
   brake: "brake",

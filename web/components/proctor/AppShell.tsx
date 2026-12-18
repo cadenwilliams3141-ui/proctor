@@ -15,11 +15,12 @@
  * Designed for >= 1440x900, and desktop only since the 2026-12 redesign: the
  * phone app went (docs/redesign/round-2-answers.md). */
 
-import { CH, dim } from "@/lib/proctor/channels";
+import { CH, TEXT, dim, tint } from "@/lib/proctor/channels";
 import { useProctor } from "@/lib/proctor/store";
 
 import IconRail from "@/components/proctor/shell/IconRail";
 import TopBar from "@/components/proctor/shell/TopBar";
+import { useLook } from "@/components/proctor/shell/Look";
 import { WorkspaceProvider } from "@/components/proctor/shell/Workspace";
 import { UploadsProvider } from "@/components/proctor/sessions/Uploads";
 
@@ -44,6 +45,8 @@ const SCREENS_WITHOUT_A_SESSION = new Set(["sessions", "rig", "anatomy"]);
 
 export default function AppShell() {
   const { state, error } = useProctor();
+  // A new look redraws everything below the providers (shell/Look.tsx).
+  const { version } = useLook();
 
   const needsSession = !SCREENS_WITHOUT_A_SESSION.has(state.screen);
 
@@ -51,6 +54,7 @@ export default function AppShell() {
     <WorkspaceProvider>
     <UploadsProvider>
     <div
+      key={version}
       className="app-shell"
       style={{
         /* dvh, not vh: on a mobile browser 100vh is the viewport WITHOUT the
@@ -92,7 +96,7 @@ export default function AppShell() {
                 background: "var(--color-surface)",
                 boxShadow: "var(--shadow-sm)",
                 fontSize: 11.5,
-                color: "var(--ch-loss)",
+                color: "var(--ch-loss-text)",
                 whiteSpace: "pre-wrap",
               }}
             >
@@ -124,14 +128,14 @@ export default function AppShell() {
                   margin: "var(--space-3) var(--space-6) 0",
                   padding: "8px 11px",
                   borderRadius: "var(--radius-sm)",
-                  background: "rgba(224,104,94,.08)",
-                  boxShadow: "inset 0 0 0 1px rgba(224,104,94,.22)",
+                  background: tint(CH.loss, 0.08),
+                  boxShadow: `inset 0 0 0 1px ${tint(CH.loss, 0.22)}`,
                   fontSize: 11.5,
                   lineHeight: 1.55,
                   color: dim(70),
                 }}
               >
-                <strong style={{ fontWeight: 500, color: CH.loss }}>
+                <strong style={{ fontWeight: 500, color: TEXT.loss }}>
                   The current session could not be read.
                 </strong>{" "}
                 This screen does not need one, so it is still here.{" "}

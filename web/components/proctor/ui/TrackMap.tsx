@@ -13,7 +13,7 @@
 
 import { useId, useMemo } from "react";
 
-import { CH, INK, inkA } from "@/lib/proctor/channels";
+import { CH, INK, textInk } from "@/lib/proctor/channels";
 import { pathFor, pathLength, project, wrapIndex } from "@/lib/proctor/geometry";
 import { norm, speedRamp } from "@/lib/proctor/ramps";
 import { cornerLabel } from "@/lib/proctor/cornerNames";
@@ -350,7 +350,7 @@ export default function TrackMap({
             <text
               x={cx}
               y={cy + 3.4}
-              fill={selectedApex === c.id ? INK.bg : inkA(0.72)}
+              fill={selectedApex === c.id ? INK.bg : textInk(0.72)}
               fontSize={9.5}
               fontWeight={500}
               textAnchor="middle"

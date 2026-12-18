@@ -1,4 +1,5 @@
 import AppShell from "@/components/proctor/AppShell";
+import { LookProvider } from "@/components/proctor/shell/Look";
 import { readAddress } from "@/lib/proctor/address";
 import { ProctorProvider } from "@/lib/proctor/store";
 import { openingStep, SETUP_PARAM } from "@/lib/setup";
@@ -24,8 +25,10 @@ export default async function Page({
   const setupDone = await readSetupDone();
 
   return (
-    <ProctorProvider address={address} initialSetup={setup} initialSetupDone={setupDone}>
-      <AppShell />
-    </ProctorProvider>
+    <LookProvider>
+      <ProctorProvider address={address} initialSetup={setup} initialSetupDone={setupDone}>
+        <AppShell />
+      </ProctorProvider>
+    </LookProvider>
   );
 }

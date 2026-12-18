@@ -10,7 +10,7 @@ import { X } from "lucide-react";
 
 import Fine from "@/components/proctor/lap/Fine";
 import { CARD_THRESHOLDS } from "@/lib/proctor/card";
-import { CH, dim, MATCHED_BAND_S } from "@/lib/proctor/channels";
+import { TEXT, dim, MATCHED_BAND_S } from "@/lib/proctor/channels";
 import { fmtGap, G_SPAN_M, NOTICE, type StretchRead } from "@/lib/proctor/stretch";
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -30,7 +30,7 @@ export default function StretchCard({
 }) {
   const [all, setAll] = useState(false);
   const notes = all ? [...read.top, ...read.more] : read.top;
-  const tone = read.change > MATCHED_BAND_S ? CH.loss : read.change < -MATCHED_BAND_S ? CH.gain : dim(70);
+  const tone = read.change > MATCHED_BAND_S ? TEXT.loss : read.change < -MATCHED_BAND_S ? TEXT.gain : dim(70);
 
   return (
     <div

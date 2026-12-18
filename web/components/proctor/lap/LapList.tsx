@@ -41,7 +41,7 @@
 import { useMemo, useState } from "react";
 
 import Fine from "@/components/proctor/lap/Fine";
-import { CH, dim } from "@/lib/proctor/channels";
+import { CH, TEXT, dim, tint } from "@/lib/proctor/channels";
 import { cornerLabel } from "@/lib/proctor/cornerNames";
 import { fmtLap } from "@/lib/proctor/format";
 import { windowTimes } from "@/lib/proctor/history";
@@ -152,7 +152,7 @@ export default function LapList() {
               }
               style={{ flex: 1, fontSize: 11, padding: "4px 8px" }}
             >
-              <span style={{ color: which === "A" ? CH.a : CH.b, fontWeight: 600 }}>{which}</span>
+              <span style={{ color: which === "A" ? TEXT.a : TEXT.b, fontWeight: 600 }}>{which}</span>
               <span style={{ marginLeft: 5, color: dim(50) }}>
                 {/* Lap A from outside the session has no row below: its
                     name stands in for the number. */}
@@ -247,12 +247,12 @@ export default function LapList() {
                 background: isA
                   ? "color-mix(in srgb, var(--color-accent) 13%, transparent)"
                   : isB
-                    ? "rgba(224,168,106,.11)"
+                    ? tint(CH.b, 0.11)
                     : "transparent",
                 boxShadow: isA
                   ? "inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 45%, transparent)"
                   : isB
-                    ? "inset 0 0 0 1px rgba(224,168,106,.32)"
+                    ? `inset 0 0 0 1px ${tint(CH.b, 0.32)}`
                     : "none",
                 // Entrance delay is written once per row and never rebuilt, so a
                 // re-render (a new lap B, say) does not replay the whole list.

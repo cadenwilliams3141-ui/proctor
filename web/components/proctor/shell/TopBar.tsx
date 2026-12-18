@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bookmark, ChevronDown, LayoutGrid, Pencil, X } from "lucide-react";
 
+import { LookButton } from "@/components/proctor/shell/Look";
 import StintWatch from "@/components/proctor/shell/StintWatch";
 import { useWorkspace } from "@/components/proctor/shell/Workspace";
 import Floating from "@/components/proctor/ui/Floating";
@@ -107,6 +108,7 @@ export default function TopBar() {
       </div>
       <span className="tb-spacer" style={{ flex: 1 }} />
       {layout && <LayoutControls />}
+      <LookButton />
       <StintWatch />
     </header>
   );
@@ -165,7 +167,7 @@ const pill = (on: boolean): React.CSSProperties => ({
   padding: "5px 10px",
   fontSize: 11.5,
   fontWeight: 500,
-  color: on ? "var(--color-bg)" : dim(40),
+  color: on ? "var(--color-on-accent)" : dim(40),
   background: on ? "var(--ch-a)" : dim(8),
   cursor: on ? "pointer" : "default",
 });

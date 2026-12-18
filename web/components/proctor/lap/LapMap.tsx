@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import TrackMap from "@/components/proctor/ui/TrackMap";
 import Fine from "@/components/proctor/lap/Fine";
-import { CH, dim, INK, MATCHED_BAND_S } from "@/lib/proctor/channels";
+import { CH, TEXT, dim, INK, MATCHED_BAND_S } from "@/lib/proctor/channels";
 import { kmh } from "@/lib/proctor/format";
 import { deltaCurve } from "@/lib/proctor/ledger";
 import { timeColors } from "@/lib/proctor/lapView";
@@ -213,7 +213,7 @@ function Readout({
         <Dot color={CH.b} />
         {nameB} {kmh(here.speedB)} km/h · gear {gearLabel(here.gearB)}
       </span>
-      <span style={{ color: level ? dim(60) : d > 0 ? CH.loss : CH.gain }}>
+      <span style={{ color: level ? dim(60) : d > 0 ? TEXT.loss : TEXT.gain }}>
         {level
           ? `level with ${nameA} here`
           : `${nameB} ${Math.abs(d).toFixed(2)} s ${d > 0 ? "behind" : "ahead"} here`}

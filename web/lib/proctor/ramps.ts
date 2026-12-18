@@ -7,6 +7,8 @@
  * own data, labelled as such.
  */
 
+import { hexRgb, paletteVersion, RAMP } from "@/lib/proctor/channels";
+
 type Stop = [pos: number, rgb: [number, number, number]];
 
 function lerp(c0: [number, number, number], c1: [number, number, number], f: number): string {
@@ -27,28 +29,32 @@ function sample(stops: Stop[], t: number): string {
   return lerp(stops[stops.length - 2][1], stops[stops.length - 1][1], 1);
 }
 
-/* Speed on the track map. Brightness reads as speed; the warm top end marks
-   the flat-out sections. Normalised per lap against that lap's own min/max. */
-const SPEED_STOPS: Stop[] = [
-  [0, [58, 61, 82]],
-  [0.42, [121, 114, 169]],
-  [0.78, [181, 171, 252]],
-  [1, [244, 214, 168]],
-];
+/* Speed on the track map. On a dark ground brightness reads as speed (on a
+   light one, depth); the warm top end marks the flat-out sections. Normalised
+   per lap against that lap's own min/max. The anchors are the look's
+   (channels.ts RAMP): its slow and fast ends with the accent between. */
+const SPEED_AT = [0, 0.42, 0.78, 1];
+const TIRE_AT = [0, 0.55, 1];
+let built = -1;
+let SPEED_STOPS: Stop[] = [];
+let TIRE_STOPS: Stop[] = [];
+
+function stops(): void {
+  if (built === paletteVersion()) return;
+  SPEED_STOPS = RAMP.speed.map((hex, i) => [SPEED_AT[i], hexRgb(hex)]);
+  TIRE_STOPS = RAMP.tire.map((hex, i) => [TIRE_AT[i], hexRgb(hex)]);
+  built = paletteVersion();
+}
 
 export function speedRamp(t: number): string {
+  stops();
   return sample(SPEED_STOPS, t);
 }
 
 /* Tire surface temperature. Normalised across all three L/M/R bands of the
    session together, so the bands stay comparable to each other. */
-const TIRE_STOPS: Stop[] = [
-  [0, [70, 74, 110]],
-  [0.55, [181, 171, 252]],
-  [1, [232, 150, 110]],
-];
-
 export function tireRamp(t: number): string {
+  stops();
   return sample(TIRE_STOPS, t);
 }
 

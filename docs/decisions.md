@@ -11,6 +11,36 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
+## 2026-12-18 · Looks: three themes, three accents, and a floor under every text colour · Active
+- **Decision:** A Look button in the top bar picks a theme (Nocturne, the dark default; Carbon, a
+  neutral near-black; Daylight, light) and an accent (Violet, the default; Blue; Magenta). The
+  choice is kept in the browser (`proctor.look`) and applied by a script in the page head before
+  anything paints. Lap A takes the accent's 400 step. All colours live in `web/lib/proctor/theme.ts`;
+  `channels.ts` refills `CH`, `TEXT` and `INK` when the look changes, and the app redraws.
+- **Text floor:** muted text is the text colour at a strength (`dim(45)`, `textInk(.3)`), and
+  under about 58% it failed 4.5:1 on the raised panels: 157 pieces of text on real sessions in the
+  old look. Every text strength now goes through `legibleAt(pct, floor)`: 70% and over unchanged,
+  26–69% lifted onto the band from the theme's floor to 70% (order kept), anything SVG text asks
+  for under 26% lifted to the floor. Floors: Nocturne 60, Carbon 56, Daylight 66 (what 4.5:1 on
+  the hovered row needs, plus 2). Fills and lines under 26% are untouched. In CSS this is
+  `var(--t-N)`; a test fails on a raw `color: color-mix(… N%)` between 26 and 69.
+- **Data colours:** the dark themes keep the old lap B, loss, gain and warn exactly. Loss as text
+  is a lighter red (`TEXT.loss`, #fb8276): the line keeps #e0685e, because lightening it brings
+  loss and gain within ΔE 4.5 of each other for deuteranopes. Daylight has its own set, with darker
+  text versions of lap B and gain.
+- **Why not Cyan, Rose or Green:** every cyan that passes contrast sits within ΔE 12 of the gain
+  green (7.4 for colour-blind readers in Daylight), and lap A is drawn over gain and loss. Rose
+  fails against gain for deuteranopes (ΔE 3.5–6.1). Red, orange, green and yellow are the data
+  colours. Magenta (hue 330) was the only third hue clearing every pair in both schemes.
+- **Known and kept:** lap B and warn amber are close for colour-blind readers (ΔE 3.0 dark, 2.5
+  light), as they were before; they rarely share a chart. Gain and lap B are 4.7 for protanopes in
+  the dark themes. The test pins the first so a change is noticed.
+- **Checked by:** `theme.test.ts` (every look: text on bg, panel and hovered rows; links, chips,
+  buttons; colour-blind separation of the pairs drawn together; the stylesheet's default equal to
+  theme.ts; no colour frozen in a module-level constant) and the browser smoke, which fails on any
+  text under WCAG contrast at every step and walks all nine looks.
+- **More:** build log, "Looks".
+
 ## 2026-12-18 · Every clean lap at a corner, quickest third against slowest third · Active
 - **Decision:** With a corner focused, a chip on a page ("Every clean lap · N") draws every clean
   lap's trace through that corner, thin and under laps A and B, shaded from quicker (green) to

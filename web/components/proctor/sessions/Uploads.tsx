@@ -19,7 +19,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CheckCircle2, CircleAlert, FileUp, Loader2, Upload as UploadIcon } from "lucide-react";
 
-import { CH, dim } from "@/lib/proctor/channels";
+import { CH, TEXT, dim } from "@/lib/proctor/channels";
 import { useProctor } from "@/lib/proctor/store";
 import { ingestCaps, postFile } from "@/lib/proctor/upload";
 
@@ -294,7 +294,7 @@ export function JobList({ jobs }: { jobs: Job[] }) {
             )}
 
             {job.detail && (
-              <div style={{ fontSize: 11.5, color: job.state === "failed" ? CH.loss : dim(55), lineHeight: 1.5, marginTop: 2 }}>
+              <div style={{ fontSize: 11.5, color: job.state === "failed" ? TEXT.loss : dim(55), lineHeight: 1.5, marginTop: 2 }}>
                 {job.detail}
               </div>
             )}

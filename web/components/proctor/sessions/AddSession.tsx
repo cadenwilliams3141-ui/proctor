@@ -27,7 +27,7 @@ import { FileUp, FolderOpen, Loader2, RefreshCw, Upload as UploadIcon } from "lu
 
 import Caveat from "@/components/proctor/ui/Caveat";
 import Panel from "@/components/proctor/ui/Panel";
-import { CH, dim } from "@/lib/proctor/channels";
+import { CH, TEXT, dim } from "@/lib/proctor/channels";
 import { data } from "@/lib/proctor/data-source";
 import { fmtStamp } from "@/lib/proctor/format";
 import {
@@ -338,7 +338,7 @@ export default function AddSession() {
           }
         >
           {queueError ? (
-            <div style={{ fontSize: 12, color: CH.loss, lineHeight: 1.6 }}>{queueError}</div>
+            <div style={{ fontSize: 12, color: TEXT.loss, lineHeight: 1.6 }}>{queueError}</div>
           ) : queue == null ? (
             <div style={{ fontSize: 12, color: dim(45) }}>Reading…</div>
           ) : queue.length === 0 ? (
@@ -370,7 +370,7 @@ export default function AddSession() {
                         </div>
                       )}
                       {row.status === "failed" && row.error_detail && (
-                        <div style={{ fontSize: 11, color: CH.loss, lineHeight: 1.5, marginTop: 3 }}>
+                        <div style={{ fontSize: 11, color: TEXT.loss, lineHeight: 1.5, marginTop: 3 }}>
                           {row.error_detail}
                         </div>
                       )}
@@ -401,8 +401,8 @@ function StatusTag({ status }: { status: IngestRow["status"] }) {
   const map: Record<IngestRow["status"], { label: string; color: string }> = {
     queued: { label: "queued", color: dim(50) },
     parsing: { label: "parsing", color: CH.a },
-    done: { label: "done", color: CH.gain },
-    failed: { label: "failed", color: CH.loss },
+    done: { label: "done", color: TEXT.gain },
+    failed: { label: "failed", color: TEXT.loss },
   };
   const it = map[status] ?? { label: String(status), color: dim(50) };
   return (

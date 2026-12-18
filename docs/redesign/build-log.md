@@ -2143,3 +2143,56 @@ files out unless `include-hidden-files` is set, so every failure artifact so far
 
 **Next**
 - Notes (Delta gap 2), unless the driver wants the lap switch on the pillar pages first.
+
+---
+
+## 2026-12-18 · Corner focus and a card-first screen
+
+**Asked.** "Let's focus on the UI and UX", with questions. After a walk of the live app (the Miami
+F1600 race, desktop and phone) and four drawn layouts, the driver chose: the report card first; corner
+focus as the way round the screen; the phone as a quick look; polish the current look, not a new one.
+
+**Built**
+- **Lap review opens on the card** (`lib/proctor/workspace.ts`). The card is on the left at full
+  height, 7 of 12 columns; Where time went is above the laps on the right. All five card rows show
+  without a scroll at 1440 × 900. `OLD_PRESETS` now lists each preset's earlier versions, so a kept
+  layout that is either old Lap review opens as the new one.
+- **Corner focus** (`lib/proctor/focus.ts`, `store.tsx` `focus`). Picking a corner (a chip, a map
+  number, the focus bar) focuses it everywhere:
+  - The map frames it (`TrackMap` `fit`, re-projected from that stretch, clipped to its room).
+  - The whole-lap traces zoom to it.
+  - The card swaps its rows for that corner: each phase's time, one sentence (from the card's own
+    braking, steering or throttle sentence for its worst phase), and a table of both laps' brake or
+    lift point, least throttle, slowest speed, most lock, throttle back on, flat out, exit speed,
+    line at the apex and slips, with B's difference in words ("30 m earlier", "3 km/h slower"). A
+    "See it on" row opens each page on the corner.
+  - The laps list times each lap through it, against the quickest clean lap there.
+  - The pages open zoomed on it.
+  `[` `]`, ←/→ while focused, or the focus bar's arrows step corner to corner; Esc or "Whole lap"
+  goes back. The focus bar sits at the right of the page bar: before, a list of every corner with its
+  cost, after, and an X.
+- **Costly corners on the card.** "Corners that cost the most" (up to six, by braking + mid + exit,
+  above the matched band) moved from the map to the top of the card.
+- **Phone quick look** (`shell/Workspace.tsx`). The stacked workspace opens on its first panel;
+  the rest are their headers with a chevron, 40 px tall, and a tap opens one. Shut panels draw
+  nothing. What is open holds across pages and sessions while the app is open.
+- **Polish.** The card's value note gets 190 px on a wide card ("widest gap to your best line" was
+  three lines); the focus table stops at 640 px.
+
+**What broke on the way.** Framed on a corner, the map drew the rest of the circuit past its room,
+over the readout and into the panel's header (seen in the screenshots on a desktop and the phone).
+Its room clips now while a corner is framed. Five workspace tests pinned the old Lap review cells;
+they use the map-first layout explicitly now.
+
+**Checked**
+- Web 713 tests (focus +14: costly ranking, stepping and wrapping, the map window, the focus table's
+  words, slips only when complete; workspace +1: the card-first preset). tsc clean; `next build`
+  passes.
+- The full smoke passes locally (3 tests). New in it: focusing the costliest corner from the card,
+  ] to the next and Esc back, checking the focus bar follows; on the phones, that the stack opens on
+  the first panel alone, then every panel opened and checked. Shut panels are not counted as empty.
+- Looked at: the overview, a focused corner, the next corner, a page while focused, the Inputs
+  layout while focused, and the phone, opened and focused.
+
+**Next**
+- Notes (Delta gap 2), then setup sheet, export, fuel for a race, sector times.

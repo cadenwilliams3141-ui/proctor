@@ -11,6 +11,43 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
+## 2026-12-18 · Lap review opens on the report card · Active
+- **Decision:** The Lap review layout (the default) is the report card on the left, at full height
+  and a little over half the width, with Where time went above the laps on the right. The corners
+  that cost the most sit at the top of the card, not on the map. A layout kept in the browser that is
+  exactly the old map-first Lap review opens as the new one; one the driver changed is kept.
+- **Why:** Chosen by the driver from four drawn options after the UI walk. The map took two-thirds
+  of the screen and the card was cut off after three of its five rows, so the first thing a session
+  showed was a picture, and the numbers needed a scroll.
+- **Replaces:** the map-first arrangement of Lap review (`OLD_PRESETS` in `web/lib/proctor/workspace.ts`).
+- **More:** build log, "Corner focus and a card-first screen".
+
+## 2026-12-18 · Corner focus: pick a corner once and every view follows · Active
+- **Decision:** A corner picked anywhere (a costly-corner chip, a corner number on the map, the focus
+  bar's list) is the Lap screen's focus. The map frames it, the whole-lap traces zoom to it, the card
+  shows that corner alone (each phase's time, one sentence, and both laps' brake point, slowest
+  speed, most lock, throttle back on, flat out, exit speed, line and slips side by side, with B's
+  difference in words), the laps list times each lap through it, and the pages open on it. `[` and `]`
+  (or ←/→ while focused, or the focus bar's arrows) step corner to corner; Esc or "Whole lap" goes
+  back. The focus holds across laps and pages, and a new session clears it.
+- **Why:** Chosen by the driver as the way round the screen. Each view had its own corner picker,
+  so looking at one corner meant picking it three times.
+- **Honesty:** every figure is read off the two laps' corner readings (`cornerFocus` in
+  `web/lib/proctor/focus.ts`); slips are shown only when both laps' counts are complete.
+- **More:** build log, "Corner focus and a card-first screen".
+
+## 2026-12-18 · A phone opens on the first panel; the rest fold to their headers · Active
+- **Decision:** On the stacked (phone) workspace, the first panel in the layout is open and every
+  other panel is its header alone, with a chevron. Tapping a header opens or shuts it. A shut panel
+  draws nothing. What is opened holds while the app is open, across pages and sessions, and is not
+  kept in the browser. A panel added from the Panels menu, or pointed at from elsewhere, opens.
+- **Why:** Chosen by the driver: the phone is a quick look between stints, so it should lead with
+  the lap time, the gap, the costly corners and the card rows, with the map and traces a tap away.
+- **Replaces in part:** "Phones stack the Lap panels" (2026-12-17), where every stacked panel was open.
+- **More:** build log, "Corner focus and a card-first screen".
+
+---
+
 ## 2026-12-18 · A session opens on its quickest clean lap against its typical clean lap · Active
 - **Decision:** With two or more clean laps, lap A is the quickest and lap B is the session's typical
   clean lap: the middle one when the clean laps are put in time order, the slower of the two middles
@@ -229,7 +266,7 @@ web/lib/proctor/lineCheck.ts.
 
 ---
 
-## 2026-12-17 · Phones stack the Lap panels; the smoke checks phone and tablet · Active
+## 2026-12-17 · Phones stack the Lap panels; the smoke checks phone and tablet · Superseded in part (2026-12-18: the panels after the first fold to their headers, above)
 
 **Decision.**
 - When the Lap workspace is under 640 px wide, its panels stack in one scrolling column, in their

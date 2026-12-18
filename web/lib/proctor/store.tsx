@@ -76,6 +76,11 @@ export interface ProctorState {
   cursor: number;
   /** null falls back to the biggest loss rather than showing nothing. */
   selCorner: number | null;
+  /** The corner every view is zoomed to (corner focus, 2026-12-18): the map,
+   *  the traces, the pages and the card all look at it. null: the whole lap.
+   *  Unlike the selection it survives a change of lap, because comparing lap
+   *  after lap at one corner is what it is for; a new session clears it. */
+  focus: number | null;
   /** The guided setup's current step, or null when it is not running. It
    *  happens ON the Rig screen, with a strip across the top that walks the
    *  driver through it, so there is one rig builder and not a second copy of
@@ -116,6 +121,8 @@ type Action =
   /* `at` moves the cursor with the selection: picking a corner puts the
      cursor on its apex, so every view lands on the same place. */
   | { t: "corner"; id: number | null; at?: number }
+  /* Focus a corner (null: back to the whole lap), the cursor to its apex. */
+  | { t: "focus"; id: number | null; at?: number }
   | { t: "setup"; step: SetupStep | null }
   | { t: "pick"; which: "A" | "B" }
   | { t: "initLaps"; a: number; b: number | null }
@@ -130,6 +137,12 @@ type Action =
 export function pickCorner(corners: Corner[], id: number | null): Action {
   const c = id == null ? null : corners.find((k) => k.id === id);
   return { t: "corner", id, at: c?.apex_pct };
+}
+
+/** Focus a corner, or the whole lap with null, and put the cursor on its apex. */
+export function focusCorner(corners: Corner[], id: number | null): Action {
+  const c = id == null ? null : corners.find((k) => k.id === id);
+  return { t: "focus", id: c ? c.id : null, at: c?.apex_pct };
 }
 
 function reducer(s: ProctorState, a: Action): ProctorState {
@@ -147,6 +160,7 @@ function reducer(s: ProctorState, a: Action): ProctorState {
         lapA: null,
         lapB: null,
         selCorner: null,
+        focus: null,
         against: null,
         stretch: null,
       };
@@ -200,6 +214,8 @@ function reducer(s: ProctorState, a: Action): ProctorState {
       return { ...s, cursor: a.cursor };
     case "corner":
       return { ...s, selCorner: a.id, cursor: a.at ?? s.cursor };
+    case "focus":
+      return { ...s, focus: a.id, selCorner: a.id ?? s.selCorner, cursor: a.at ?? s.cursor };
     case "setup":
       // The rig step is the Rig screen, so entering it goes there.
       if (a.step === "rig") return { ...s, setup: "rig", screen: "rig" };
@@ -215,7 +231,7 @@ function reducer(s: ProctorState, a: Action): ProctorState {
       // The laps are cleared even for the same session, so the opening-laps
       // effect runs again and puts back the ones the address names.
       const laps = { lapA: null, lapB: null, against: null, selCorner: null };
-      const base = id === s.sessionId ? { ...s, ...laps } : { ...s, ...laps, sessionId: id, stretch: null };
+      const base = id === s.sessionId ? { ...s, ...laps } : { ...s, ...laps, sessionId: id, stretch: null, focus: null };
       return { ...base, screen: a.addr.screen, page: a.addr.page, tab: a.addr.tab, setup: null };
     }
     default:
@@ -235,6 +251,7 @@ const INITIAL: ProctorState = {
   lapB: null,
   cursor: 0.34,
   selCorner: null,
+  focus: null,
   setup: null,
   pick: "B",
   against: null,
@@ -592,11 +609,12 @@ export function ProctorProvider({
   );
 
   const selectedCornerId = useMemo(() => {
+    if (state.focus != null) return state.focus;
     if (state.selCorner != null) return state.selCorner;
     if (!ledger || ledger.corners.length === 0) return null;
     // Fall back to the biggest single loss rather than to nothing.
     return ledger.corners.reduce((w, c) => (c.delta > w.delta ? c : w)).corner.id;
-  }, [state.selCorner, ledger]);
+  }, [state.focus, state.selCorner, ledger]);
 
   /* Once a setup that was running stops, remember that it has been through,
      however it ended: finished, skipped, or walked away from. A visit that

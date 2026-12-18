@@ -164,11 +164,11 @@ export type PresetId = (typeof PRESET_IDS)[number];
 export const PRESETS: Record<PresetId, { label: string; blurb: string; items: Item[] }> = {
   track: {
     label: "Lap review",
-    blurb: "where lap B lost and gained on a big map; the card and laps down the right",
+    blurb: "the report card at full height; where lap B lost and gained, and the laps, down the right",
     items: [
-      { i: "map", x: 0, y: 0, w: 8, h: 24 },
-      { i: "card", x: 8, y: 0, w: 4, h: 15 },
-      { i: "laps", x: 8, y: 15, w: 4, h: 9 },
+      { i: "card", x: 0, y: 0, w: 7, h: 24 },
+      { i: "map", x: 7, y: 0, w: 5, h: 13 },
+      { i: "laps", x: 7, y: 13, w: 5, h: 11 },
     ],
   },
   traces: {
@@ -202,30 +202,45 @@ export const PRESETS: Record<PresetId, { label: string; blurb: string; items: It
   },
 };
 
-/* The presets as they were until 2026-12-18, each with the Corner by corner
-   tabs in it. The pillars have pages of their own now (TracePage), so the
-   presets leave the tabs out. A layout kept in the browser that is exactly
-   one of these, untouched, was never the driver's own arrangement, and opens
-   as the preset it was; one the driver changed is theirs and is kept. */
-export const OLD_PRESETS: Partial<Record<PresetId, Item[]>> = {
+/* Every earlier version of a preset, oldest first. A layout kept in the
+   browser that is exactly one of these, untouched, was never the driver's own
+   arrangement, and opens as the preset is now; one the driver changed is
+   theirs and is kept.
+   - Until 2026-12-18 each held the Corner by corner tabs. The pillars have
+     pages of their own now (TracePage), so the presets leave the tabs out.
+   - Lap review put the map first until 2026-12-18 (second change that day):
+     the map took two-thirds of the screen and cut the report card off after
+     three of its five rows. The driver chose the card first. */
+export const OLD_PRESETS: Partial<Record<PresetId, Item[][]>> = {
   track: [
-    { i: "map", x: 0, y: 0, w: 8, h: 13 },
-    { i: "tabs", x: 0, y: 13, w: 8, h: 11 },
-    { i: "card", x: 8, y: 0, w: 4, h: 15 },
-    { i: "laps", x: 8, y: 15, w: 4, h: 9 },
+    [
+      { i: "map", x: 0, y: 0, w: 8, h: 13 },
+      { i: "tabs", x: 0, y: 13, w: 8, h: 11 },
+      { i: "card", x: 8, y: 0, w: 4, h: 15 },
+      { i: "laps", x: 8, y: 15, w: 4, h: 9 },
+    ],
+    [
+      { i: "map", x: 0, y: 0, w: 8, h: 24 },
+      { i: "card", x: 8, y: 0, w: 4, h: 15 },
+      { i: "laps", x: 8, y: 15, w: 4, h: 9 },
+    ],
   ],
   traces: [
-    { i: "traces", x: 0, y: 0, w: 8, h: 14 },
-    { i: "map", x: 8, y: 0, w: 4, h: 14 },
-    { i: "card", x: 0, y: 14, w: 4, h: 10 },
-    { i: "tabs", x: 4, y: 14, w: 5, h: 10 },
-    { i: "laps", x: 9, y: 14, w: 3, h: 10 },
+    [
+      { i: "traces", x: 0, y: 0, w: 8, h: 14 },
+      { i: "map", x: 8, y: 0, w: 4, h: 14 },
+      { i: "card", x: 0, y: 14, w: 4, h: 10 },
+      { i: "tabs", x: 4, y: 14, w: 5, h: 10 },
+      { i: "laps", x: 9, y: 14, w: 3, h: 10 },
+    ],
   ],
   road: [
-    { i: "road", x: 0, y: 0, w: 8, h: 15 },
-    { i: "tabs", x: 0, y: 15, w: 8, h: 9 },
-    { i: "card", x: 8, y: 0, w: 4, h: 13 },
-    { i: "laps", x: 8, y: 13, w: 4, h: 11 },
+    [
+      { i: "road", x: 0, y: 0, w: 8, h: 15 },
+      { i: "tabs", x: 0, y: 15, w: 8, h: 9 },
+      { i: "card", x: 8, y: 0, w: 4, h: 13 },
+      { i: "laps", x: 8, y: 13, w: 4, h: 11 },
+    ],
   ],
 };
 
@@ -290,7 +305,7 @@ export function readSaved(raw: string | null): Item[] {
 
 /** An untouched old preset as the preset is now; anything else as it is. */
 export function renewed(items: Item[]): Item[] {
-  const old = PRESET_IDS.find((p) => OLD_PRESETS[p] != null && sameItems(OLD_PRESETS[p], items));
+  const old = PRESET_IDS.find((p) => (OLD_PRESETS[p] ?? []).some((v) => sameItems(v, items)));
   return old ? presetItems(old) : items;
 }
 

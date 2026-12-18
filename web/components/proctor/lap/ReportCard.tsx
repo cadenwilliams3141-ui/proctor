@@ -9,7 +9,12 @@
  * the 2026-12 redesign, and they are only ever a rank among the driver's own
  * clean laps of this session (CLAUDE.md, honesty rules).
  *
- * Clicking a line opens its tab on the corner the sentence is about. */
+ * Clicking a line opens its page on the corner the sentence is about.
+ *
+ * Corner focus (2026-12-18): the corners that cost the most are chips here,
+ * since the card leads the Lap screen. A chip focuses its corner, and then the
+ * card reads that corner alone: what it cost in each phase, and what each lap
+ * did there side by side (lib/proctor/focus.ts). */
 
 import AgainstPicker from "@/components/proctor/lap/AgainstPicker";
 import Fine from "@/components/proctor/lap/Fine";
@@ -26,6 +31,7 @@ import {
   type Pillar,
   type PillarLine,
 } from "@/lib/proctor/card";
+import type { CornerFocus, CostlyCorner } from "@/lib/proctor/focus";
 import { fmtLap } from "@/lib/proctor/format";
 import { LIMITS_LAPS, type LimitsLap } from "@/lib/proctor/limits";
 import { mixHex } from "@/lib/proctor/lapView";
@@ -95,6 +101,10 @@ export default function ReportCard({
   activePillar,
   limits = null,
   limitsMissing = null,
+  costly = [],
+  focus = null,
+  onCorner,
+  onWholeLap,
 }: {
   card: Card;
   lapBTime: number;
@@ -106,6 +116,12 @@ export default function ReportCard({
   /** "Your limits lap" (lib/proctor/limits.ts), or why there is none. */
   limits?: LimitsLap | null;
   limitsMissing?: string | null;
+  /** The corners that cost the most, costliest first (focus.ts). */
+  costly?: CostlyCorner[];
+  /** The focused corner, read for the card; null on the whole lap. */
+  focus?: CornerFocus | null;
+  onCorner?: (id: number) => void;
+  onWholeLap?: () => void;
 }) {
   const { split } = card;
   const parts = [
@@ -156,6 +172,12 @@ export default function ReportCard({
         </div>
       </header>
 
+      <CostlyChips costly={costly} focused={focus?.corner.id ?? null} nameA={nameA} onCorner={onCorner} />
+
+      {focus ? (
+        <FocusSection focus={focus} card={card} nameA={nameA} onLine={onLine} onWholeLap={onWholeLap} />
+      ) : (
+      <>
       {/* Where the gap went: the corners split into their three phases. */}
       <div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 7 }}>
@@ -233,11 +255,164 @@ export default function ReportCard({
               {FINE[l.pillar]}
             </span>
           ))}
-          <span style={{ display: "block", marginTop: 8 }}>Click a line to open its tab on that corner.</span>
+          <span style={{ display: "block", marginTop: 8 }}>Click a line to open its page on that corner.</span>
         </Fine>
+      </div>
+      </>
+      )}
+    </section>
+  );
+}
+
+/** The corners that cost the most, each one click from being focused. */
+function CostlyChips({
+  costly,
+  focused,
+  nameA,
+  onCorner,
+}: {
+  costly: CostlyCorner[];
+  focused: number | null;
+  nameA: string;
+  onCorner?: (id: number) => void;
+}) {
+  return (
+    <div style={{ flex: "none" }}>
+      <div style={{ fontSize: 11, color: dim(45), marginBottom: 6 }}>
+        {costly.length > 0 ? "Corners that cost the most" : `No corner cost time against ${nameA}.`}
+      </div>
+      {costly.length > 0 && (
+        <div role="group" aria-label="Corners that cost the most" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+          {costly.map((c) => {
+            const on = c.id === focused;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                className="pk"
+                aria-pressed={on}
+                title={on ? `${c.name ?? c.label}: back to the whole lap` : `${c.name ?? c.label}: focus every view on it`}
+                onClick={() => onCorner?.(c.id)}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "baseline",
+                  gap: 6,
+                  padding: "4px 9px",
+                  borderRadius: 7,
+                  border: 0,
+                  font: "500 12px var(--font-heading)",
+                  color: on ? INK.bg : "var(--color-text)",
+                  background: on ? INK.text : dim(6),
+                }}
+              >
+                {c.label}
+                {c.name && <span style={{ fontWeight: 400, fontSize: 11.5, color: on ? INK.bg : dim(55) }}>{c.name}</span>}
+                <span className="num" style={{ fontSize: 11.5, color: on ? INK.bg : CH.loss }}>
+                  +{c.cost.toFixed(2)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const PHASES = [
+  { key: "braking", label: "braking" },
+  { key: "mid", label: "mid-corner" },
+  { key: "exit", label: "exit" },
+] as const;
+
+/** One corner, read alone: its cost by phase, one sentence, and what each lap
+ *  did there. Every figure is the card's own corner read. */
+function FocusSection({
+  focus,
+  card,
+  nameA,
+  onLine,
+  onWholeLap,
+}: {
+  focus: CornerFocus;
+  card: Card;
+  nameA: string;
+  onLine: (pillar: Pillar, cornerId: number | null) => void;
+  onWholeLap?: () => void;
+}) {
+  const { corner, total } = focus;
+  const tone = total > 0.004 ? CH.loss : total < -0.004 ? CH.gain : dim(60);
+  const name = cornerName(corner);
+  const label = corner.label ?? `T${corner.id}`;
+  return (
+    <section aria-label={`Focused on ${name}`} className="focus-card">
+      <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
+        <span style={{ font: "500 17px var(--font-heading)" }}>{label}</span>
+        {name !== label && <span style={{ fontSize: 13, color: dim(60) }}>{name}</span>}
+        <span style={{ flex: 1 }} />
+        <span className="num" style={{ font: "500 17px var(--font-heading)", color: tone }}>
+          {signed(total)}
+        </span>
+        <span style={{ fontSize: 11, color: dim(45) }}>here</span>
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", fontSize: 11.5, color: dim(60) }}>
+        {PHASES.map((p) => {
+          const v = focus[p.key];
+          return (
+            <span key={p.key}>
+              {p.label}{" "}
+              <span className="num" style={{ color: v > 0.004 ? CH.loss : v < -0.004 ? CH.gain : dim(60) }}>
+                {signed(v)}
+              </span>
+            </span>
+          );
+        })}
+      </div>
+      <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: dim(85) }}>{focus.say}</p>
+      <div role="table" aria-label={`${name}, lap by lap`} className="focus-table">
+        <div role="row" className="ft-head">
+          <span role="columnheader" />
+          <span role="columnheader" className="ft-num">
+            <Dot color={CH.a} />
+            {nameA}
+          </span>
+          <span role="columnheader" className="ft-num">
+            <Dot color={CH.b} />
+            lap {card.lapB}
+          </span>
+          <span role="columnheader" className="ft-num">
+            lap {card.lapB} was
+          </span>
+        </div>
+        {focus.rows.map((r) => (
+          <div role="row" key={r.label}>
+            <span role="rowheader">{r.label}</span>
+            <span role="cell" className="num ft-num">{r.a}</span>
+            <span role="cell" className="num ft-num">{r.b}</span>
+            <span role="cell" className="ft-num" style={{ color: "var(--color-text)" }}>{r.diff}</span>
+          </div>
+        ))}
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, fontSize: 11.5, color: dim(50) }}>
+        <span>See it on</span>
+        {(["braking", "steering", "throttle", "line", "grip"] as const).map((p) => (
+          <button key={p} type="button" className="pk focus-link" onClick={() => onLine(p, corner.id)}>
+            {PILLAR_LABEL[p]}
+          </button>
+        ))}
+        <span style={{ flex: 1 }} />
+        {onWholeLap && (
+          <button type="button" className="btn btn-secondary" onClick={onWholeLap} style={{ fontSize: 11.5, padding: "3px 10px" }}>
+            Whole lap
+          </button>
+        )}
       </div>
     </section>
   );
+}
+
+function Dot({ color }: { color: string }) {
+  return <span style={{ display: "inline-block", width: 7, height: 7, borderRadius: 4, background: color, marginRight: 5 }} />;
 }
 
 function Row({ line, active, onClick }: { line: PillarLine; active: boolean; onClick: () => void }) {

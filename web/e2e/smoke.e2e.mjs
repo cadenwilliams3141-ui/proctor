@@ -132,7 +132,8 @@ async function check(label) {
     panels
       .filter((p) => {
         const body = p.querySelector(".ws-body");
-        if (!body) return true;
+        // A panel shut to its header on a phone draws nothing, by design.
+        if (!body) return p.getAttribute("data-open") !== "false";
         return body.innerText.trim().length === 0 && !body.querySelector("svg, canvas");
       })
       .map((p) => p.getAttribute("data-panel")),
@@ -166,6 +167,12 @@ async function check(label) {
     const name = `${String(shot).padStart(2, "0")}-${label.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.png`;
     await page.screenshot({ path: path.join(SHOTS, name) });
   }
+}
+
+/** Open every panel a phone has shut to its header. */
+async function unfold() {
+  const shut = page.locator('.ws-fold[aria-expanded="false"]');
+  for (let k = 0; k < 12 && (await shut.count()); k++) await shut.first().click();
 }
 
 const rail = (label) => page.getByRole("navigation", { name: "Screens" }).getByRole("button", { name: label, exact: true });
@@ -272,6 +279,28 @@ async function walk() {
     await check(`tab ${tab}`);
   }
 
+  // Corner focus (2026-12-18): a corner picked on the card frames every panel
+  // on it and the focus bar names it; ] steps to the next corner; Esc goes
+  // back to the whole lap.
+  const costly = page.getByRole("group", { name: "Corners that cost the most" }).getByRole("button");
+  const focusSel = page.getByRole("combobox", { name: "Corner" });
+  if ((await costly.count()) > 0) {
+    step = "focusing the costliest corner";
+    await costly.first().click();
+    await check("a corner focused");
+    const first = await focusSel.inputValue();
+    if (first === "") problems.push(`[${step}] the focus bar did not follow the card`);
+    step = "stepping to the next corner";
+    await page.keyboard.press("]");
+    await check("the next corner focused");
+    const next = await focusSel.inputValue();
+    if (next === "" || next === first) problems.push(`[${step}] ] did not move the focus (${first} -> ${next})`);
+    step = "back to the whole lap";
+    await page.keyboard.press("Escape");
+    await settle();
+    if ((await focusSel.inputValue()) !== "") problems.push(`[${step}] Esc did not go back to the whole lap`);
+  }
+
   // Each pillar's page (2026-12-18).
   for (const tab of LAP_TABS) {
     step = `opening the ${tab} page`;
@@ -297,7 +326,7 @@ async function walk() {
   await check("braking page, every channel");
   await tracesDrawn("braking page, every channel");
   step = "braking page: drag to zoom, then read the stretch";
-  const whole = page.getByRole("button", { name: "Whole lap" });
+  const whole = page.getByRole("button", { name: "Whole lap", exact: true });
   if ((await whole.count()) > 0) await whole.click();
   const box = await page.locator('svg[aria-label="Traces against distance"]').boundingBox();
   await page.mouse.move(box.x + box.width * 0.3, box.y + 60);
@@ -361,6 +390,18 @@ async function narrow() {
     await check(`${name}: lap`);
     await fits(`${name}: lap`);
 
+    // A phone opens on the first panel alone, the rest shut to their headers
+    // (the quick look, 2026-12-18), and a header opens its panel.
+    if (await page.locator(".ws-fold").count()) {
+      step = `${name}: the quick look`;
+      const open = await page.locator(".ws-fold").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-expanded")));
+      if (open[0] !== "true" || open.slice(1).some((o) => o !== "false"))
+        problems.push(`[${step}] did not open on the first panel alone (${open.join(", ")})`);
+      await unfold();
+      await check(`${name}: lap, every panel opened`);
+      await fits(`${name}: lap, every panel opened`);
+    }
+
     step = `${name}: opening every panel`;
     await page.getByRole("button", { name: "Panels" }).first().click();
     const menu = page.getByRole("dialog", { name: "Panels" });
@@ -376,6 +417,7 @@ async function narrow() {
       if (!(await boxes.nth(k).isChecked())) await boxes.nth(k).check();
     }
     await page.keyboard.press("Escape");
+    await unfold();
     await check(`${name}: every panel`);
     await fits(`${name}: every panel`);
 

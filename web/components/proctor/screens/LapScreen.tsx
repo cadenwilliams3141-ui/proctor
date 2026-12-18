@@ -22,7 +22,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Info } from "lucide-react";
+import { ChevronLeft, ChevronRight, Info, X } from "lucide-react";
 
 import Consistency from "@/components/proctor/lap/Consistency";
 import CornerHistory from "@/components/proctor/lap/CornerHistory";
@@ -41,14 +41,16 @@ import { buildCard, type Grade, type Pillar } from "@/lib/proctor/card";
 import type { PickTarget } from "@/lib/proctor/carPicker";
 import { CH, dim } from "@/lib/proctor/channels";
 import type { View } from "@/lib/proctor/lapTraces";
+import { cornerLabel } from "@/lib/proctor/cornerNames";
+import { cornerFocus, costlyCorners, mapWindow, stepFocus } from "@/lib/proctor/focus";
 import { coarsest } from "@/lib/proctor/line";
 import { leftOutNotes } from "@/lib/proctor/opening";
 import { LAP_PAGES, LAP_TABS, type LapPage } from "@/lib/proctor/screens";
-import { adjacentApex, cornerAt, stepCursor } from "@/lib/proctor/scrub";
-import { pickCorner, useProctor } from "@/lib/proctor/store";
+import { cornerAt, stepCursor } from "@/lib/proctor/scrub";
+import { focusCorner, useProctor } from "@/lib/proctor/store";
 import { readStretch, type Stretch } from "@/lib/proctor/stretch";
 import { cornerView } from "@/lib/proctor/traceChannels";
-import type { Trace } from "@/lib/proctor/types";
+import type { Corner, Trace } from "@/lib/proctor/types";
 import type { PanelId } from "@/lib/proctor/workspace";
 
 /* The car. three.js comes with it, so it loads only on the client, only into
@@ -89,6 +91,14 @@ export default function LapScreen() {
   const [view, setView] = useState<View>([0, 1]);
   const sessionKey = bundle?.session.id;
   useEffect(() => setView([0, 1]), [sessionKey]);
+  /* Corner focus (2026-12-18): the pages zoom to the focused corner, and back
+     out to the whole lap when it is let go. */
+  const focused = bundle?.corners.find((c) => c.id === state.focus) ?? null;
+  useEffect(() => {
+    setView(focused ? cornerView(focused) : [0, 1]);
+    // The corner's id is what changes; its geometry is the session's.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focused?.id, sessionKey]);
 
   const nameA = whoA?.mid ?? "lap A";
 
@@ -147,31 +157,40 @@ export default function LapScreen() {
     });
   }, [bundle, state.lapA, state.lapB, againstLap]);
 
-  /* The keyboard moves the shared cursor: arrows by a sample (shift: ten),
-     [ and ] to the apex before or after it; 0 is the overview and 1 to 5 the
-     pillars' pages. Read through a ref so the listener is attached once, not
-     once per cursor move. */
-  const live = useRef({ cursor: state.cursor, corners: bundle?.corners ?? [], n: traceA?.speed.length ?? 0, stretch: state.stretch });
-  live.current = { cursor: state.cursor, corners: bundle?.corners ?? [], n: traceA?.speed.length ?? 0, stretch: state.stretch };
+  /* The keyboard: [ and ] focus the corner before or after (from the whole
+     lap, the one before or after the cursor), Esc lets it go. With a corner
+     focused the arrows step corner to corner, and shift-arrows move the
+     cursor a sample; on the whole lap the arrows move the cursor a sample
+     (shift: ten). 0 is the overview and 1 to 5 the pillars' pages. Read
+     through a ref so the listener is attached once, not once per cursor move. */
+  const live = useRef({ cursor: state.cursor, corners: bundle?.corners ?? [], n: traceA?.speed.length ?? 0, stretch: state.stretch, focus: state.focus });
+  live.current = { cursor: state.cursor, corners: bundle?.corners ?? [], n: traceA?.speed.length ?? 0, stretch: state.stretch, focus: state.focus };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-      const { cursor, corners, n } = live.current;
+      const { cursor, corners, n, focus } = live.current;
       if (n === 0) return;
       if (e.key === "Escape") {
-        // Only when there is something to let go of: Esc belongs to popovers first.
+        // Only when there is something to let go of: Esc belongs to popovers
+        // first. A highlighted stretch goes before the focused corner.
         if (live.current.stretch) dispatch({ t: "stretch", stretch: null });
+        else if (focus != null) dispatch(focusCorner(corners, null));
         return;
       }
-      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-        const by = (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 1);
+      const dir = e.key === "ArrowLeft" || e.key === "[" ? -1 : 1;
+      if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && focus != null && !e.shiftKey) {
+        const c = stepFocus(corners, focus, cursor, dir);
+        if (c) dispatch(focusCorner(corners, c.id));
+        e.preventDefault();
+      } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        const by = dir * (e.shiftKey && focus == null ? 10 : 1);
         dispatch({ t: "cursor", cursor: stepCursor(cursor, n, by) });
         e.preventDefault();
       } else if (e.key === "[" || e.key === "]") {
-        const c = adjacentApex(corners, cursor, e.key === "]" ? 1 : -1);
-        if (c) dispatch(pickCorner(corners, c.id));
+        const c = stepFocus(corners, focus, cursor, dir);
+        if (c) dispatch(focusCorner(corners, c.id));
         e.preventDefault();
       } else if (/^[0-9]$/.test(e.key) && Number(e.key) < LAP_PAGES.length) {
         dispatch({ t: "page", page: LAP_PAGES[Number(e.key)] });
@@ -212,16 +231,27 @@ export default function LapScreen() {
     );
   }
 
-  /* A card line opens its pillar's page, zoomed on the corner it is about. */
+  /* A card line opens its pillar's page, focused on the corner it is about. */
   const onLine = (pillar: Pillar, cornerId: number | null) => {
     const c = bundle.corners.find((k) => k.id === cornerId);
     dispatch({ t: "page", page: pillar, corner: cornerId ?? undefined, at: c?.apex_pct });
-    if (c) setView(cornerView(c));
+    if (c) {
+      dispatch(focusCorner(bundle.corners, c.id));
+      setView(cornerView(c));
+    }
   };
   const lapBTime = bundle.laps.find((l) => l.lap_number === card.lapB)?.lap_time_s ?? traceB.lap_time_s;
   const nameB = whoB?.mid ?? `lap ${card.lapB}`;
   const lapLengthM = card.metresPerSample != null ? card.metresPerSample * traceA.speed.length : null;
-  const pick = (id: number) => dispatch(pickCorner(bundle.corners, id));
+  /* A corner clicked anywhere focuses it; clicking the focused one again goes
+     back to the whole lap. */
+  const pick = (id: number) => dispatch(focusCorner(bundle.corners, id === state.focus ? null : id));
+  const focus = cornerFocus(card, state.focus, {
+    corners: bundle.corners,
+    events: bundle.events,
+    eventsA: againstLap ? againstLap.events : bundle.events,
+  });
+  const costly = costlyCorners(card.corners);
   const scrub = (pct: number) => dispatch({ t: "cursor", cursor: pct });
   /* Letting go inside a corner opens that corner in the tabs, so they follow
      where the driver went looking. */
@@ -239,7 +269,6 @@ export default function LapScreen() {
             x={bundle.map.x_m}
             y={bundle.map.y_m}
             corners={bundle.corners}
-            reads={card.corners}
             traceA={traceA}
             traceB={traceB}
             selected={selectedCornerId}
@@ -251,6 +280,7 @@ export default function LapScreen() {
             onScrubEnd={scrubEnd}
             lapLengthM={lapLengthM}
             stretch={state.stretch}
+            fit={focused ? mapWindow(focused) : null}
           />
         );
       case "road":
@@ -266,6 +296,10 @@ export default function LapScreen() {
             activePillar={state.tab}
             limits={limits}
             limitsMissing={limitsMissing}
+            costly={costly}
+            focus={focus}
+            onCorner={pick}
+            onWholeLap={() => dispatch(focusCorner(bundle.corners, null))}
           />
         );
       case "tabs":
@@ -289,6 +323,7 @@ export default function LapScreen() {
             stretchRead={stretchRead}
             onStretch={setStretch}
             limitsSpeed={limits?.speed ?? null}
+            focus={focused}
           />
         );
       case "laps":
@@ -331,7 +366,18 @@ export default function LapScreen() {
           </span>
         </div>
       ))}
-      <PageBar page={state.page} grade={(p) => card.lines.find((l) => l.pillar === p)?.grade ?? null} onPage={(page) => dispatch({ t: "page", page })} />
+      <PageBar page={state.page} grade={(p) => card.lines.find((l) => l.pillar === p)?.grade ?? null} onPage={(page) => dispatch({ t: "page", page })}>
+        <FocusBar
+          corners={bundle.corners}
+          focus={focused}
+          cost={(id) => card.corners.find((r) => r.corner.id === id)}
+          onFocus={(id) => dispatch(focusCorner(bundle.corners, id))}
+          onStep={(dir) => {
+            const c = stepFocus(bundle.corners, state.focus, state.cursor, dir);
+            if (c) dispatch(focusCorner(bundle.corners, c.id));
+          }}
+        />
+      </PageBar>
       {state.page === "overview" ? (
         <Workspace render={panel} />
       ) : (
@@ -359,17 +405,21 @@ function PageBar({
   page,
   grade,
   onPage,
+  children,
 }: {
   page: LapPage;
   grade: (p: Pillar) => Grade | null;
   onPage: (p: LapPage) => void;
+  /** Beside the tabs, at the right: the corner focus control. */
+  children?: React.ReactNode;
 }) {
   return (
+    <div className="page-bar-row" style={{ boxShadow: `inset 0 -1px 0 ${dim(8)}` }}>
     <div
       aria-label="Pages"
       role="tablist"
       className="scrollpane-x page-bar"
-      style={{ flex: "none", display: "flex", gap: 2, padding: "4px 10px 0", boxShadow: `inset 0 -1px 0 ${dim(8)}` }}
+      style={{ flex: "1 1 auto", minWidth: 0, display: "flex", gap: 2, padding: "4px 10px 0" }}
     >
       {LAP_PAGES.map((p, k) => {
         const on = page === p;
@@ -400,6 +450,63 @@ function PageBar({
           </button>
         );
       })}
+    </div>
+    {children}
+    </div>
+  );
+}
+
+/** Corner focus (2026-12-18): which corner every view is looking at, the
+ *  corners before and after it, and the way back to the whole lap. The list
+ *  names each corner with what lap B lost (+) or gained (−) there. */
+function FocusBar({
+  corners,
+  focus,
+  cost,
+  onFocus,
+  onStep,
+}: {
+  corners: Corner[];
+  focus: Corner | null;
+  cost: (id: number) => { braking: number; mid: number; exit: number } | undefined;
+  onFocus: (id: number | null) => void;
+  onStep: (dir: 1 | -1) => void;
+}) {
+  if (corners.length === 0) return null;
+  const inOrder = [...corners].sort((p, q) => p.apex_pct - q.apex_pct);
+  const step = { width: 26, height: 26, display: "grid", placeItems: "center", padding: 0, borderRadius: 6 } as const;
+  return (
+    <div className="focus-bar" role="group" aria-label="Corner focus">
+      <button type="button" className="pk focus-step" aria-label="Corner before" title="Corner before ([ or ←)" onClick={() => onStep(-1)} style={step}>
+        <ChevronLeft size={15} />
+      </button>
+      <select
+        aria-label="Corner"
+        className="focus-select"
+        value={focus ? String(focus.id) : ""}
+        onChange={(e) => onFocus(e.target.value === "" ? null : Number(e.target.value))}
+      >
+        <option value="">Whole lap</option>
+        {inOrder.map((c) => {
+          const r = cost(c.id);
+          const v = r ? r.braking + r.mid + r.exit : null;
+          return (
+            <option key={c.id} value={String(c.id)}>
+              {cornerLabel(c)}
+              {c.name ? ` ${c.name}` : ""}
+              {v != null ? ` · ${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)} s` : ""}
+            </option>
+          );
+        })}
+      </select>
+      <button type="button" className="pk focus-step" aria-label="Corner after" title="Corner after (] or →)" onClick={() => onStep(1)} style={step}>
+        <ChevronRight size={15} />
+      </button>
+      {focus && (
+        <button type="button" className="pk focus-step" aria-label="Back to the whole lap" title="Back to the whole lap (Esc)" onClick={() => onFocus(null)} style={step}>
+          <X size={14} />
+        </button>
+      )}
     </div>
   );
 }

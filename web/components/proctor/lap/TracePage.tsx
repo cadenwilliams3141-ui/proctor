@@ -39,7 +39,7 @@ import { cornerBands, distanceTicks, linePath, panView, ticks, zoomView, type Vi
 import { deltaCurve } from "@/lib/proctor/ledger";
 import { cornerAt, pctAt, sampleAt } from "@/lib/proctor/scrub";
 import type { LapTab } from "@/lib/proctor/screens";
-import { pickCorner, useProctor } from "@/lib/proctor/store";
+import { focusCorner, useProctor } from "@/lib/proctor/store";
 import { toStretch, type Stretch, type StretchRead } from "@/lib/proctor/stretch";
 import {
   CHANNELS,
@@ -197,9 +197,15 @@ export default function TracePage({
   }, [state.cursor]);
 
   const zoomed = view[0] > 0 || view[1] < 1;
+  /* A corner button focuses the corner (corner focus, 2026-12-18): every view
+     on the Lap screen follows, and the overview comes back to it. */
   const goCorner = (c: Corner) => {
-    dispatch(pickCorner(corners, c.id));
+    dispatch(focusCorner(corners, c.id));
     onView(cornerView(c));
+  };
+  const wholeLap = () => {
+    if (state.focus != null) dispatch(focusCorner(corners, null));
+    onView([0, 1]);
   };
   const setStretch = (s: Stretch | null) => dispatch({ t: "stretch", stretch: s });
   const readable = zoomed ? toStretch(view[0], view[1], n) : null;
@@ -245,7 +251,7 @@ export default function TracePage({
           </button>
         )}
         {zoomed && (
-          <button type="button" className="pk" onClick={() => onView([0, 1])} style={chip}>
+          <button type="button" className="pk" onClick={wholeLap} style={chip}>
             Whole lap
           </button>
         )}

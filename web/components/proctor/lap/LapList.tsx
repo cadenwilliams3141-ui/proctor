@@ -26,25 +26,57 @@
  *
  * Unusable laps stay VISIBLE and stay EXCLUDED from anything automatic —
  * dimmed, never dropped. A lap that vanishes from the list is a lap the driver
- * cannot reason about. */
+ * cannot reason about.
+ *
+ * With a corner focused (2026-12-18) the list reads that corner: each lap's
+ * time through it, and the gap to the quickest clean lap there, so the lap to
+ * put in A or B at that corner can be found at a glance. The time through a
+ * corner is the one Consistency and Corner history show (history.ts
+ * windowTimes), so it is one number wherever it appears. */
 
 import { useMemo } from "react";
 
 import Fine from "@/components/proctor/lap/Fine";
 import { CH, dim } from "@/lib/proctor/channels";
+import { cornerLabel } from "@/lib/proctor/cornerNames";
 import { fmtLap } from "@/lib/proctor/format";
+import { windowTimes } from "@/lib/proctor/history";
+import { elapsedCurve } from "@/lib/proctor/ledger";
 import { useProctor } from "@/lib/proctor/store";
 import { isUsable, type Lap } from "@/lib/proctor/types";
 
 export default function LapList() {
   const { bundle, state, dispatch, referenceLap, againstLap, whoA } = useProctor();
 
-  const scale = useMemo(() => {
+  const lapScale = useMemo(() => {
     if (!bundle) return null;
     const times = bundle.laps.filter(isUsable).map((l) => l.lap_time_s as number);
     if (times.length === 0) return null;
     return { best: Math.min(...times), worst: Math.max(...times) };
   }, [bundle]);
+
+  /* The focused corner, read lap by lap: seconds through its window, and the
+     quickest and slowest of the clean laps there. A lap with no trace or no
+     recorded time has no time through it, and shows none. */
+  const focusId = state.focus;
+  const through = useMemo(() => {
+    if (!bundle || focusId == null) return null;
+    const k = bundle.corners.findIndex((c) => c.id === focusId);
+    if (k < 0) return null;
+    const times = new Map<number, number>();
+    for (const lap of bundle.laps) {
+      const tr = bundle.traces[lap.lap_number];
+      if (!tr || !(tr.lap_time_s > 0)) continue;
+      const v = windowTimes(bundle.corners, elapsedCurve(tr), tr.lap_time_s)[k];
+      if (Number.isFinite(v)) times.set(lap.lap_number, v);
+    }
+    const clean = bundle.laps
+      .filter(isUsable)
+      .map((l) => times.get(l.lap_number))
+      .filter((v): v is number => v != null);
+    const scale = clean.length ? { best: Math.min(...clean), worst: Math.max(...clean) } : null;
+    return { label: cornerLabel(bundle.corners[k]), times, scale };
+  }, [bundle, focusId]);
 
   if (!bundle) return null;
 
@@ -70,7 +102,9 @@ export default function LapList() {
           <span style={{ flex: 1 }}>clicking a lap sets</span>
           <Fine label="About this list">
             Any lap with a stored trace can go in either slot — including out, in and flagged laps, which stay marked
-            wherever they appear. Bars are the gap to your own best valid lap.
+            wherever they appear. Bars are the gap to your own best valid lap. With a corner focused, each lap&apos;s
+            time is its time through that corner, from halfway along the straight before it to halfway along the one
+            after, and the bars are the gap to your quickest clean lap there.
           </Fine>
         </div>
         <div className="seg" style={{ width: "100%" }}>
@@ -99,6 +133,12 @@ export default function LapList() {
         </div>
       </div>
 
+      {through && (
+        <div style={{ flex: "none", padding: "0 12px 6px", fontSize: 11, color: dim(55) }}>
+          Through <span style={{ color: "var(--color-text)", fontWeight: 500 }}>{through.label}</span>: each lap&apos;s
+          time there, and its gap to the quickest clean lap there
+        </div>
+      )}
       <div className="rule" style={{ "--fade": "40px", flex: "none" } as React.CSSProperties} />
 
       {/* Lap list */}
@@ -112,7 +152,9 @@ export default function LapList() {
           const isA = !againstLap && lap.lap_number === state.lapA;
           const isB = lap.lap_number === state.lapB;
           const isReference = lap.lap_number === referenceLap;
-          const t = lap.lap_time_s;
+          // With a corner focused the row reads that corner (see the top).
+          const t = through ? (through.times.get(lap.lap_number) ?? null) : lap.lap_time_s;
+          const scale = through ? through.scale : lapScale;
 
           // Bar is the gap to the driver's OWN best valid lap, not to a target.
           const width =
@@ -206,7 +248,7 @@ export default function LapList() {
                   color: usable ? dim(80) : dim(40),
                 }}
               >
-                {fmtLap(t)}
+                {through ? (t != null ? `${t.toFixed(3)} s` : "—") : fmtLap(t)}
               </span>
               <span
                 style={{

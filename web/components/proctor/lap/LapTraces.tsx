@@ -41,6 +41,7 @@ import { deltaCurve } from "@/lib/proctor/ledger";
 import { sampleAt } from "@/lib/proctor/scrub";
 import { toStretch, type Stretch, type StretchRead } from "@/lib/proctor/stretch";
 import { useFrameCallback } from "@/lib/proctor/useScrub";
+import { cornerView } from "@/lib/proctor/traceChannels";
 import type { Corner, Trace } from "@/lib/proctor/types";
 
 /* Drawing room, in pixels. The SVG is drawn at the size it is shown at, so
@@ -68,6 +69,7 @@ export default function LapTraces({
   stretchRead = null,
   onStretch,
   limitsSpeed = null,
+  focus = null,
 }: {
   a: Trace;
   b: Trace;
@@ -90,6 +92,9 @@ export default function LapTraces({
   /** The limits lap's speed (lib/proctor/limits.ts), m/s per sample: drawn
    *  dashed in the speed lane while its chip is on. */
   limitsSpeed?: number[] | null;
+  /** The focused corner (corner focus, 2026-12-18): the lanes zoom to it,
+   *  and back out to the whole lap when it is let go. */
+  focus?: Corner | null;
 }) {
   const n = a.speed.length;
   const gap = useMemo(() => deltaCurve(a, b), [a, b]);
@@ -103,6 +108,12 @@ export default function LapTraces({
   const plotClip = `lt-plot-${uid}`;
   const [view, setView] = useState<View>([0, 1]);
   const zoomed = view[0] > 0 || view[1] < 1;
+
+  useEffect(() => {
+    setView(focus ? cornerView(focus) : [0, 1]);
+    // The corner's id is what changes; its geometry is the session's.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus?.id]);
 
   // Keep the marker in sight: when the arrow keys or the map move it off the
   // zoomed stretch, the stretch slides to it.

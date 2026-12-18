@@ -23,7 +23,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import ReactGridLayout, { type Compactor, type Layout } from "react-grid-layout";
-import { GripVertical, Maximize2, Minimize2, X } from "lucide-react";
+import { ChevronRight, GripVertical, Maximize2, Minimize2, X } from "lucide-react";
 
 import { dim } from "@/lib/proctor/channels";
 import {
@@ -87,6 +87,10 @@ interface WorkspaceState {
   setItems: (items: Item[]) => void;
   maximized: PanelId | null;
   setMaximized: (id: PanelId | null) => void;
+  /** On a phone, which panels the driver has opened or shut by their header.
+   *  A panel not named here is open only if it is first in the stack. */
+  folds: Partial<Record<PanelId, boolean>>;
+  setFold: (id: PanelId, open: boolean) => void;
 }
 
 const Ctx = createContext<WorkspaceState | null>(null);
@@ -106,6 +110,13 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [maximized, setMaximized] = useState<PanelId | null>(null);
   const [saved, setSaved] = useState<SavedLayout[]>([]);
   const [lastSaved, setLastSaved] = useState<string | null>(null);
+  /* On a phone the stack opens on its first panel and the rest are shut to
+     their headers: a quick look between stints is the card, and the map and
+     the traces are a tap away (2026-12-18). What the driver opens or shuts
+     holds while the app is open, across pages and sessions; it is not kept
+     in the browser, so the next visit is a quick look again. */
+  const [folds, setFolds] = useState<Partial<Record<PanelId, boolean>>>({});
+  const setFold = useCallback((id: PanelId, open: boolean) => setFolds((f) => ({ ...f, [id]: open })), []);
 
   useEffect(() => {
     try {
@@ -188,17 +199,21 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           setItemsRaw(removePanel(items, id));
         } else {
           setItemsRaw(addPanel(items, id));
+          setFold(id, true);
         }
       },
       reveal: (id) => {
         if (!shown(id)) setItemsRaw(addPanel(items, id));
         if (maximized && maximized !== id) setMaximized(null);
+        setFold(id, true);
       },
       setItems,
       maximized: maximized && shown(maximized) ? maximized : null,
       setMaximized,
+      folds,
+      setFold,
     };
-  }, [items, maximized, setItems, saved, lastSaved]);
+  }, [items, maximized, setItems, saved, lastSaved, folds, setFold]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -225,7 +240,7 @@ function useBox<T extends HTMLElement>() {
 type Gesture = { kind: "drag" | "resize"; id: PanelId; origin: Item[] };
 
 export default function Workspace({ render }: { render: (id: PanelId) => React.ReactNode }) {
-  const { items, setItems, maximized, setMaximized, toggle } = useWorkspace();
+  const { items, setItems, maximized, setMaximized, toggle, folds, setFold } = useWorkspace();
   const { ref, box } = useBox<HTMLDivElement>();
 
   const gesture = useRef<Gesture | null>(null);
@@ -288,11 +303,30 @@ export default function Workspace({ render }: { render: (id: PanelId) => React.R
   // On a phone the grid is a single column instead: same panels, same order,
   // full width, no dragging (lib/proctor/workspace.ts, STACK_BELOW).
   const stacked = box != null && box.w > 0 && box.w < STACK_BELOW;
-  const head = (it: Item) => (
-    <header className={stacked ? "ws-head" : "ws-head ws-drag"} title={stacked ? undefined : "Drag to move. Drag an edge or the corner to resize."}>
+  const fold = (id: PanelId, open: boolean) => {
+    setFold(id, !open);
+    if (!open)
+      window.setTimeout(() => {
+        ref.current?.querySelector(`[data-panel="${id}"]`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }, 60);
+  };
+  const head = (it: Item, open?: boolean) => (
+    <header
+      className={stacked ? "ws-head ws-stack" : "ws-head ws-drag"}
+      title={stacked ? undefined : "Drag to move. Drag an edge or the corner to resize."}
+    >
       {!stacked && <GripVertical size={13} strokeWidth={2} style={{ flex: "none", color: dim(32) }} />}
-      <span className="ws-title">{PANELS[it.i].title}</span>
-      <span style={{ flex: 1 }} />
+      {open == null ? (
+        <>
+          <span className="ws-title">{PANELS[it.i].title}</span>
+          <span style={{ flex: 1 }} />
+        </>
+      ) : (
+        <button type="button" className="ws-fold" aria-expanded={open} onClick={() => fold(it.i, open)}>
+          <ChevronRight size={14} className="ws-chev" aria-hidden />
+          <span className="ws-title">{PANELS[it.i].title}</span>
+        </button>
+      )}
       <button
         type="button"
         className="ws-btn ws-nodrag pk"
@@ -320,12 +354,15 @@ export default function Workspace({ render }: { render: (id: PanelId) => React.R
     <div ref={ref} className="scrollpane ws" style={{ flex: 1, minHeight: 0, position: "relative" }}>
       {stacked ? (
         <div style={{ display: "flex", flexDirection: "column", gap: MARGIN, padding: MARGIN }}>
-          {(maximized ? [{ id: maximized, height: box.h - 2 * MARGIN }] : stackLayout(items, box.h)).map(({ id, height }) => {
+          {(maximized ? [{ id: maximized, height: box.h - 2 * MARGIN }] : stackLayout(items, box.h)).map(({ id, height }, k) => {
             const it = visible.find((v) => v.i === id)!;
+            // A shut panel is its header alone: what it would draw is not
+            // drawn at all, so a phone does not pay for a map nobody opened.
+            const open = maximized != null || (folds[id] ?? k === 0);
             return (
-              <div key={id} className="ws-panel" data-panel={id} style={{ height, flex: "none" }}>
-                {head(it)}
-                <div className="ws-body">{render(id)}</div>
+              <div key={id} className="ws-panel" data-panel={id} data-open={open} style={{ height: open ? height : "auto", flex: "none" }}>
+                {head(it, maximized ? undefined : open)}
+                {open && <div className="ws-body">{render(id)}</div>}
               </div>
             );
           })}

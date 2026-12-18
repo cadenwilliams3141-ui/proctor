@@ -43,7 +43,10 @@ import {
 /* The presets as they were with the Corner by corner tabs in them (until
    2026-12-18): the moving and resizing tests below were written against these
    five-panel arrangements, and still read them. */
-const old = (id: PresetId): Item[] => OLD_PRESETS[id]!.map((it) => ({ ...it }));
+const old = (id: PresetId): Item[] => OLD_PRESETS[id]![0].map((it) => ({ ...it }));
+/** Lap review with the map first (until 2026-12-18): the tests that move and
+ *  resize panels by cell below were worked out on it. */
+const mapFirst = (): Item[] => OLD_PRESETS.track![1].map((it) => ({ ...it }));
 /** The presets that had an older arrangement to renew. */
 const OLD_IDS = PRESET_IDS.filter((id) => OLD_PRESETS[id] != null);
 
@@ -75,9 +78,22 @@ describe("presets", () => {
   it("opens an untouched old preset kept in the browser as the preset it was", () => {
     expect(OLD_IDS).toEqual(["track", "traces", "road"]);
     for (const id of OLD_IDS) {
-      expect(renewed(old(id))).toEqual(PRESETS[id].items);
-      expect(readSaved(toSaved([...old(id)].reverse()))).toEqual(PRESETS[id].items);
+      for (const version of OLD_PRESETS[id]!) {
+        expect(renewed(version.map((it) => ({ ...it })))).toEqual(PRESETS[id].items);
+        expect(readSaved(toSaved([...version].reverse()))).toEqual(PRESETS[id].items);
+      }
     }
+  });
+
+  it("opens Lap review on the report card at full height, the map and laps beside it", () => {
+    // The map-first Lap review cut the card off after three of its five rows
+    // (2026-12-18); the driver chose the card first.
+    const items = PRESETS.track.items;
+    const card = items.find((it) => it.i === "card")!;
+    expect(card).toMatchObject({ x: 0, y: 0, h: ROWS });
+    for (const it of items.filter((it) => it.i !== "card")) expect(card.w).toBeGreaterThan(it.w);
+    // The map-first version kept in a browser opens as the card-first one.
+    expect(readSaved(toSaved(OLD_PRESETS.track![1]))).toEqual(items);
   });
 
   it("keeps a layout the driver changed, tabs and all", () => {
@@ -145,7 +161,7 @@ describe("saved layouts", () => {
 
 describe("adding and removing panels", () => {
   it("puts a panel in the gap another left, at its own size when that fits", () => {
-    const items = removePanel(presetItems("track"), "laps");
+    const items = removePanel(mapFirst(), "laps");
     const got = addPanel(items, "car");
     const car = got.find((it) => it.i === "car")!;
     expect(car).toEqual({ i: "car", x: 8, y: 15, w: PANELS.car.w, h: PANELS.car.h });
@@ -207,7 +223,7 @@ describe("dropping a panel", () => {
   });
 
   it("never swaps on a nudge that lands mostly on itself", () => {
-    const items = presetItems("track");
+    const items = mapFirst();
     // The map one cell right would cover the card: nothing moves.
     expect(dropPanel(items, "map", 1, 0)).toBe(items);
     // Let go where it started: nothing changes.
@@ -215,7 +231,7 @@ describe("dropping a panel", () => {
   });
 
   it("moves into empty cells at its own size", () => {
-    const items = removePanel(presetItems("track"), "laps");
+    const items = removePanel(mapFirst(), "laps");
     const got = dropPanel(items, "card", 8, 9);
     expect(at(got, "card")).toEqual({ i: "card", x: 8, y: 9, w: 4, h: 15 });
     tiled(got);
@@ -258,8 +274,10 @@ describe("resizing a panel", () => {
   it("does not grow past the bottom of the screen", () => {
     const got = resizePanel(old("track"), "tabs", 8, 30);
     expect(at(got, "tabs")).toEqual(at(old("track"), "tabs"));
-    const now = resizePanel(presetItems("track"), "laps", 4, 30);
-    expect(at(now, "laps")).toEqual(at(presetItems("track"), "laps"));
+    const now = resizePanel(mapFirst(), "laps", 4, 30);
+    expect(at(now, "laps")).toEqual(at(mapFirst(), "laps"));
+    const card = resizePanel(presetItems("track"), "card", 7, 30);
+    expect(at(card, "card")).toEqual(at(presetItems("track"), "card"));
   });
 
   it("stops before a panel it does not share an edge with", () => {
@@ -430,7 +448,9 @@ describe("stackLayout (a phone's single column)", () => {
   const items = PRESETS.track.items;
 
   it("keeps the grid's reading order: top to bottom, then left to right", () => {
-    expect(stackLayout(items, 700).map((p) => p.id)).toEqual(["map", "card", "laps"]);
+    // Lap review on a phone reads the card first, then the map and laps.
+    expect(stackLayout(items, 700).map((p) => p.id)).toEqual(["card", "map", "laps"]);
+    expect(stackLayout(mapFirst(), 700).map((p) => p.id)).toEqual(["map", "card", "laps"]);
   });
 
   it("keeps every panel between the floor and most of the screen", () => {

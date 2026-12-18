@@ -1,18 +1,17 @@
 "use client";
 
 /* The "Where time went" panel: the circuit coloured by where this lap lost
- * (red) and gained (green) time on the lap it is compared with, with the
- * corners ranked underneath. Apex numbers and chips both pick the corner the
- * tabs look at. The circuit is drawn at the size of the room the panel leaves
- * it, so a bigger panel is a bigger map, not a letterboxed one. */
+ * (red) and gained (green) time on the lap it is compared with. An apex number
+ * focuses its corner (corner focus, 2026-12-18): the map frames it and every
+ * other view follows. The corners ranked by cost moved to the report card,
+ * which leads the Lap screen. The circuit is drawn at the size of the room the
+ * panel leaves it, so a bigger panel is a bigger map, not a letterboxed one. */
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import TrackMap from "@/components/proctor/ui/TrackMap";
 import Fine from "@/components/proctor/lap/Fine";
 import { CH, dim, INK, MATCHED_BAND_S } from "@/lib/proctor/channels";
-import type { CornerRead } from "@/lib/proctor/card";
-import { cornerLabel } from "@/lib/proctor/cornerNames";
 import { kmh } from "@/lib/proctor/format";
 import { deltaCurve } from "@/lib/proctor/ledger";
 import { timeColors } from "@/lib/proctor/lapView";
@@ -23,7 +22,6 @@ export default function LapMap({
   x,
   y,
   corners,
-  reads,
   traceA,
   traceB,
   selected,
@@ -35,11 +33,11 @@ export default function LapMap({
   onScrubEnd,
   lapLengthM,
   stretch = null,
+  fit = null,
 }: {
   x: number[];
   y: number[];
   corners: Corner[];
-  reads: CornerRead[];
   traceA: Trace;
   traceB: Trace;
   selected: number | null;
@@ -53,6 +51,8 @@ export default function LapMap({
   lapLengthM: number | null;
   /** The stretch highlighted on the Whole lap panel, as lap fractions. */
   stretch?: { from: number; to: number } | null;
+  /** The focused corner's stretch, as lap fractions: the map frames it. */
+  fit?: { from: number; to: number } | null;
 }) {
   const colors = useMemo(() => timeColors(traceA, traceB), [traceA, traceB]);
   // Built once per lap pair; a cursor move only indexes into it.
@@ -70,22 +70,6 @@ export default function LapMap({
         : null,
     [stretch, x.length],
   );
-
-  /* Ranked by what each corner cost, the same three phases the card adds up,
-     so a chip and the card never disagree about a corner. */
-  const ranked = useMemo(
-    () =>
-      reads
-        .map((r) => ({
-          id: r.corner.id,
-          label: cornerLabel(r.corner),
-          name: r.corner.name ?? null,
-          v: r.braking + r.mid + r.exit,
-        }))
-        .sort((p, q) => q.v - p.v),
-    [reads],
-  );
-  const costly = ranked.filter((r) => r.v > MATCHED_BAND_S).slice(0, 6);
 
   /* A wide panel puts the key, the readout and the chips in a column beside
      the circuit; a tall one stacks them under it. Either way the circuit gets
@@ -126,52 +110,12 @@ export default function LapMap({
       <Fine>
         Each stretch of track is coloured by how fast this lap was losing or
         gaining time on {nameA} there. The colour shows where; the card&apos;s
-        numbers say how much. Click a corner number to open it in the tabs.
-        Drag along the track to move the marker; every chart on this screen
-        follows it. The arrow keys step it (hold shift for bigger steps),
-        [ and ] jump to the corner before or after, and 1 to 5 pick a tab.
+        numbers say how much. Click a corner number to focus it: the map frames
+        it and every view on this screen follows; click it again, or press
+        Esc, for the whole lap. Drag along the track to move the marker. [ and ]
+        focus the corner before or after; with a corner focused the arrow keys
+        step corner to corner. 1 to 5 open the pages.
       </Fine>
-    </div>
-  );
-
-  const chips = (
-    <div style={{ flex: "none" }}>
-      <div style={{ fontSize: 11, color: dim(45), marginBottom: 6 }}>
-        {costly.length > 0 ? "Corners that cost the most" : `No corner cost time against ${nameA}.`}
-      </div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-        {costly.map((r) => {
-          const on = r.id === selected;
-          return (
-            <button
-              key={r.id}
-              type="button"
-              className="pk"
-              aria-pressed={on}
-              onClick={() => onPick(r.id)}
-              style={{
-                display: "inline-flex",
-                alignItems: "baseline",
-                gap: 6,
-                padding: "4px 9px",
-                borderRadius: 7,
-                border: 0,
-                font: "500 12px var(--font-heading)",
-                color: on ? INK.bg : "var(--color-text)",
-                background: on ? INK.text : dim(6),
-              }}
-            >
-              {r.label}
-              {r.name && (
-                <span style={{ fontWeight: 400, fontSize: 11.5, color: on ? INK.bg : dim(55) }}>{r.name}</span>
-              )}
-              <span className="num" style={{ fontSize: 11.5, color: on ? INK.bg : CH.loss }}>
-                +{r.v.toFixed(2)}
-              </span>
-            </button>
-          );
-        })}
-      </div>
     </div>
   );
 
@@ -192,7 +136,9 @@ export default function LapMap({
       }}
     >
       {!wide && key}
-      <div ref={room} style={{ flex: 1, minHeight: 0, minWidth: 0, position: "relative" }}>
+      {/* Framed on a corner, the rest of the circuit runs past the room: clip it
+          there, so it never draws under the readout or over the panel's header. */}
+      <div ref={room} style={{ flex: 1, minHeight: 0, minWidth: 0, position: "relative", overflow: fit ? "hidden" : undefined }}>
         {size && (
           <TrackMap
             x={x}
@@ -205,6 +151,7 @@ export default function LapMap({
             selectedApex={selected}
             segWidth={5}
             highlight={highlight}
+            fit={fit}
             cursor={cursor}
             onScrub={onScrub}
             onScrubEnd={onScrubEnd}
@@ -216,13 +163,9 @@ export default function LapMap({
         <div className="scrollpane" style={{ flex: "none", width: 250, display: "flex", flexDirection: "column", gap: 14 }}>
           {key}
           {readout}
-          {chips}
         </div>
       ) : (
-        <>
-          {readout}
-          {chips}
-        </>
+        readout
       )}
     </section>
   );

@@ -59,6 +59,10 @@ export interface TrackMapProps {
   onScrubEnd?: (pct: number) => void;
   baseWidth?: number;
   segWidth?: number;
+  /** Frame this stretch of the lap instead of the whole circuit, as lap
+   *  fractions (`to` below `from` crosses the line). The rest of the track
+   *  runs off the edge. Corner focus (lib/proctor/focus.ts mapWindow). */
+  fit?: { from: number; to: number } | null;
   style?: React.CSSProperties;
   className?: string;
 }
@@ -85,6 +89,7 @@ export default function TrackMap({
   onScrubEnd,
   baseWidth = 11,
   segWidth = 4.4,
+  fit = null,
   style,
   className,
 }: TrackMapProps) {
@@ -93,12 +98,27 @@ export default function TrackMap({
   const uid = useId().replace(/[:]/g, "");
   const n = x.length;
 
+  const fitFrom = fit?.from ?? null;
+  const fitTo = fit?.to ?? null;
   const geo = useMemo(() => {
-    const p = project(x, y, w, h, pad);
+    let p = project(x, y, w, h, pad);
+    if (fitFrom != null && fitTo != null && n > 1) {
+      // The window's own samples, round the line if it crosses it.
+      const lo = Math.round(fitFrom * (n - 1));
+      const span = (Math.round(fitTo * (n - 1)) - lo + n) % n;
+      const wx: number[] = [];
+      const wy: number[] = [];
+      for (let k = 0; k <= span; k++) {
+        const i = (lo + k) % n;
+        wx.push(x[i]);
+        wy.push(y[i]);
+      }
+      if (wx.length > 1) p = project(wx, wy, w, h, pad);
+    }
     const outline = `${pathFor(p, x, y, 0, n, 4)} Z`;
     const len = pathLength(p, x, y, 0, n, 4);
     return { p, outline, len };
-  }, [x, y, w, h, pad, n]);
+  }, [x, y, w, h, pad, n, fitFrom, fitTo]);
 
   /* The samples in viewBox units, for finding the one under the pointer. */
   const projected = useMemo(() => {

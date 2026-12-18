@@ -1877,6 +1877,36 @@ button[disabled] {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* On a phone the header is the panel's fold: the whole bar opens or shuts it,
+   tall enough to hit with a thumb. */
+.ws-head.ws-stack {
+  height: 40px;
+  cursor: default;
+}
+.ws-fold {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.ws-chev {
+  flex: none;
+  color: color-mix(in srgb, var(--color-text) 45%, transparent);
+  transition: transform 120ms ease;
+}
+.ws-fold[aria-expanded="true"] .ws-chev {
+  transform: rotate(90deg);
+}
+.ws-panel[data-open="false"] .ws-head {
+  box-shadow: none;
+}
 .ws-btn {
   display: grid;
   place-items: center;
@@ -1965,6 +1995,13 @@ button[disabled] {
 .card-row > .cr-label { grid-area: label; }
 .card-row > .cr-say { grid-area: say; }
 .card-row > .cr-mark { grid-area: mark; }
+/* A wide card has room for the value's note on one line ("widest gap to
+   your best line" wrapped to three at 128 px). */
+@container (min-width: 640px) {
+  .card-row {
+    grid-template-columns: 26px 70px minmax(0, 1fr) fit-content(190px);
+  }
+}
 @container (max-width: 400px) {
   .card-row {
     grid-template-columns: 26px minmax(0, 1fr) fit-content(120px);
@@ -2178,4 +2215,117 @@ button[disabled] {
 @media (max-width: 640px) {
   .tp-head { padding: 6px 8px 4px; }
   .tp-body { padding: 0 6px 8px; }
+}
+
+/* ── Corner focus (2026-12-18) ─────────────────────────────────────────────
+   The control beside the page tabs, and the card's reading of one corner.
+   On a phone the control takes a line of its own under the tabs. */
+.page-bar-row {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+}
+.focus-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px 5px 6px;
+}
+.focus-step {
+  border: 0;
+  color: color-mix(in srgb, var(--color-text) 70%, transparent);
+  background: color-mix(in srgb, var(--color-text) 6%, transparent);
+  cursor: pointer;
+}
+.focus-step:hover {
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--color-text) 12%, transparent);
+}
+.focus-select {
+  min-width: 0;
+  max-width: 220px;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  font: 500 12px var(--font-heading);
+  color: var(--color-text);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text) 14%, transparent);
+  color-scheme: dark;
+  cursor: pointer;
+}
+@media (max-width: 720px) {
+  .page-bar-row {
+    flex-wrap: wrap;
+  }
+  .page-bar-row > .page-bar {
+    flex-basis: 100% !important;
+  }
+  .focus-bar {
+    flex: 1 1 100%;
+    padding: 4px 10px 6px;
+  }
+  .focus-select {
+    flex: 1 1 auto;
+    max-width: none;
+  }
+}
+.focus-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--color-text) 8%, transparent);
+}
+.focus-table {
+  display: grid;
+  grid-template-columns: minmax(84px, 1fr) auto auto minmax(96px, auto);
+  column-gap: 14px;
+  /* On a wide card the row's label would sit a screen's width from its
+     numbers; past this the table stops growing. */
+  max-width: 640px;
+  font-size: 12px;
+}
+.focus-table > [role="row"] {
+  display: contents;
+}
+.focus-table > [role="row"] > * {
+  padding: 6px 0;
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--color-text) 6%, transparent);
+  color: color-mix(in srgb, var(--color-text) 72%, transparent);
+}
+.focus-table > .ft-head > * {
+  padding-top: 0;
+  font-size: 10.5px;
+  color: color-mix(in srgb, var(--color-text) 45%, transparent);
+}
+.focus-table .ft-num {
+  text-align: right;
+  white-space: nowrap;
+}
+.focus-link {
+  border: 0;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font: 500 11.5px var(--font-heading);
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--color-text) 6%, transparent);
+  cursor: pointer;
+}
+.focus-link:hover {
+  background: color-mix(in srgb, var(--color-text) 12%, transparent);
+}
+/* A narrow card: the two laps' columns close up. */
+.focus-card {
+  container-type: inline-size;
+}
+@container (max-width: 380px) {
+  .focus-table {
+    grid-template-columns: minmax(70px, 1fr) auto auto minmax(72px, auto);
+    column-gap: 8px;
+    font-size: 11.5px;
+  }
 }

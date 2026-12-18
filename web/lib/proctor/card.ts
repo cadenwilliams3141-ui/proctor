@@ -168,6 +168,10 @@ export interface Card {
   /** Samples the sideways gap was averaged over (line.ts smoothingWindow). The
    *  Line tab's chart uses the same, so its apex values are the card's. */
   lineWindow: number;
+  /** How the sentences name lap A: at the start of one ("Your best lap",
+   *  "Lap 7", "Alex's lap") and inside one ("your best lap", "lap 7"). The
+   *  focused corner's sentences (focus.ts) speak in the same voice. */
+  who: { sentence: string; mid: string };
 }
 
 export interface IdealLap {
@@ -871,5 +875,6 @@ export function buildCard(input: {
     idealMissing: ideal ? null : "The ideal lap needs at least two clean laps.",
     metresPerSample: mps,
     lineWindow,
+    who: { sentence: who, mid: whoMid },
   };
 }

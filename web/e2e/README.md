@@ -5,21 +5,24 @@
 **On a desktop (1440 × 1000)** it walks:
 - the newest session through each layout preset;
 - every panel at once, and the five pillar tabs;
+- corner focus: the costliest corner from the card, `]` to the next, Esc back,
+  with the focus bar following;
 - another lap as B;
 - each session from the Sessions list;
 - the Rig and Anatomy screens.
 
 **On two phones (Playwright's iPhone 13, 390 × 664, and iPhone SE, 320 × 568)
 and a tablet (768 × 1024)** it opens:
-- the Lap screen with its default panels, then with every panel from the Panels
-  menu;
+- the Lap screen with its default panels; on a phone, that only the first is
+  open and the rest are shut to their headers, then each opened;
+- every panel from the Panels menu;
 - Sessions, Rig and Anatomy.
 
 Both fail on:
 - a page or console error;
 - an API route answering 5xx;
 - a "Reading…" still showing once the page has settled;
-- a Lap panel with nothing in it;
+- a Lap panel with nothing in it (a phone's panel shut to its header is not counted);
 - a Lap panel whose content scrolls sideways (boxes built to, `.scrollpane-x`, are left out).
 
 The phone and tablet test also fails on:

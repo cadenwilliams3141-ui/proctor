@@ -2534,8 +2534,23 @@ found these:
   printed, and nothing prints as "+0". The corner table's "Brakes at" and "Most lock" rows had the
   same fault.
 
+- **Grey wedges on the Line page's circuit** (asked about by the driver on Okayama). The grey is the
+  surface: every place the sim called the car on track, built up across sessions. Every track so far
+  has one session of 5–37 laps behind it, so the surface is the driver's own line plus wherever the
+  car went once: the grid, a formation lap, a wide moment. Okayama's is 2.3 m wide over a 1.8 m band,
+  and 8 m for a stretch of the main straight. Drawn 9× wide, those few metres became wedges that read
+  as the track's shape. The widened circuit now draws the surface only once it has typically found
+  2 m more road than the band (`line.surfaceSurvey`); until then it draws the band, titled "The road
+  you used". The to-scale corner view still draws the surface. No track on the live site passes yet
+  (median extra 0.2–1.7 m).
+  The racing lines: the best lap is smooth because the circuit's centreline is built from it. Lap 9's
+  wiggles are mostly real (1–3 m off the best lap, drawn 9–12× wide); up to about 0.7 m of each is
+  rounding, because this session was stored at single precision (1.25 m east-west at Okayama), which
+  a longer average cannot remove (simulated on Okayama: the error runs in long steps). Sending the
+  file again restores full precision.
+
 **Checked**
-- Parser 250 pass, 7 golden skip (257 collected; +4). Render-service 80. Web 860 (+9). tsc clean.
+- Parser 250 pass, 7 golden skip (257 collected; +4). Render-service 80. Web 865 (+14). tsc clean.
   Browser smoke on a freshly seeded database: all 4 tests pass. The Throttle page clears its label at
   100% and the Grip page lists every slip with its readings.
 

@@ -42,7 +42,7 @@ import { fixed, fmtCornerGeometry } from "@/lib/proctor/format";
 import { brokenPath, cutLinks, projectAll, smoothRing, wrapIndex } from "@/lib/proctor/geometry";
 import { lapLengthM } from "@/lib/proctor/card";
 import { cornerLabel, cornerName } from "@/lib/proctor/cornerNames";
-import { coarsest, FINE_ENOUGH_M, insideGap, smoothingWindow, type PositionResolution } from "@/lib/proctor/line";
+import { coarsest, FINE_ENOUGH_M, insideGap, smoothingWindow, surfaceSurvey, type PositionResolution } from "@/lib/proctor/line";
 import { PEDAL_COLOR, PEDAL_LABEL, pedalRuns, pedalShares, pedalStates, PEDAL_ON, type PedalState } from "@/lib/proctor/pedals";
 import { noteFor } from "@/lib/proctor/provenance";
 import { pctAt, sampleAt, unwrapInto } from "@/lib/proctor/scrub";
@@ -116,6 +116,11 @@ export default function RacingLine({
      The surface wins when it exists, because it answers the question the band
      could only approximate. The band is still drawn inside it. */
   const tb = bundle.trackBoundary;
+  /* Whether the widened circuit draws the surface: only once the survey has
+     found more road than the band the driver used (line.surfaceSurvey). The
+     corner view, at true scale, always draws what was found. */
+  const survey = surfaceSurvey(tb, tw);
+  const circuitTb = survey?.draw ? tb : null;
   const geoBins = tb?.centre_x_m.length ?? tw?.centre_x_m.length ?? 1000;
   const selected = ledger?.corners.find((c) => c.corner.id === selectedCornerId)?.corner ?? bundle.corners[0] ?? null;
   const nameA = whoA?.mid ?? "lap A";
@@ -200,7 +205,7 @@ export default function RacingLine({
 
   const circuit = (
     <FullCircuit
-      tb={tb}
+      tb={circuitTb}
       tw={tw}
       corners={bundle.corners}
       traceA={traceA}
@@ -241,7 +246,7 @@ export default function RacingLine({
           {pedals ? <PedalKey /> : <WidthKey surface={tb != null} a={whoA?.short ?? "lap A"} b={whoB?.short ?? "lap B"} />}
         </div>
         <Panel
-          title={tb ? "The track" : "The road you used"}
+          title={circuitTb ? "The track" : "The road you used"}
           sub={exaggeration > 1 ? `widths ×${exaggeration}` : undefined}
           padding="var(--space-3)"
           style={{ flex: 1, minHeight: 240 }}
@@ -303,10 +308,10 @@ export default function RacingLine({
         }}
       >
         <Panel
-          title={tb ? "The track" : "The road you used"}
+          title={circuitTb ? "The track" : "The road you used"}
           sub={
-            tb
-              ? `${tb.laps_contributed} laps here · ${fixed(surfaceWidth, 1)} m of road found so far`
+            circuitTb
+              ? `${circuitTb.laps_contributed} laps here · ${fixed(surfaceWidth, 1)} m of road found so far`
               : `${tw!.laps_used.length} clean laps stacked on each other`
           }
           padding="var(--space-3)"
@@ -336,13 +341,16 @@ export default function RacingLine({
               {pedals
                 ? `${cap(pedals.which === "A" ? nameA : nameB)} is coloured by pedal: brake or throttle counts once it is past ${Math.round(PEDAL_ON * 100)}% of its travel, and "both" is the two at once. The brake is the pedal under the driver's foot, before the ABS. `
                 : ""}
-              {tb && surfaceWidth > 0 && surfaceWidth < 8
+              {tb && !circuitTb && survey
+                ? `The road found here so far (${fixed(survey.foundM, 1)} m) is barely wider than the band your laps used${survey.usedM != null ? ` (${fixed(survey.usedM, 1)} m)` : ""}, so this map leaves it off: widened to be seen, the few places you went once (the grid, a wide moment) drew as wedges that looked like the road. The corner view draws it at true scale. `
+                : ""}
+              {circuitTb && surfaceWidth > 0 && surfaceWidth < 8
                 ? `Only ${fixed(surfaceWidth, 1)} m of road has been measured here on average, which is why much of the map is a thin ribbon. The surface is the furthest out the sim still called you on track, so where you took the same line every lap there is nothing wider to find — that is a fact about the driving, not about the circuit. One slow lap down each edge fills it in. `
                 : ""}
-              {tb && tb.discarded_bins > 0
-                ? `${tb.discarded_bins} of ${tb.centre_x_m.length} bins are drawn as gaps rather than as road: the stored edge there reached clear of the track either side of it, which is a tow or a dropout being recorded rather than a piece of circuit. `
+              {circuitTb && circuitTb.discarded_bins > 0
+                ? `${circuitTb.discarded_bins} of ${circuitTb.centre_x_m.length} bins are drawn as gaps rather than as road: the stored edge there reached clear of the track either side of it, which is a tow or a dropout being recorded rather than a piece of circuit. `
                 : ""}
-              {noteFor(tb ? "track.surface" : "track.width")}
+              {noteFor(circuitTb ? "track.surface" : "track.width")}
             </Caveat>
           }
         >

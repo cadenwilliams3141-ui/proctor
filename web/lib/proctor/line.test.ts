@@ -18,8 +18,10 @@ import {
   sidewaysSeries,
   smoothingWindow,
   storedAsFloat32,
+  SURFACE_EXTRA_M,
+  surfaceSurvey,
 } from "./line";
-import type { Corner, Trace } from "./types";
+import type { Corner, Trace, TrackBoundary, TrackWidthData } from "./types";
 
 const N = 1000;
 const LEN = 3000;
@@ -202,3 +204,57 @@ describe("the position grid", () => {
     expect(err(w)).toBeLessThan(0.12);
   });
 });
+
+describe("surfaceSurvey", () => {
+  const N = 200;
+  const surface = (left: (i: number) => number | null, right: (i: number) => number | null): TrackBoundary =>
+    ({
+      left_m: Array.from({ length: N }, (_, i) => left(i)),
+      right_m: Array.from({ length: N }, (_, i) => right(i)),
+    }) as unknown as TrackBoundary;
+  const band = (half: number): TrackWidthData =>
+    ({
+      left_m: Array.from({ length: N }, () => half),
+      right_m: Array.from({ length: N }, () => -half),
+    }) as unknown as TrackWidthData;
+
+  it("leaves off a survey that is the driver's own line plus a wedge", () => {
+    // Okayama, 2026-12-18: the road found was barely wider than the band, but
+    // 8 m wide for a stretch of the start where the car sat on the grid.
+    const tb = surface(
+      () => 1.15,
+      (i) => (i > 150 ? -8 : -1.15),
+    );
+    const s = surfaceSurvey(tb, band(0.9))!;
+    expect(s.draw).toBe(false);
+    expect(s.foundM).toBeCloseTo(2.3, 5);
+    expect(s.usedM).toBeCloseTo(1.8, 5);
+  });
+
+  it("draws a survey that has found a car's width more road than was used", () => {
+    const tb = surface(
+      () => 1 + SURFACE_EXTRA_M,
+      () => -1,
+    );
+    expect(surfaceSurvey(tb, band(0.9))!.draw).toBe(true);
+  });
+
+  it("draws the surface when there is no band to draw instead", () => {
+    expect(surfaceSurvey(surface(() => 1, () => -1), null)).toEqual({ draw: true, foundM: 2, usedM: null });
+  });
+
+  it("reads a gap in the survey as unmeasured, not as zero width", () => {
+    const tb = surface(
+      (i) => (i % 2 ? null : 4),
+      (i) => (i % 2 ? null : -4),
+    );
+    const s = surfaceSurvey(tb, band(1))!;
+    expect(s.foundM).toBe(8);
+    expect(s.draw).toBe(true);
+  });
+
+  it("has nothing to say with no survey", () => {
+    expect(surfaceSurvey(null, band(1))).toBeNull();
+  });
+});
+

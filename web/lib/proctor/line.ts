@@ -17,7 +17,7 @@
 import { cornerWindows } from "@/lib/proctor/ledger";
 import { smoothRing } from "@/lib/proctor/geometry";
 import { measuredPoint } from "@/lib/proctor/lineCheck";
-import type { Corner, MetricPayloads, Trace } from "@/lib/proctor/types";
+import type { Corner, MetricPayloads, Trace, TrackBoundary, TrackWidthData } from "@/lib/proctor/types";
 
 const M_PER_DEG = 111320;
 const wrap = (i: number, n: number) => ((i % n) + n) % n;
@@ -250,3 +250,64 @@ export function insideGap(a: Trace, b: Trace, corners: Corner[], window = 1): (n
   const inside = insideSide(corners, settled.length);
   return settled.map((v, k) => (v == null || inside[k] == null ? null : v * inside[k]!));
 }
+
+// ─── Whether the surveyed road is worth drawing on the widened circuit ──────
+
+/** How much more road than the driver's own band the survey must typically
+ *  have found before the widened circuit draws it, in metres: about a car's
+ *  width. */
+export const SURFACE_EXTRA_M = 2;
+
+export interface SurfaceSurvey {
+  /** Draw the surface on the widened circuit. */
+  draw: boolean;
+  /** The road found so far, median width. */
+  foundM: number;
+  /** The band the driver's clean laps used, median width; null with no band. */
+  usedM: number | null;
+}
+
+const medianOf = (values: number[]): number => {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
+};
+
+/** Whether the measured surface says more than the driver's own band.
+ *
+ *  The surface is every place the sim called the car on track, so a survey of
+ *  a few laps is the driver's own line plus wherever the car went once: the
+ *  grid, a formation lap, a wide moment in traffic. Filled in as a road and
+ *  widened to be legible round a whole lap, those few metres became wedges
+ *  that read as the shape of the track (Okayama, 2026-12-18: 2.3 m found over
+ *  a 1.8 m band, drawn 9 times wide). Until the survey has found about a car's
+ *  width more road than the band, the widened circuit draws the band alone;
+ *  the corner view keeps the surface at true scale. With no band, the surface
+ *  is all there is, and is drawn. */
+export function surfaceSurvey(tb: TrackBoundary | null, tw: TrackWidthData | null): SurfaceSurvey | null {
+  if (!tb) return null;
+  const width = (l: number | null | undefined, r: number | null | undefined) =>
+    l == null || r == null || !Number.isFinite(l) || !Number.isFinite(r) ? null : l - r;
+  const found: number[] = [];
+  for (let i = 0; i < tb.left_m.length; i++) {
+    const w = width(tb.left_m[i], tb.right_m[i]);
+    if (w != null) found.push(w);
+  }
+  const foundM = medianOf(found);
+  if (!tw) return { draw: found.length > 0, foundM, usedM: null };
+
+  const used: number[] = [];
+  const extra: number[] = [];
+  const n = Math.min(tb.left_m.length, tw.left_m.length);
+  for (let i = 0; i < tw.left_m.length; i++) {
+    const u = width(tw.left_m[i], tw.right_m[i]);
+    if (u == null) continue;
+    used.push(u);
+    if (i >= n) continue;
+    const f = width(tb.left_m[i], tb.right_m[i]);
+    if (f != null) extra.push(f - u);
+  }
+  const usedM = used.length ? medianOf(used) : null;
+  return { draw: extra.length > 0 && medianOf(extra) >= SURFACE_EXTRA_M, foundM, usedM };
+}
+

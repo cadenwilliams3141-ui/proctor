@@ -11,6 +11,18 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
+## 2026-12-18 · The widened circuit draws the road only once it is surveyed · Active
+- **Decision:** the whole-lap map, drawn with widths magnified, shows the measured track surface only
+  where the survey has typically found at least 2 m more road than the band the driver's clean laps
+  used. Until then it draws the band alone ("The road you used"). The to-scale corner view always
+  draws what was found.
+- **Why:** the surface is a floor (every place the sim called the car on track). With one session
+  behind it, it is the driver's own line plus the grid, a formation lap and the odd wide moment.
+  Magnified 9× and filled in, those became wedges that read as the track's shape (Okayama: 2.3 m found
+  over a 1.8 m band). The corner view is in true metres, where the same data cannot mislead.
+- **Replaces** the rule in `RacingLine.tsx` that the surface always wins on the circuit when it exists.
+- Where: `line.surfaceSurvey`; build log 2026-12-18 "Bug sweep after the rig page".
+
 ## 2026-12-18 · A difference is taken between the figures as printed · Active
 - **Decision:** wherever a row shows lap A, lap B and their difference, the difference is worked
   out from the two figures on the row, at the precision they are printed. 127.6 and 128.4 km/h both

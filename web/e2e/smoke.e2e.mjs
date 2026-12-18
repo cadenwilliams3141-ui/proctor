@@ -547,7 +547,19 @@ async function address() {
   step = "first visit: opens on the laps";
   await openPage({ viewport: { width: 1440, height: 1000 } }, { firstVisit: true });
   await settle();
-  if ((await page.locator(".ws-panel").count()) === 0) problems.push(`[${step}] a first visit did not open on the Lap screen`);
+  // The panels can mount a moment after the network goes quiet on a slow
+  // runner (CI, 2026-12-18), so wait for one before deciding; a miss says
+  // where the visit did land and leaves a picture.
+  const opened = await page
+    .locator(".ws-panel")
+    .first()
+    .waitFor({ timeout: 20_000 })
+    .then(() => true, () => false);
+  if (!opened) {
+    const where = await page.evaluate(() => (document.querySelector("main")?.innerText ?? "").slice(0, 160).replace(/\s+/g, " "));
+    problems.push(`[${step}] a first visit did not open on the Lap screen (${page.url()}: "${where}")`);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "first-visit.png") });
+  }
   if (await page.getByRole("region", { name: "Setup" }).count()) problems.push(`[${step}] a first visit opened on the rig setup`);
   step = "first visit: the Rig screen invites the setup";
   await rail("Rig").click();

@@ -140,6 +140,9 @@ jobs:
             web/.smoke-shots
             web/next.log
           if-no-files-found: ignore
+          # .smoke-shots starts with a dot, and upload-artifact skips hidden
+          # files unless told: the failure of 2026-12-18 uploaded no picture.
+          include-hidden-files: true
 
   render-service:
     name: render-service (pytest)

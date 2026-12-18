@@ -13,6 +13,17 @@ export function fmtLap(s: number | null | undefined): string {
   return `${m}:${(s - m * 60).toFixed(3).padStart(6, "0")}`;
 }
 
+/** A lap time on an axis, `dp` decimals: 84.25 at 1 -> "1:24.3". Rounded
+ *  before it is split, so it never reads "1:60.0". */
+export function fmtLapTick(s: number, dp: number): string {
+  if (!Number.isFinite(s)) return ABSENT;
+  const scale = 10 ** dp;
+  const units = Math.round(s * scale);
+  const m = Math.floor(units / (60 * scale));
+  const rest = (units - m * 60 * scale) / scale;
+  return `${m}:${rest.toFixed(dp).padStart(dp > 0 ? dp + 3 : 2, "0")}`;
+}
+
 /** Signed to 3dp, always carrying its sign: 0.215 -> "+0.215" */
 export function fmtDelta(s: number | null | undefined, dp = 3): string {
   if (s == null || !Number.isFinite(s)) return ABSENT;

@@ -38,6 +38,7 @@ import * as against from "@/app/api/session/[id]/against/route";
 import * as cornerNames from "@/app/api/corner-names/route";
 import * as data from "@/app/api/session/[id]/data/route";
 import * as history from "@/app/api/session/[id]/history/route";
+import * as progress from "@/app/api/session/[id]/progress/route";
 import * as ingest from "@/app/api/ingest/route";
 import * as ingestUrl from "@/app/api/ingest-url/route";
 import * as references from "@/app/api/references/route";
@@ -64,6 +65,7 @@ const ROUTES = [
   [/^\/api\/session\/([^/]+)\/traces$/, traces],
   [/^\/api\/session\/([^/]+)\/against$/, against],
   [/^\/api\/session\/([^/]+)\/history$/, history],
+  [/^\/api\/session\/([^/]+)\/progress$/, progress],
 ];
 
 /** Everything wrong, each with the step it happened in. */

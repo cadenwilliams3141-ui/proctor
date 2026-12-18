@@ -256,6 +256,11 @@ export function summarize(rows: CornerRow[]): CornerSummary {
 /** The chart's time range: every time drawn, with a tenth of their spread
  *  either side and never less than 0.05 s, so two sessions a hundredth apart
  *  do not fill the height and read as a large change. */
+/** A session's lap, as a chart's tooltip names it: "13 Dec · lap 4 · race". */
+export function lapDetail(lap: { recorded_at: string | null; lap_number: number; session_type: string | null }): string {
+  return `${fmtDay(lap.recorded_at)} · lap ${lap.lap_number}${lap.session_type ? ` · ${lap.session_type.toLowerCase()}` : ""}`;
+}
+
 export function timeDomain(times: number[]): [number, number] {
   const ok = times.filter(Number.isFinite);
   if (ok.length === 0) return [0, 1];

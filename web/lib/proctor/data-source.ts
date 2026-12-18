@@ -25,6 +25,7 @@ import type {
   Trace,
 } from "@/lib/proctor/types";
 import type { CornerHistory } from "@/lib/proctor/history";
+import type { Progress } from "@/lib/proctor/progress";
 
 export type SourceKind = "neon";
 
@@ -67,6 +68,9 @@ export interface DataSource {
   /** Each corner of this session across the driver's other sessions in the
    *  same car on the same layout, each by its quickest clean lap. */
   loadHistory(sessionId: string | number): Promise<CornerHistory>;
+  /** Each of the driver's sessions in the same car on the same layout, this
+   *  one included, by its quickest clean lap, with every clean lap's time. */
+  loadProgress(sessionId: string | number): Promise<Progress>;
 }
 
 /** A failed read has to reach the screen as a sentence, not as an empty panel —
@@ -137,6 +141,11 @@ const neonSource: DataSource = {
     const res = await fetch(`/api/session/${sessionId}/history`);
     if (!res.ok) throw await failure(res, "corner history");
     return (await res.json()) as CornerHistory;
+  },
+  async loadProgress(sessionId) {
+    const res = await fetch(`/api/session/${sessionId}/progress`);
+    if (!res.ok) throw await failure(res, "your sessions here");
+    return (await res.json()) as Progress;
   },
 };
 

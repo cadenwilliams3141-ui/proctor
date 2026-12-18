@@ -26,6 +26,7 @@ import { Info } from "lucide-react";
 
 import Consistency from "@/components/proctor/lap/Consistency";
 import CornerHistory from "@/components/proctor/lap/CornerHistory";
+import Progress from "@/components/proctor/lap/Progress";
 import SinceLast from "@/components/proctor/lap/SinceLast";
 import LapList, { excludedReason, shortTag } from "@/components/proctor/lap/LapList";
 import LapMap from "@/components/proctor/lap/LapMap";
@@ -294,6 +295,8 @@ export default function LapScreen() {
         return <LapList />;
       case "car":
         return <CarPicker card={card} hint={hint} fill />;
+      case "progress":
+        return <Progress />;
       case "history":
         return <CornerHistory />;
       case "consistency":

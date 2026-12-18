@@ -11,6 +11,19 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
+## 2026-12-18 · "Progress here" reads stored lap times, your own sessions only · Active
+- **Decision:** A Lap-screen panel lists each of the driver's sessions in the same car on the same
+  layout, this one included, by its quickest clean lap, with every clean lap behind it and their
+  middle half. It uses the lap times stored when each session was read in, so a session on another
+  grid still counts. A clean lap is the one the rest of the app uses (valid, not an out lap, not
+  flagged) with its trace stored, so every point can be opened as lap A. Reference laps from other
+  drivers are left out. The sentence names the quickest session and the margin in seconds, and the
+  session before this one; it says nothing about why. Not in a preset: it is in the Panels menu.
+- **Why:** The first gap from the Delta comparison (docs/coaching/delta-teardown.md, part three).
+  The numbers were already stored, so nothing is measured twice. Keeping references out keeps it the
+  driver against themselves.
+- **More:** build log, "Progress here"; `web/lib/proctor/progress.ts`.
+
 ## 2026-12-18 · The Anatomy car wears a white, red and black livery · Active
 - **Decision:** A factory-works look in colours only. The body is white, with a red band round the nose
   and along both sides and a black lower body. The aero is carbon, so it reads black. No badges, maker

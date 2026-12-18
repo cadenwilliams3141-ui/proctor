@@ -1982,6 +1982,12 @@ button[disabled] {
     display: none;
   }
 }
+/* Progress here names each session's kind beside its date, where it fits. */
+@container (max-width: 420px) {
+  .hist-table .hist-kind {
+    display: none;
+  }
+}
 
 /* ── Narrow panels and screens (2026-12-17) ──────────────────────────────
    Each block below lays out side by side where there is room and folds where

@@ -22,7 +22,19 @@
  *  - dragging a panel's edge moves the edge it shares with the panels beside
  *    it, which give or take the room, like a splitter (resizePanel). */
 
-export const PANEL_IDS = ["map", "road", "card", "tabs", "traces", "laps", "car", "history", "consistency", "since"] as const;
+export const PANEL_IDS = [
+  "map",
+  "road",
+  "card",
+  "tabs",
+  "traces",
+  "laps",
+  "car",
+  "progress",
+  "history",
+  "consistency",
+  "since",
+] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
 
 export const COLS = 12;
@@ -93,6 +105,14 @@ export const PANELS: Record<PanelId, PanelSpec> = {
     blurb: "the 3D car; each system opens its page",
     w: 4,
     h: 9,
+    minW: 3,
+    minH: 6,
+  },
+  progress: {
+    title: "Progress here",
+    blurb: "your quickest clean lap in each session in this car here, and how widely its laps spread",
+    w: 5,
+    h: 10,
     minW: 3,
     minH: 6,
   },

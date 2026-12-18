@@ -14,6 +14,7 @@
 import { sql, unsafe } from "@/lib/db";
 import { measuredClock } from "@/lib/proctor/ledger";
 import { checkedTrace } from "@/lib/proctor/lineCheck";
+import { PROGRESS_LIMIT } from "@/lib/proctor/progress";
 import { SURFACE, type SessionMeta, type Trace } from "@/lib/proctor/types";
 
 export interface SessionSummaryRow extends SessionMeta {
@@ -580,6 +581,66 @@ export async function bestCleanLap(sessionId: string): Promise<AgainstRow | null
     LIMIT 1
   `;
   return rows.length > 0 ? againstRow(rows[0] as Record<string, unknown>) : null;
+}
+
+/** Every clean lap with a stored trace of each of the driver's own sessions in
+ *  the same car on the same layout as this one, this one included: the match
+ *  compareOptions makes. Lap times only, lap order within a session. This
+ *  session first, then the rest newest first: PROGRESS_LIMIT + 1 rows at most,
+ *  so the caller can tell more matched. Empty when this session is a reference
+ *  lap. (lib/proctor/progress.ts) */
+export async function progressLaps(sessionId: string): Promise<ProgressRow[]> {
+  const rows = await sql`
+    WITH me AS (
+      SELECT id, user_id, track_id, track_name, track_length_km, car_id, car_name
+      FROM sessions m
+      WHERE m.id = ${sessionId}::bigint AND coalesce(to_jsonb(m)->>'role', 'own') = 'own'
+    )
+    SELECT s.id AS session_id, s.recorded_at, s.session_type,
+           array_agg(l.lap_number ORDER BY l.lap_number) AS laps,
+           array_agg(l.lap_time_s ORDER BY l.lap_number) AS times
+    FROM me
+    JOIN sessions s ON s.user_id = me.user_id AND coalesce(to_jsonb(s)->>'role', 'own') = 'own'
+    JOIN laps l ON l.session_id = s.id
+    WHERE l.is_valid AND NOT l.is_out_lap AND NOT l.is_anomalous
+      AND l.lap_time_s IS NOT NULL
+      AND EXISTS (SELECT 1 FROM lap_traces t WHERE t.lap_id = l.id)
+      AND (
+        s.id = me.id
+        OR (
+          (
+            (me.track_id IS NOT NULL AND s.track_id = me.track_id)
+            OR ((me.track_id IS NULL OR s.track_id IS NULL)
+                AND s.track_name = me.track_name
+                AND me.track_length_km IS NOT NULL AND s.track_length_km IS NOT NULL
+                AND abs(s.track_length_km - me.track_length_km) <= 0.01 * me.track_length_km)
+          )
+          AND (
+            (me.car_id IS NOT NULL AND s.car_id = me.car_id)
+            OR ((me.car_id IS NULL OR s.car_id IS NULL) AND s.car_name = me.car_name)
+          )
+        )
+      )
+    GROUP BY s.id, s.recorded_at, s.session_type
+    ORDER BY (s.id = ${sessionId}::bigint) DESC, s.recorded_at DESC NULLS LAST, s.id DESC
+    LIMIT ${PROGRESS_LIMIT + 1}
+  `;
+  return (rows as Record<string, unknown>[]).map((r) => ({
+    session_id: String(r.session_id),
+    recorded_at:
+      r.recorded_at == null ? null : r.recorded_at instanceof Date ? r.recorded_at.toISOString() : String(r.recorded_at),
+    session_type: (r.session_type as string | null) ?? null,
+    laps: (r.laps as unknown[]).map(Number),
+    times: (r.times as unknown[]).map(Number),
+  }));
+}
+
+export interface ProgressRow {
+  session_id: string;
+  recorded_at: string | null;
+  session_type: string | null;
+  laps: number[];
+  times: number[];
 }
 
 /** The channels the corner history reads (lib/proctor/history.ts), for one

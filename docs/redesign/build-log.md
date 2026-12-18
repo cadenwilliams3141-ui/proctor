@@ -2037,3 +2037,40 @@ side-on photo. Left for the driver to call.
 **Next**
 - Test, commit, push the branch, check CI and the Vercel preview, then ask the driver before main.
 
+---
+
+## 2026-12-18 · Progress here
+
+**Pushed to main first:** 058c839 (the spin joins, the MoTeC-style pages and the car's livery), at
+the driver's word. Vercel production serves the new car and pages; Render's health check answers.
+
+**Built (Delta gap 1).** A "Progress here" panel on the Lap screen, in the Panels menu:
+- Each of your sessions in this car on this layout, this one included, by its quickest clean lap,
+  oldest to newest. Every clean lap sits behind its session's point, with their middle half as a bar.
+- A sentence says where this session sits: "Your quickest here is 1:24.100, on 10 Dec; this session's
+  is 0.411 s slower." It also gives the session before this one. When two sessions it names share a
+  day, it adds the time.
+- A table, newest first: date and kind of session, quickest lap, how much slower than your quickest
+  here, clean laps, spread. A row or a point sets that lap as A, as Corner history does.
+- `GET /api/session/{id}/progress` reads stored lap times only (`progressLaps`): no traces leave the
+  server and nothing is measured again. The open session comes first in the query, so it is never cut
+  when more than 120 sessions match.
+- Corner history's chart moved into `SessionChart.tsx`, shared by both panels. Its tick labels set
+  their own margin, so lap times ("1:24.5") fit.
+
+**Caught by the smoke.** On phones and the tablet the new table was 295 px wide in a 259–276 px
+panel. The kind of session now hides below 420 px (it is still in the tooltip), and "to quickest"
+became "slower".
+
+**Looked at.** The panel on the smoke database (three sessions with clean laps in one car), at
+1440 wide and on an iPhone 13, with a session's tooltip open.
+
+**Checked**
+- Web 692 tests (+18 progress: the quickest lap and its tie rule, dropped times, the cap keeping the
+  open session, every sentence, spreads, picks, lap-time ticks). tsc clean; `next build` passes.
+- The full smoke passes locally (3 tests). It now opens the new panel on desktop, both phones and
+  the tablet.
+
+**Next**
+- Notes (Delta gap 2): one short note per session and per corner, kept with the layout.
+

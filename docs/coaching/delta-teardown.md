@@ -160,7 +160,7 @@ Not found in Delta, and worth having: **notes** on a session or a corner ("new b
 
 ### The order I'd build them in
 
-1. **Your progress here.** Best clean lap per session, same car and layout, on one chart, with the spread of each session's clean laps. Uses stored numbers only. This is Delta's session history, but it shows the driver against themselves.
+1. **Your progress here.** Best clean lap per session, same car and layout, on one chart, with the spread of each session's clean laps. Uses stored numbers only. This is Delta's session history, but it shows the driver against themselves. *Built 2026-12-18: the "Progress here" panel (build log).*
 2. **Notes.** One short note per session and per corner, stored with the layout like corner names. A note is the driver's own words, so it never risks becoming a verdict.
 3. **Setup sheet.** Read the setup from the file, show it per session, and mark what changed since the previous session in the same car. Needs a golden-file check that the values are there.
 4. **Export.** The card and the per-corner numbers as a file to send to a coach.

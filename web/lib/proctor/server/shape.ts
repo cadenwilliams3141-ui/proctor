@@ -22,6 +22,7 @@ import type {
   ContactPatchData,
   Corner,
   EnvelopePoint,
+  EventInputs,
   EventPattern,
   GripData,
   HardwareData,
@@ -430,23 +431,60 @@ export function eventsFrom(metrics: MetricPayloads): TrackEvent[] {
   if (!Array.isArray(lw.per_lap)) return rich;
 
   // Every slip from the per-lap marks; the detail from the capped lists, by
-  // lap, kind and position (the module writes all three the same way).
+  // lap, kind and position (the module writes all three the same way). Since
+  // 2026-12-18 each mark also has a row of readings beside it, so a slip
+  // outside the capped lists still says what the car was doing.
   const key = (lap: number, kind: string, pct: number) => `${lap}|${kind}|${pct}`;
   const detail = new Map(rich.map((e) => [key(e.lap_number, e.kind, e.pct), e]));
+  const fields = Array.isArray(lw.readings_fields) ? (lw.readings_fields as unknown[]).map(String) : null;
   const out: TrackEvent[] = [];
   for (const row of lw.per_lap as Payload[]) {
     const lap = Number(row?.lap);
     if (!Number.isFinite(lap)) continue;
-    for (const [field, kind] of [["lockups", "lockup"], ["wheelspin", "wheelspin"]] as const) {
+    for (const [field, kind, readings] of [
+      ["lockups", "lockup", "lockup_readings"],
+      ["wheelspin", "wheelspin", "wheelspin_readings"],
+    ] as const) {
       const marks = Array.isArray(row[field]) ? (row[field] as unknown[]) : [];
-      for (const m of marks) {
+      const rows = Array.isArray(row[readings]) ? (row[readings] as unknown[]) : [];
+      marks.forEach((m, i) => {
         const pct = Number(m);
-        if (!Number.isFinite(pct)) continue;
-        out.push(detail.get(key(lap, kind, pct)) ?? { kind, pct, lap_number: lap });
-      }
+        if (!Number.isFinite(pct)) return;
+        const rich = detail.get(key(lap, kind, pct));
+        if (rich) {
+          out.push(rich);
+          return;
+        }
+        const event: TrackEvent = { kind, pct, lap_number: lap };
+        const inputs = fields ? inputsFromRow(fields, rows[i]) : null;
+        if (inputs) event.inputs = inputs;
+        out.push(event);
+      });
     }
   }
   return out;
+}
+
+/** A slip's row of readings, named by the module's `readings_fields`. Null
+ *  where the row is not there; a reading the file lacked stays null. */
+function inputsFromRow(fields: string[], row: unknown): EventInputs | null {
+  if (!Array.isArray(row) || row.length !== fields.length) return null;
+  const at = (name: string): number | null => {
+    const i = fields.indexOf(name);
+    const v = i < 0 ? null : row[i];
+    return typeof v === "number" && Number.isFinite(v) ? v : null;
+  };
+  const gear = at("gear");
+  return {
+    speed_kmh: at("speed_kmh"),
+    gear: gear == null ? null : Math.round(gear),
+    throttle_pct: at("throttle_pct"),
+    brake_pedal_pct: at("brake_pedal_pct"),
+    brake_applied_pct: at("brake_applied_pct"),
+    steer_deg: at("steer_deg"),
+    lateral_g: at("lateral_g"),
+    longitudinal_g: at("longitudinal_g"),
+  };
 }
 
 /** Whether eventsFrom holds every slip of the session, so a lap's count is its
@@ -861,6 +899,7 @@ function rigHealthFrom(h: Payload): Pick<
   const ig = obj(h.input_glitches);
   const glitches = ig && {
     brake: glitch(ig.brake), throttle: glitch(ig.throttle), steering: glitch(ig.steering), lag_note: str(ig.lag_note),
+    reason: str(ig.reason),
   };
 
   const pr = obj(h.pedal_range);

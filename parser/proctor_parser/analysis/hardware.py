@@ -73,14 +73,17 @@ def compute(session: ParsedSession) -> dict:
     # pedals', wheel's and PC's own behaviour, as opposed to the driving.
     tick_rate = session.meta.tick_rate or 60
     T = rig_health.ticks(session)
+    # Each block reads optional channels a file may carry oddly. One that cannot
+    # be read says so in its own block; it must not take the brake, ABS and
+    # force-feedback readings above down with it (2026-12-18).
     health = {
-        "frame_rate": rig_health.frame_rate(T, tick_rate),
-        "input_glitches": rig_health.input_glitches(T, tick_rate),
-        "pedal_range": rig_health.pedal_range(T),
-        "ffb_setting": rig_health.ffb_setting(T),
-        "record_gaps": rig_health.record_gaps(T, tick_rate),
-        "network": rig_health.network(T, tick_rate),
-        "system_load": rig_health.system_load(T, rig_health.dip_mask(T)),
+        "frame_rate": _guarded(rig_health.frame_rate, T, tick_rate),
+        "input_glitches": _guarded(rig_health.input_glitches, T, tick_rate),
+        "pedal_range": _guarded(rig_health.pedal_range, T),
+        "ffb_setting": _guarded(rig_health.ffb_setting, T),
+        "record_gaps": _guarded(rig_health.record_gaps, T, tick_rate),
+        "network": _guarded(rig_health.network, T, tick_rate),
+        "system_load": _guarded(lambda t: rig_health.system_load(t, rig_health.dip_mask(t)), T),
     }
 
     return {
@@ -95,6 +98,18 @@ def compute(session: ParsedSession) -> dict:
         "areas_of_concern": _areas_of_concern(noise, ffb, health),
         "caveat": _CAVEAT,
     }
+
+
+def _guarded(fn, *args) -> dict:
+    """One rig-health block, or a block that says it could not be read."""
+    try:
+        return fn(*args)
+    except Exception as exc:  # noqa: BLE001 -- one block must not sink the payload
+        return {
+            "available": False,
+            "checked": False,
+            "reason": f"could not be read from this file ({type(exc).__name__})",
+        }
 
 
 def _brake_vs_raw(brake: np.ndarray, brake_raw: np.ndarray, moving: np.ndarray) -> dict:

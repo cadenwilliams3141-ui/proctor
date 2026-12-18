@@ -21,7 +21,7 @@
 
 import type { BaseSpec, MonitorSpec, PedalSpec, RigProduct } from "@/lib/proctor/rigCatalog";
 import type { RigScreens } from "@/lib/proctor/rig";
-import type { RigFfbSetting, RigFrame } from "@/lib/proctor/types";
+import type { HardwareData, RigFfbSetting, RigFrame } from "@/lib/proctor/types";
 
 export const INCH_M = 0.0254;
 const deg = (rad: number) => (rad * 180) / Math.PI;
@@ -162,4 +162,12 @@ export function brakeNote(p: PedalSpec, ceilingPct: number | null): string | nul
       : `${what} Your hardest press this session reached the top of that range (${ceilingPct}%).`;
   }
   return null;
+}
+
+/** True when the session was read before any rig and PC block existed
+ *  (2026-12-18): every block is absent, so the Rig health panel says so once
+ *  instead of seven rows each saying it. A block that is present but could not
+ *  read anything is a reading with a reason, not this. */
+export function rigPcUnread(hw: Pick<HardwareData, "frame" | "glitches" | "pedalRange" | "ffbSetting" | "recordGaps" | "network" | "load">): boolean {
+  return [hw.frame, hw.glitches, hw.pedalRange, hw.ffbSetting, hw.recordGaps, hw.network, hw.load].every((b) => b == null);
 }

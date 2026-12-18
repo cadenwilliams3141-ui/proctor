@@ -8,6 +8,7 @@ import {
   pixelsPerFrame,
   quickReleaseNote,
   refreshAdvice,
+  rigPcUnread,
 } from "@/lib/proctor/rigAdvice";
 import { RIG_CATALOG, type MonitorSpec, type RigProduct } from "@/lib/proctor/rigCatalog";
 import type { RigFfbSetting, RigFrame } from "@/lib/proctor/types";
@@ -143,5 +144,14 @@ describe("pixels", () => {
   it("counts every screen's pixels in a frame", () => {
     expect(pixelsPerFrame(flat27, "triple")).toBe(3 * 2560 * 1440);
     expect(pixelsPerFrame({ ...flat27, res: null }, "single")).toBeNull();
+  });
+});
+
+describe("rigPcUnread", () => {
+  const none = { frame: null, glitches: null, pedalRange: null, ffbSetting: null, recordGaps: null, network: null, load: null };
+  it("is true only when every rig and PC block is absent", () => {
+    expect(rigPcUnread(none)).toBe(true);
+    // A block that came back without a reading is still a block: its row says why.
+    expect(rigPcUnread({ ...none, network: { available: false, reason: "offline", median_ms: null, p99_ms: null, max_ms: null, spikes: null, spike_threshold_ms: null, quality_median_pct: null } })).toBe(false);
   });
 });

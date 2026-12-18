@@ -268,3 +268,41 @@ def test_rig_health_payload_is_json():
     for key in ("frame_rate", "input_glitches", "pedal_range", "ffb_setting",
                 "record_gaps", "network", "system_load"):
         assert key in back
+
+
+# --- a channel that is there but reads nothing (2026-12-18 bug sweep) ---------
+
+def test_throttle_raw_that_reads_nothing_falls_back_and_does_not_sink_the_payload():
+    # Before the fix an all-NaN ThrottleRaw raised inside pedal_range, and the
+    # whole hardware payload (brake ceiling, ABS, force feedback) was lost.
+    ch = make_core_channels()
+    ch["ThrottleRaw"] = np.full(len(ch["Speed"]), np.nan, dtype=np.float32)
+    hw = _hw(ch)
+    assert hw["brake_vs_raw"]  # the older readings are still there
+    thr = hw["pedal_range"]["throttle"]
+    assert thr["source"] == "Throttle"
+    assert "processed" in thr["note"]
+
+
+def test_session_time_that_reads_nothing_is_not_called_gap_free():
+    ch = make_core_channels()
+    ch["SessionTime"] = np.full(len(ch["Speed"]), np.nan)
+    rg = _hw(ch, var_types={"SessionTime": 5})["record_gaps"]
+    assert rg["available"] is False
+    assert "no readings" in rg["reason"]
+    assert "finding" not in rg
+
+
+def test_a_block_that_fails_says_so_and_the_rest_stand(monkeypatch):
+    from proctor_parser.analysis import rig_health
+
+    def broken(*_args):
+        raise ZeroDivisionError("planted")
+
+    monkeypatch.setattr(rig_health, "network", broken)
+    hw = _hw(make_core_channels())
+    assert hw["network"]["available"] is False
+    assert "ZeroDivisionError" in hw["network"]["reason"]
+    assert hw["frame_rate"]["available"] is True
+    assert hw["brake_vs_raw"]
+    json.dumps(hw)

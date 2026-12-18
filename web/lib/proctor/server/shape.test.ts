@@ -146,6 +146,38 @@ describe("slip events", () => {
     expect(slipCountsComplete(uncapped)).toBe(true);
   });
 
+  it("gives a slip outside the capped list its own readings when the session kept them", () => {
+    const withRows = {
+      lockup_wheelspin: {
+        ...uncapped.lockup_wheelspin,
+        readings_fields: ["speed_kmh", "gear", "throttle_pct", "brake_pedal_pct", "steer_deg", "lateral_g", "longitudinal_g"],
+        per_lap: [
+          {
+            lap: 3,
+            lockups: [0.7],
+            wheelspin: [0.42, 0.55],
+            lockup_readings: [[88, 2, 0, 74, -12, 0.4, -1.1]],
+            wheelspin_readings: [[120, 3, 100, 0, 5, 0.9, 0.3], [97.5, 2, 100, 0, null, 1.1, 0.2]],
+          },
+          { lap: 4, lockups: [], wheelspin: [0.1], lockup_readings: [], wheelspin_readings: [] },
+        ],
+      },
+    };
+    const ev = eventsFrom(withRows);
+    // The capped list's detail still wins where it has the slip.
+    expect(ev.find((e) => e.pct === 0.42)!.wheels).toEqual(["rr"]);
+    const spin = ev.find((e) => e.lap_number === 3 && e.pct === 0.55)!;
+    expect(spin.inputs?.speed_kmh).toBe(97.5);
+    expect(spin.inputs?.gear).toBe(2);
+    expect(spin.inputs?.lateral_g).toBe(1.1);
+    // A reading the file lacked stays missing, not zero.
+    expect(spin.inputs?.steer_deg).toBeNull();
+    expect(spin.inputs?.brake_applied_pct).toBeNull();
+    expect(ev.find((e) => e.kind === "lockup")!.inputs?.brake_pedal_pct).toBe(74);
+    // A row that is not there leaves the slip without readings.
+    expect(ev.find((e) => e.lap_number === 4)!.inputs).toBeUndefined();
+  });
+
   it("says a session's counts are incomplete when only the capped lists survive", () => {
     const old = { lockup_wheelspin: { ...uncapped.lockup_wheelspin, per_lap: undefined } };
     expect(slipCountsComplete(old)).toBe(false);

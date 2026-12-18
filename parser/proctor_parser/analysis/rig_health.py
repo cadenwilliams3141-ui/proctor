@@ -266,29 +266,41 @@ def pedal_range(T: dict[str, np.ndarray]) -> dict:
     moving = moving_mask(T["speed"])
     if not moving.any():
         return {"insufficient_data": True, "reason": "no moving ticks"}
-    source = "ThrottleRaw" if "throttle_raw" in T else "Throttle"
-    thr = T["throttle_raw" if source == "ThrottleRaw" else "throttle"].astype(np.float64)[moving]
-    thr = thr[np.isfinite(thr)]
-    brake = T["brake_raw"].astype(np.float64)[moving]
-    out = {
-        "throttle": {
+    def finite(key: str) -> np.ndarray:
+        v = T[key].astype(np.float64)[moving] if key in T else np.zeros(0)
+        return v[np.isfinite(v)]
+
+    # ThrottleRaw when it read anything; a raw channel present but empty all
+    # session (NaN throughout) falls back to the processed throttle, said so.
+    source, thr = "ThrottleRaw", finite("throttle_raw")
+    if not thr.size:
+        source, thr = "Throttle", finite("throttle")
+    out: dict = {"basis": "the most and least each pedal read while moving"}
+    if thr.size:
+        out["throttle"] = {
             "source": source,
             "ceiling_pct": round(100.0 * float(thr.max()), 1),
             "floor_pct": round(100.0 * float(thr.min()), 1),
             "reaches_full": bool(thr.max() >= 0.995),
             "returns_to_zero": bool(thr.min() <= 0.005),
             "full_share_pct": round(100.0 * float((thr >= 0.995).mean()), 1),
-        },
-        "brake": {
-            "floor_pct": round(100.0 * float(np.nanmin(brake)), 1),
-            "returns_to_zero": bool(np.nanmin(brake) <= 0.005),
-        },
-        "basis": "the most and least each pedal read while moving",
-    }
-    if source == "Throttle":
-        out["throttle"]["note"] = (
-            "the processed throttle: the car's own blips and cuts can move it"
-        )
+        }
+        if source == "Throttle":
+            out["throttle"]["note"] = (
+                "the processed throttle: the car's own blips and cuts can move it"
+            )
+    else:
+        out["throttle"] = None
+        out["throttle_reason"] = "the throttle read nothing while moving"
+    brake = finite("brake_raw")
+    if brake.size:
+        out["brake"] = {
+            "floor_pct": round(100.0 * float(brake.min()), 1),
+            "returns_to_zero": bool(brake.min() <= 0.005),
+        }
+    else:
+        out["brake"] = None
+        out["brake_reason"] = "the brake read nothing while moving"
     return out
 
 
@@ -383,6 +395,10 @@ def record_gaps(T: dict[str, np.ndarray], tick_rate: int) -> dict:
     expected = 1.0 / tick_rate
     gap = pair & (dt > 1.5 * expected)
     repeat = pair & (dt <= 0.25 * expected)
+    if not pair.any():
+        # SessionTime there but never a reading on two moving ticks in a row:
+        # nothing was examined, which is not "no gaps".
+        return {"available": False, "reason": "SessionTime has no readings while moving"}
     missing = int(np.round(dt[gap] / expected).sum() - np.count_nonzero(gap)) if gap.any() else 0
     out = {
         "available": True,

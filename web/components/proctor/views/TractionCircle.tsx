@@ -62,12 +62,14 @@ export default function TractionCircle({
     return { s, X, Y, rings, poly, dots };
   }, [traction]);
 
-  const { ticks, unplaced } = useMemo(
+  const { ticks, unplaced, unread } = useMemo(
     () => rimTicks(traction.envelope, events, geom.s, C),
     [traction.envelope, events, geom.s],
   );
 
-  const count = (k: TrackEvent["kind"]) => ticks.filter((t) => t.kind === k).length;
+  // Every slip of the kind, drawn or not: the list beside the circle names
+  // them all, so a count of only the drawn ones read as "(0)" over a full list.
+  const count = (k: TrackEvent["kind"]) => events.filter((e) => e.kind === k).length;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: 0 }}>
@@ -122,6 +124,11 @@ export default function TractionCircle({
         {unplaced > 0 && (
           <span style={{ color: dim(45) }}>
             {unplaced} not drawn: no force reading at that moment
+          </span>
+        )}
+        {unread > 0 && (
+          <span style={{ color: dim(45) }} data-slips-unread={unread}>
+            {unread} not drawn: readings not kept when this session was read
           </span>
         )}
       </div>

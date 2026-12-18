@@ -41,7 +41,7 @@ import { deltaCurve } from "@/lib/proctor/ledger";
 import { sampleAt } from "@/lib/proctor/scrub";
 import { toStretch, type Stretch, type StretchRead } from "@/lib/proctor/stretch";
 import { useFrameCallback } from "@/lib/proctor/useScrub";
-import { cornerView } from "@/lib/proctor/traceChannels";
+import { cornerView, laneY, unitAfter } from "@/lib/proctor/traceChannels";
 import type { Corner, Trace } from "@/lib/proctor/types";
 
 /* Drawing room, in pixels. The SVG is drawn at the size it is shown at, so
@@ -171,7 +171,7 @@ export default function LapTraces({
     return lanes.map((l, k) => {
       const { y, h } = rects[k];
       const [lo, hi] = l.domain;
-      const yOf = (v: number) => y + h - ((v - lo) / (hi - lo)) * h;
+      const yOf = laneY(lo, hi, y, h);
       return {
         a: linePath(l.a, i0, i1, xOf, yOf, l.b ? joinIdx : new Set()),
         b: l.b ? linePath(l.b, i0, i1, xOf, yOf) : null,
@@ -509,7 +509,7 @@ function LaneLabel({ lane, x, y, at }: { lane: Lane; x: number; y: number; at: n
       <tspan fill={dim(62)} fontWeight={500}>
         {lane.label}
       </tspan>
-      <tspan fill={dim(36)}> {lane.unit}</tspan>
+      {unitAfter(lane.label, lane.unit) && <tspan fill={dim(36)}> {lane.unit}</tspan>}
       {lane.b ? (
         <>
           <tspan fill={CH.a} dx={8}>

@@ -17,6 +17,7 @@ import { TriangleAlert } from "lucide-react";
 import Fine from "@/components/proctor/lap/Fine";
 import Row from "@/components/proctor/rig/ReadingRow";
 import { CH, dim } from "@/lib/proctor/channels";
+import { rigPcUnread } from "@/lib/proctor/rigAdvice";
 import { useProctor } from "@/lib/proctor/store";
 import type { HardwareData, RigGlitch } from "@/lib/proctor/types";
 
@@ -138,6 +139,14 @@ function jumpsFine(label: string, g: RigGlitch, unit: "pct" | "deg"): string {
 
 /** The readings about the rig and the PC rather than the pedal work. */
 function RigAndPc({ hw }: { hw: HardwareData }) {
+  if (rigPcUnread(hw)) {
+    return (
+      <p className="ra-empty" data-rig-pc="unread">
+        Frame rate, sensor jumps, throttle range, max force, gaps, network and PC load came after this
+        session was read. Send its file again to see them: reingest.bat in the uploader folder sends them all.
+      </p>
+    );
+  }
   const fr = hw.frame;
   const gl = hw.glitches;
   const thr = hw.pedalRange?.throttle ?? null;
@@ -146,7 +155,9 @@ function RigAndPc({ hw }: { hw: HardwareData }) {
   const nw = hw.network;
   const ld = hw.load;
 
-  const jumpsTotal = gl
+  // Nothing checked is not "no jumps": the row stays empty and says why.
+  const jumpsChecked = gl != null && [gl.brake, gl.throttle, gl.steering].some((g) => g.checked);
+  const jumpsTotal = jumpsChecked
     ? [gl.brake, gl.throttle, gl.steering].reduce((n, g) => n + (g.checked ? g.jumps ?? 0 : 0), 0)
     : null;
 
@@ -183,15 +194,15 @@ function RigAndPc({ hw }: { hw: HardwareData }) {
       </Row>
       <Row
         name="Sensor jumps"
-        value={gl ? `${jumpsTotal}` : null}
+        value={jumpsTotal != null ? `${jumpsTotal}` : null}
         say={
-          gl
+          gl && jumpsChecked
             ? `one-tick spikes · ${jumpsSay("brake", gl.brake)}, ${jumpsSay("throttle", gl.throttle)}, ${jumpsSay("steering", gl.steering)}`
             : ""
         }
-        missing={READ_BEFORE}
+        missing={gl ? `${gl.reason ?? "Not checked in this file"}.`.replace(/^./, (c) => c.toUpperCase()) : READ_BEFORE}
         fine={
-          gl
+          gl && jumpsChecked
             ? `A reading that leaps for one tick and comes straight back, with the ticks either side agreeing. No foot or hand moves that fast, so it points at a sensor, a cable or a connector. ${jumpsFine("Brake", gl.brake, "pct")} ${jumpsFine("Throttle", gl.throttle, "pct")} ${jumpsFine("Steering", gl.steering, "deg")}${
                 gl.lag_note ? ` Not measured: ${gl.lag_note}.` : ""
               }`

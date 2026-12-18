@@ -105,6 +105,39 @@ def test_lockup_wheelspin_keeps_every_slip_per_lap_past_the_capped_lists():
     assert json.loads(json.dumps(payload))
 
 
+def test_lockup_wheelspin_keeps_readings_for_every_slip_not_only_the_sharpest():
+    # 2026-12-18: a lap whose slips were not among the session's sharpest 50
+    # had no readings at all, and the Grip page listed them as rows of dashes.
+    # Every slip now keeps its readings beside its position, uncapped.
+    session = _session()
+    for lap in session.laps:
+        if not lap.is_valid:
+            continue
+        power = np.flatnonzero(lap.raw["throttle"] > 0.5)
+        spun = lap.raw["rr_speed"].copy()
+        pulses = power[(power % 12) < 2]
+        spun[pulses] = spun[pulses] * 1.3
+        lap.raw["rr_speed"] = spun
+
+    payload = lockup_wheelspin.compute(session)
+    fields = payload["readings_fields"]
+    assert fields[0] == "speed_kmh" and "lateral_g" in fields and "longitudinal_g" in fields
+    rows = [(l["lap"], p, r) for l in payload["per_lap"]
+            for p, r in zip(l["wheelspin"], l["wheelspin_readings"], strict=True)]
+    assert len(rows) == payload["counts"]["wheelspin_events"] > 50
+    assert all(len(l["lockup_readings"]) == len(l["lockups"]) for l in payload["per_lap"])
+    # Every row is the same reading the capped list carries for that slip.
+    kept = {(e["lap"], e["start_pct"]): e["inputs"] for e in payload["wheelspin"]}
+    for lap_no, pct, row in rows:
+        assert len(row) == len(fields)
+        if (lap_no, pct) in kept:
+            assert row == [kept[(lap_no, pct)][f] for f in fields]
+    # And the slips outside the capped list have them too.
+    outside = [r for lap_no, pct, r in rows if (lap_no, pct) not in kept]
+    assert outside and all(r[fields.index("speed_kmh")] is not None for r in outside)
+    assert json.loads(json.dumps(payload))
+
+
 # --- shift_analysis -------------------------------------------------------
 
 def test_shift_analysis_insufficient_on_constant_gear():

@@ -46,12 +46,20 @@ export function rimTicks(
   events: TrackEvent[],
   scale: number,
   c: number,
-): { ticks: RimTick[]; unplaced: number } {
+): { ticks: RimTick[]; unplaced: number; unread: number } {
   const ticks: RimTick[] = [];
+  // Two different absences: `unread` slips carry no readings at all (a session
+  // read before 2026-12-18 kept them only for its sharpest 50 of each kind);
+  // `unplaced` ones were read but the file had no force reading at that tick.
   let unplaced = 0;
+  let unread = 0;
   for (const e of events) {
-    const lat = e.inputs?.lateral_g;
-    const lon = e.inputs?.longitudinal_g;
+    if (!e.inputs) {
+      unread++;
+      continue;
+    }
+    const lat = e.inputs.lateral_g;
+    const lon = e.inputs.longitudinal_g;
     if (lat == null || lon == null || (lat === 0 && lon === 0)) {
       unplaced++;
       continue;
@@ -72,6 +80,6 @@ export function rimTicks(
       y2: c - r1 * sin,
     });
   }
-  return { ticks, unplaced };
+  return { ticks, unplaced, unread };
 }
 

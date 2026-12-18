@@ -40,6 +40,15 @@ _LOCKUP_RATIO = 0.5    # wheel slower than half ground speed while braking
 _WHEELSPIN_RATIO = 1.1  # wheel faster than 1.1x ground speed while on power
 _EVENT_GAP_TICKS = 5    # a gap longer than this splits one event into two
 _EVENT_CAP = 50         # keep only the N most-severe events per category
+# The readings every slip keeps beside its position in `per_lap`, in this
+# order, uncapped. The capped lists above carry the full inputs block; a lap
+# whose slips were not among the session's sharpest 50 had none, and its Grip
+# page listed them as rows of dashes (found 2026-12-18 on a Road America
+# session). Seven numbers a slip keeps the payload small on a spinny race.
+READINGS_FIELDS = (
+    "speed_kmh", "gear", "throttle_pct", "brake_pedal_pct",
+    "steer_deg", "lateral_g", "longitudinal_g",
+)
 
 _G = 9.81
 # How far back to look for the pedal's rate of change, in seconds. A fifth of a
@@ -71,6 +80,9 @@ def compute(session: ParsedSession) -> dict:
             "lap": int(lap.lap_number),
             "lockups": [e["start_pct"] for e in lap_locks],
             "wheelspin": [e["start_pct"] for e in lap_spins],
+            # One row per slip, in the same order as the positions above.
+            "lockup_readings": [_readings(e) for e in lap_locks],
+            "wheelspin_readings": [_readings(e) for e in lap_spins],
         })
 
     lock_total = len(lockups)
@@ -88,6 +100,7 @@ def compute(session: ParsedSession) -> dict:
         "wheelspin": spin_kept,
         "counts": {"lockup_events": lock_total, "wheelspin_events": spin_total},
         "per_lap": per_lap,
+        "readings_fields": list(READINGS_FIELDS),
         "common_ground": {
             "lockups": _common_ground(lock_kept, "lockup"),
             "wheelspin": _common_ground(spin_kept, "wheelspin"),
@@ -149,6 +162,13 @@ def _events(lap: ParsedLap, tick_rate: int, mode: str) -> list[dict]:
             "inputs": _inputs_at(lap, int(g[0]), tick_rate, mode),
         })
     return events
+
+
+def _readings(event: dict) -> list:
+    """The slip's readings as a row in READINGS_FIELDS order; None where the
+    file did not carry the channel (missing, not zero)."""
+    inputs = event.get("inputs") or {}
+    return [inputs.get(f) for f in READINGS_FIELDS]
 
 
 def _at(lap: ParsedLap, key: str, i: int) -> float | None:

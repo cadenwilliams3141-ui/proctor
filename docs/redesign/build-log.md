@@ -2501,3 +2501,50 @@ include latency, spikes, etc."
 - A real file through `check_ibt.py` to see which rig channels it carries.
 - Main on the driver's word.
 
+## 2026-12-18 · Bug sweep after the rig page
+
+c0f1c3f went to main (Vercel prod and Render both live, CI green). Then a walk of every real session
+on the live site: 17 sessions, each through the seven Lap pages and the Rig screen, checking page
+errors, console errors, failed requests, stuck "Reading…" and NaN or "undefined" on screen. None.
+The screenshots from that walk, a read through the rig code and a synthetic file with empty channels
+found these:
+
+**Fixed**
+- **One empty channel lost the whole hardware payload.** A ThrottleRaw with no readings raised in
+  `pedal_range`, and with it went the brake ceiling, noise floor and clipping rows. The throttle
+  range now falls back to Throttle (and says so), and each rig block is guarded: a block that fails
+  says it could not be read, and the rest stand (`hardware._guarded`).
+- **"No gaps" with no clock.** A SessionTime with no readings while moving was reported as every
+  tick recorded. It now says the clock has no readings.
+- **Sensor jumps read 0 when nothing was checked.** Missing, not zero: a dash and the reason.
+- **Seven "read before this was measured" rows** on every session read before the rig work. Now one
+  line that names reingest.bat.
+- **"Total g g".** A unit printed after a label that already ends in it (also Lateral and Long g).
+- **The lane label struck through.** A trace at the top of its range (throttle at 100%) ran through
+  its lane's name. The top 15 px of each lane is kept for the label (`traceChannels.laneY`).
+- **Slips with no readings.** The slip module kept its readings only for the session's 50 sharpest
+  slips of each kind, so a lap whose slips were not among them got a table of dashes on the Grip
+  page, a G-circle legend of "wheelspin (0)" over a list of 11, and "no force reading" as the
+  reason, which was not true (seen on a Road America session). Every slip now keeps seven readings
+  beside its position (`per_lap[].lockup_readings` / `wheelspin_readings`, named by
+  `readings_fields`). The legend counts every slip, and a session read before this says its
+  readings were not kept, once, and how to get them.
+- **Rows that did not add up.** The readout under the traces took B − A before rounding, so it
+  printed "128, 128, −1" and "29, 30, +0". The difference is now taken between the figures as
+  printed, and nothing prints as "+0". The corner table's "Brakes at" and "Most lock" rows had the
+  same fault.
+
+**Checked**
+- Parser 250 pass, 7 golden skip (257 collected; +4). Render-service 80. Web 860 (+9). tsc clean.
+  Browser smoke on a freshly seeded database: all 4 tests pass. The Throttle page clears its label at
+  100% and the Grip page lists every slip with its readings.
+
+**Not verified**
+- Old sessions need their files sent again (reingest.bat) for the Rig and PC rows and the slip
+  readings.
+- Which rig channels a real file carries (`python -I parser/check_ibt.py "<file>"`), and the 12
+  unchecked catalogue entries, as before.
+
+**Next**
+- Main on the driver's word.
+

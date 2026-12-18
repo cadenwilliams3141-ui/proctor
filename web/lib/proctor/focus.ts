@@ -88,15 +88,17 @@ export interface CornerFocus {
 const kmh = (ms: number) => Math.round(ms * 3.6);
 const where = (m: number) => `${Math.round(m).toLocaleString("en-GB")} m`;
 
-/** Metres apart, as lap B against lap A: "5 m earlier", "3 m later". */
-function sooner(a: number, b: number, early: string, late: string): string {
-  const d = Math.round(b - a);
+/** Metres apart, as lap B against lap A: "5 m earlier", "3 m later". Taken
+ *  between the two figures as printed, so the row adds up: 412.4 and 413.6
+ *  print as 412 m and 414 m, and read "2 m later", not 1. */
+export function sooner(a: number, b: number, early: string, late: string): string {
+  const d = Math.round(b) - Math.round(a);
   if (d === 0) return "same place";
   return `${Math.abs(d)} m ${d < 0 ? early : late}`;
 }
 
-function more(a: number, b: number, unit: string, hi: string, lo: string): string {
-  const d = Math.round(b - a);
+export function more(a: number, b: number, unit: string, hi: string, lo: string): string {
+  const d = Math.round(b) - Math.round(a);
   if (d === 0) return "same";
   return `${Math.abs(d)}${unit} ${d > 0 ? hi : lo}`;
 }

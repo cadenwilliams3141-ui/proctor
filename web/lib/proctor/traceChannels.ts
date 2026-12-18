@@ -73,6 +73,25 @@ export const CHANNELS: Record<ChannelKey, ChannelInfo> = {
   surface: { label: "Surface", unit: "", group: "Track", blurb: "road, white line, kerb or off the track" },
 };
 
+/** Height kept clear at the top of a line lane for its name (LaneLabel sits
+ *  11 px down): the plot starts below it, so a trace at its top value, a
+ *  throttle held at 100% say, runs under the name rather than through it
+ *  (2026-12-18, found on a real session's Throttle page). A short lane gives
+ *  up at most a quarter of its height. */
+export const LANE_LABEL_PX = 15;
+
+/** A lane's value-to-height mapping, with the label strip kept clear. */
+export function laneY(lo: number, hi: number, y: number, h: number): (v: number) => number {
+  const band = Math.min(LANE_LABEL_PX, h * 0.25);
+  const span = hi - lo || 1;
+  return (v: number) => y + h - ((v - lo) / span) * (h - band);
+}
+
+/** The unit to print after a label, or "" when the label already ends in it:
+ *  "Total g" with unit g reads "Total g", not "Total g g" (2026-12-18). */
+export const unitAfter = (label: string, unit: string): string =>
+  unit && !label.endsWith(` ${unit}`) ? unit : "";
+
 /** Each page's own input: the one it opens on and always keeps. */
 export const PAGE_MAIN: Record<LapTab, ChannelKey> = {
   braking: "pedal",
@@ -314,8 +333,17 @@ export interface Reading {
 }
 
 const at = (xs: number[] | null, i: number) => (xs && i >= 0 && i < xs.length ? xs[i] : NaN);
-const signed = (v: number, fmt: (v: number) => string) =>
-  Math.abs(v) < 1e-9 ? fmt(0) : `${v > 0 ? "+" : "−"}${fmt(Math.abs(v))}`;
+/** A difference with its sign, and none on one that prints as nothing: 0.2
+ *  printed to whole numbers is "0", never "+0". */
+const signed = (v: number, fmt: (v: number) => string) => {
+  const m = fmt(Math.abs(v));
+  return Math.abs(v) < 1e-9 || m === fmt(0) ? fmt(0) : `${v > 0 ? "+" : "−"}${m}`;
+};
+
+/** A printed reading back as the number it shows, NaN for anything that is
+ *  not a plain number ("—", a word). */
+export const shownNumber = (t: string): number =>
+  /^[+−-]?\d+(\.\d+)?$/.test(t) ? Number(t.replace("−", "-")) : NaN;
 
 /** One row of the table: the channel at sample `i`. */
 export function readAt(s: Series, i: number): Reading {
@@ -328,12 +356,21 @@ export function readAt(s: Series, i: number): Reading {
   }
   const show = (v: number) => (Number.isFinite(v) ? s.fmt(v) : "—");
   const both = Number.isFinite(va) && Number.isFinite(vb);
+  const a = show(va);
+  const b = show(vb);
+  // B − A of the numbers on the row, so the row adds up: 128 and 128 read 0,
+  // not −1 off 127.6 and 128.4 rounded apart (seen 2026-12-18 on the live
+  // Throttle page, with "29, 30, +0" beside it). Read past the shown precision
+  // the difference argued with the two numbers it sat next to.
+  const sa = shownNumber(a);
+  const sb = shownNumber(b);
+  const d = Number.isFinite(sa) && Number.isFinite(sb) ? sb - sa : vb - va;
   return {
-    a: show(va),
-    b: show(vb),
+    a,
+    b,
     // A difference in gears is a count of gears, not a gear: "+1", never "+1"
     // printed as a gear name.
-    diff: both ? signed(vb - va, s.kind === "step" ? (v) => `${Math.round(v)}` : s.fmt) : "—",
+    diff: both ? signed(d, s.kind === "step" ? (v) => `${Math.round(v)}` : s.fmt) : "—",
   };
 }
 

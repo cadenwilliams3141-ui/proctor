@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buildCard } from "./card";
-import { costlyCorners, cornerFocus, mapWindow, stepFocus } from "./focus";
+import { costlyCorners, cornerFocus, mapWindow, more, sooner, stepFocus } from "./focus";
 import type { Corner, Trace, TrackEvent } from "./types";
 
 const N = 1000;
@@ -132,6 +132,15 @@ describe("cornerFocus", () => {
     expect(brakes.diff).toBe("30 m earlier");
     const slowest = f.rows.find((r) => r.label === "Slowest")!;
     expect(slowest).toMatchObject({ a: "90 km/h", b: "79 km/h", diff: "11 km/h slower" });
+  });
+
+  it("takes each difference between the figures as printed, so a row adds up", () => {
+    // 412.4 m and 413.6 m print as 412 m and 414 m: 2 m apart, not 1.
+    expect(sooner(412.4, 413.6, "earlier", "later")).toBe("2 m later");
+    // 412.6 m and 413.4 m both print as 413 m: the same place, not 1 m.
+    expect(sooner(412.6, 413.4, "earlier", "later")).toBe("same place");
+    // 31.4° and 31.6° print as 31° and 32°.
+    expect(more(31.4, 31.6, "°", "more", "less")).toBe("1° more");
   });
 
   it("says a lap matched when it did", () => {

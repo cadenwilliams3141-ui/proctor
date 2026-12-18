@@ -716,7 +716,7 @@ export interface HardwareData {
      these were measured, which the screen says, and otherwise either a
      reading (available) or the reason there is none. */
   frame: RigFrame | null;
-  glitches: { brake: RigGlitch; throttle: RigGlitch; steering: RigGlitch; lag_note?: string } | null;
+  glitches: { brake: RigGlitch; throttle: RigGlitch; steering: RigGlitch; lag_note?: string; reason?: string } | null;
   pedalRange: {
     throttle: { source: string; ceiling_pct: number | null; floor_pct: number | null; reaches_full: boolean; returns_to_zero: boolean; note?: string } | null;
     brake: { floor_pct: number | null; returns_to_zero: boolean } | null;

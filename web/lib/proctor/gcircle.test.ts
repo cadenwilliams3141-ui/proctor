@@ -58,6 +58,14 @@ describe("rimTicks", () => {
     expect(ticks).toHaveLength(0);
     expect(unplaced).toBe(2);
   });
+
+  it("tells a slip with no readings kept apart from one the file had no force for", () => {
+    const bare: TrackEvent = { kind: "wheelspin", pct: 0.4, lap_number: 5 };
+    const { ticks, unplaced, unread } = rimTicks(round(1.5), [bare, bare, slip("lockup", null, -1)], scale, 210);
+    expect(ticks).toHaveLength(0);
+    expect(unread).toBe(2);
+    expect(unplaced).toBe(1);
+  });
 });
 
 describe("ringStep", () => {

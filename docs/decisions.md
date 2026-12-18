@@ -11,6 +11,15 @@ Each entry: **Decision**, **Why**, and where it's explained in full.
 
 ---
 
+## 2026-12-18 · A difference is taken between the figures as printed · Active
+- **Decision:** wherever a row shows lap A, lap B and their difference, the difference is worked
+  out from the two figures on the row, at the precision they are printed. 127.6 and 128.4 km/h both
+  print as 128, so the difference is 0, not −1; nothing prints as "+0".
+- **Why:** a difference taken before rounding argued with the two numbers beside it, and a reader
+  checks a row by subtracting. Within the printed precision the row loses nothing it showed.
+- Where: `traceChannels.readAt`, `focus.sooner` and `focus.more`; build log 2026-12-18 "Bug sweep
+  after the rig page".
+
 ## 2026-12-18 · The Rig page gives setup figures and rig health, never driving advice · Active
 - **Decision:** the Rig page works figures out from the driver's hardware and from what the file
   says the hardware did: field of view and side-screen angle (geometry, labelled static), the frame

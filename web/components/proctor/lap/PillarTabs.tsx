@@ -983,6 +983,7 @@ export function SlipList({ events, corners }: { events: SessionBundle["events"];
   if (events.length === 0) {
     return <div style={{ fontSize: 12.5, color: dim(55), paddingTop: 30 }}>No lockups or wheelspin on this lap.</div>;
   }
+  const unread = events.filter((e) => !e.inputs).length;
   return (
     <div className="slip-list" style={{ minWidth: 0 }}>
       <div style={{ font: "500 12.5px var(--font-heading)", marginBottom: 6 }}>What you were doing when it slipped</div>
@@ -1023,6 +1024,12 @@ export function SlipList({ events, corners }: { events: SessionBundle["events"];
         <span style={{ width: 8, height: 8, borderRadius: 2, background: INK.neutral700 }} />
         readings at the moment the wheel let go; nothing here says why.
       </div>
+      {unread > 0 && (
+        <div style={{ fontSize: 10.5, color: dim(45), marginTop: 4 }} data-slips-unread={unread}>
+          {unread === events.length ? "No readings" : `No readings for ${unread}`}: this session was read when only its
+          sharpest 50 of each kind kept them. Send its file again (reingest.bat) to see every one.
+        </div>
+      )}
     </div>
   );
 }

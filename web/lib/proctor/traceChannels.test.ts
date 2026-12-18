@@ -13,7 +13,11 @@ import {
   gapSeries,
   laneRects,
   minLanesHeight,
+  LANE_LABEL_PX,
+  laneY,
   readAt,
+  shownNumber,
+  unitAfter,
   readChannels,
   runs,
   stepPath,
@@ -161,6 +165,24 @@ describe("readAt", () => {
     expect(readAt(t, 39).diff).toBe("−176");
   });
 
+  it("takes B − A from the numbers shown, so a row adds up", () => {
+    // 127.6 and 128.4 both print as 128: the difference is 0, not −1.
+    const close = ok(buildChannel("speed", trace(1, { speed: z().map(() => 128.4 / 3.6) }), trace(2, { speed: z().map(() => 127.6 / 3.6) })));
+    expect(readAt(close, 0)).toEqual({ a: "128", b: "128", diff: "0" });
+    // 29.4 and 29.6 print as 29 and 30: the difference is +1, not "+0".
+    const t = (v: number) => z().map(() => v / 100);
+    const thr = ok(buildChannel("throttle", trace(1, { throttle: t(29.4) }), trace(2, { throttle: t(29.6) })));
+    expect(readAt(thr, 0)).toEqual({ a: "29", b: "30", diff: "+1" });
+  });
+
+  it("reads a printed number back, and nothing else", () => {
+    expect(shownNumber("128")).toBe(128);
+    expect(shownNumber("−0.25")).toBe(-0.25);
+    expect(shownNumber("+1.5")).toBe(1.5);
+    expect(shownNumber("—")).toBeNaN();
+    expect(shownNumber("on")).toBeNaN();
+  });
+
   it("counts a gear difference in gears", () => {
     const g = ok(buildChannel("gear", trace(1, { gear: z().map(() => 3) }), trace(2, { gear: z().map(() => 4) })));
     expect(readAt(g, 0)).toEqual({ a: "3", b: "4", diff: "+1" });
@@ -294,5 +316,31 @@ describe("domainIn", () => {
   it("keeps every other channel on its whole-lap scale", () => {
     const s = ok(buildChannel("speed", trace(1), trace(2)));
     expect(domainIn(s, 3, 9)).toBe(s.domain);
+  });
+});
+
+describe("unitAfter", () => {
+  it("leaves out a unit the label already ends in", () => {
+    expect(unitAfter("Total g", "g")).toBe("");
+    expect(unitAfter("Lateral g", "g")).toBe("");
+    expect(unitAfter("Speed", "km/h")).toBe("km/h");
+    expect(unitAfter("Gear", "")).toBe("");
+    // A label that merely contains the letter is not one that ends in the unit.
+    expect(unitAfter("Steering", "g")).toBe("g");
+  });
+});
+
+describe("laneY", () => {
+  it("keeps the label strip clear: the top value sits below it, the bottom at the floor", () => {
+    const yOf = laneY(-4, 104, 100, 200);
+    expect(yOf(-4)).toBe(300);
+    expect(yOf(104)).toBe(100 + LANE_LABEL_PX);
+    // Full throttle draws below the name, which sits 11 px into the lane.
+    expect(yOf(100)).toBeGreaterThan(100 + 11 + 2);
+  });
+  it("gives up at most a quarter of a short lane", () => {
+    const yOf = laneY(0, 1, 0, 40);
+    expect(yOf(1)).toBe(10);
+    expect(yOf(0)).toBe(40);
   });
 });

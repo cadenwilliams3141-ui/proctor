@@ -68,7 +68,9 @@ import {
   readChannels,
   runs,
   stepPath,
+  laneY,
   toggleChannel,
+  unitAfter,
   viewAround,
   widenFor,
   type Built,
@@ -624,7 +626,7 @@ function Traces({
     return series.map((s, k) => {
       const { y, h } = rects[k];
       const [lo, hi] = domainIn(s, i0, i1);
-      const yOf = (v: number) => y + h - ((v - lo) / (hi - lo)) * h;
+      const yOf = laneY(lo, hi, y, h);
       const draw = (vals: number[] | null, breaks: Set<number>) =>
         vals == null ? null : s.kind === "step" ? stepPath(vals, i0, i1, xOf, yOf) : linePath(vals, i0, i1, xOf, yOf, breaks);
       const lined = s.kind === "line" || s.kind === "step" || s.kind === "offset";
@@ -954,7 +956,7 @@ function LaneLabel({ s, x, y }: { s: Series; x: number; y: number }) {
       <tspan fill={dim(66)} fontWeight={500}>
         {s.label}
       </tspan>
-      {s.unit && <tspan fill={dim(38)}> {s.unit}</tspan>}
+      {unitAfter(s.label, s.unit) && <tspan fill={dim(38)}> {s.unit}</tspan>}
       {hint && <tspan fill={dim(36)} dx={8}>{hint}</tspan>}
     </text>
   );
@@ -1010,7 +1012,7 @@ function Readout({ series, i, nameA, nameB, where }: { series: Series[]; i: numb
               <tr key={s.key} style={{ boxShadow: `inset 0 -1px 0 ${dim(6)}` }}>
                 <td style={{ color: dim(70), padding: "3px 2px", whiteSpace: "nowrap" }}>
                   {s.label}
-                  {s.unit && <span style={{ color: dim(38) }}> {s.unit}</span>}
+                  {unitAfter(s.label, s.unit) && <span style={{ color: dim(38) }}> {s.unit}</span>}
                 </td>
                 <td className="num" style={cell()}>
                   {r.a}
